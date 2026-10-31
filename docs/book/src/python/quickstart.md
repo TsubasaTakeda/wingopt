@@ -33,7 +33,7 @@ class ProductionPlan(Formulation[Plan, list[float]]):
         return [values[v] for v in self.x]
 
 log = wingopt.solve(ProductionPlan(), Plan([3.0, 2.0], [1.0, 2.0], 8.0))
-print(log.status)  # 現在は LP スタブのため Status.ERROR(「未実装」)
+print(log.status, log.output)  # Status.OPTIMAL [8.0, 0.0]
 ```
 
 開発環境では `just py-dev` でネイティブ拡張をインストールしてから使います。

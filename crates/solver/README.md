@@ -18,6 +18,6 @@ flowchart LR
 | `clippy.toml` | 配下の全クレートで I/O 系 API と出力マクロを禁止する |
 | `CLAUDE.md` | この層で AI が間違えやすい点 |
 | `api/` | wingopt-solver-api:Solver・SolverFactory・パラメータレジストリ・Observer |
-| `engines/lp/` | wingopt-solver-lp:LP エンジン(現在はスタブ) |
+| `engines/lp/` | wingopt-solver-lp:LP エンジン(上下限付き変数の改訂単体法) |
 
 将来は `engines/mip/`・`engines/cp/`・`engines/ls/`・`linalg/`・`orchestrator/` を置く予定です。

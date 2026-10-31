@@ -1,6 +1,6 @@
 //! LP エンジンのファクトリ([`LpFactory`]、ID `wingopt.lp`)。
 //!
-//! 関連:`params.rs`(パラメータの宣言)、`solver.rs`(スタブのソルバー)。
+//! 関連:`params.rs`(パラメータの宣言)、`solver.rs`(単体法のソルバー)。
 
 use wingopt_solver_api::{ConfigError, ParamSpec, SolveOptions, Solver, SolverFactory};
 

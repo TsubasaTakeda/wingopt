@@ -1,4 +1,4 @@
-//! `wingopt` バイナリの結合テスト:バージョン・変換の往復・スタブの求解・検証モード・パラメータ。
+//! `wingopt` バイナリの結合テスト:バージョン・変換の往復・LP の求解・検証モード・パラメータ。
 //!
 //! 入力には formats の golden ファイルを使い、出力は `CARGO_TARGET_TMPDIR` に書く。
 //! 関連:`src/main.rs`、`crates/formats/tests/golden/v1/`。
@@ -76,7 +76,7 @@ fn ir_info_lists_sections() {
 }
 
 fn solve_json(extra: &[&str]) -> serde_json::Value {
-    // golden の small は 0-1 変数を含むため、連続変数だけのモデルを LP スタブに渡す
+    // golden の small は 0-1 変数を含むため、連続変数だけのモデルを LP エンジンに渡す
     let model = tmp("lp_only.wopt.json");
     std::fs::write(
         &model,
@@ -90,15 +90,17 @@ fn solve_json(extra: &[&str]) -> serde_json::Value {
 }
 
 #[test]
-fn solve_with_lp_stub_reports_not_implemented() {
+fn solve_returns_optimal_solution_as_json() {
+    // x ∈ [0, 1] だけのモデル(制約・目的なし)は、実行可能な点を返して最適で終わる
     let result = solve_json(&[]);
-    assert_eq!(result["status"], "error");
-    assert_eq!(result["termination"], "failed");
-    assert!(result["reason"].as_str().unwrap().contains("未実装"));
+    assert_eq!(result["status"], "optimal");
+    assert_eq!(result["termination"], "completed");
+    assert_eq!(result["solution"]["values"].as_array().unwrap().len(), 1);
     assert_eq!(result["run_info"]["solver_id"], "wingopt.lp");
     assert_eq!(result["run_info"]["verify_mode"], "final");
-    // 解が無いので未検証(null)
-    assert!(result["violations"].is_null());
+    assert_eq!(result["run_info"]["verified_solutions"], 1);
+    // 解を検証して違反なし(空の配列。未検証の null とは区別する)
+    assert_eq!(result["violations"], serde_json::json!([]));
 }
 
 #[test]
@@ -125,7 +127,7 @@ fn invalid_settings_fail_before_solving() {
 
 #[test]
 fn unsupported_model_is_rejected_by_capability_check() {
-    // golden の small は 0-1 変数を含み、LP スタブは連続変数にしか対応しない
+    // golden の small は 0-1 変数を含み、LP エンジンは連続変数にしか対応しない
     let out = wingopt(&["solve", &golden(".wopt.json")]);
     assert!(!out.status.success());
     assert!(String::from_utf8_lossy(&out.stderr).contains("0-1 変数"));

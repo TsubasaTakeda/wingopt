@@ -10,6 +10,7 @@
   - [Formulation](python/formulation.md)
   - [Config と Log](python/config-and-log.md)
 - [ソルバー技術解説](techniques/README.md)
+  - [LP:単体法](techniques/lp/simplex.md)
   - [LP:presolve](techniques/lp/presolve.md)
 - [リファレンス](reference/README.md)
   - [パラメータ一覧](reference/parameters.md)

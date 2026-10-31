@@ -1,4 +1,4 @@
-"""求解(LP スタブ)・Config の検証・検証モード・@log_refiner の継承検索のテスト。
+"""求解(LP エンジン)・Config の検証・検証モード・@log_refiner の継承検索のテスト。
 
 関連:toy.py、wingopt/solve.py、wingopt/config.py、wingopt/refine.py。
 """
@@ -14,21 +14,33 @@ import wingopt
 from wingopt import Config, Log, Status, Termination, find_refiner, log_refiner, solve
 
 
-def test_stub_returns_error_status() -> None:
+def test_toy_problem_is_solved_to_optimality() -> None:
+    # 利益 3a + 2b を、作業時間 a + 2b <= 8・需要 a <= 4・b <= 3 のもとで最大化 → a = 4, b = 2、16
     log = solve(ProductionPlan(), sample_input())
-    assert log.status is Status.ERROR
-    assert log.termination is Termination.FAILED
-    assert log.reason is not None and "未実装" in log.reason
-    assert log.values is None and log.output is None
-    assert log.violations is None  # 解が無いので未検証
+    assert log.status is Status.OPTIMAL
+    assert log.termination is Termination.COMPLETED
+    assert log.levels[0].value == pytest.approx(16.0)
+    assert log.levels[0].gap == 0.0
+    assert log.output is not None
+    assert log.output.units == pytest.approx({"a": 4.0, "b": 2.0})
+    assert log.violations == []  # 検証して違反なし
     assert log.run_info.solver_id == "wingopt.lp"
 
 
 @pytest.mark.parametrize("mode", ["off", "final", "all"])
 def test_verify_modes_are_recorded(mode: str) -> None:
     log = solve(ProductionPlan(), sample_input(), config=Config(verify=mode))
-    assert log.run_info.verify_mode == mode
-    assert log.run_info.verify_secs >= 0.0
+    info = log.run_info
+    assert info.verify_mode == mode
+    assert info.verify_secs >= 0.0
+    # off は未検証(None)。final は最終解だけ、all は暫定解(イベント)と最終解を検証する
+    expected: tuple[list[wingopt.Violation] | None, int] = {
+        "off": (None, 0),
+        "final": ([], 1),
+        "all": ([], 2),
+    }[mode]
+    assert (log.violations, info.verified_solutions) == expected
+    assert (info.verify_secs > 0.0) == (mode != "off")
 
 
 @pytest.mark.parametrize(
@@ -82,10 +94,10 @@ class SpecialPlan(ProductionPlan):
 def test_log_refiner_is_found_through_inheritance() -> None:
     @log_refiner(ProductionPlan, backend="wingopt.lp")
     def add_note(log: Log[Any], data: PlanInput) -> Log[Any]:
-        log.reason = f"{log.reason} (refined)"
+        log.reason = "refined"
         return log
 
     assert find_refiner(SpecialPlan, "wingopt.lp") is add_note
     assert find_refiner(SpecialPlan, "other") is None
     log = solve(SpecialPlan(), sample_input())
-    assert log.reason is not None and log.reason.endswith("(refined)")
+    assert log.reason == "refined"

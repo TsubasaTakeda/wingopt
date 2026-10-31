@@ -4,4 +4,5 @@
 
 | ページ | 内容 |
 | --- | --- |
+| [LP:単体法](lp/simplex.md) | 上下限付き変数の改訂単体法(2 段階、Bland の規則) |
 | [LP:presolve](lp/presolve.md) | 前処理(計画中) |
