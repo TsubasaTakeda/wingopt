@@ -121,8 +121,8 @@ impl ModelBuilder {
     }
 
     /// 辞書式レベルを末尾(優先度が最も低い位置)に追加する。重みは目的項名で指定する。
-    pub fn add_level<'a>(&mut self, weights: impl IntoIterator<Item = (&'a str, f64)>) {
-        let level = weights.into_iter().map(|(n, w)| (n.to_owned(), w));
+    pub fn add_level<S: Into<String>>(&mut self, weights: impl IntoIterator<Item = (S, f64)>) {
+        let level = weights.into_iter().map(|(n, w)| (n.into(), w));
         self.levels.push(level.collect());
     }
 

@@ -84,10 +84,10 @@ fn check_dirs(files: &[String], warnings: &mut Vec<String>) {
         }
     }
     for (dir, names) in children {
-        if names.len() > DIR_WARN && !dir.contains("/tests/golden") {
-            let shown = if dir.is_empty() { "(ルート)" } else { dir };
+        // ルート直下の構成は指示書(README.md の表)で固定しているため数えない
+        if names.len() > DIR_WARN && !dir.is_empty() && !dir.contains("/tests/golden") {
             warnings.push(format!(
-                "{shown}: 要素が {} 個(目安は {DIR_WARN} 個まで)",
+                "{dir}: 要素が {} 個(目安は {DIR_WARN} 個まで)",
                 names.len()
             ));
         }

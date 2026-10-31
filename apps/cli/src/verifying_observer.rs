@@ -54,3 +54,38 @@ impl Observer for VerifyingObserver<'_> {
         self.inner.on_event(event);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use wingopt_ir::{Solution, VarKind, Variable};
+    use wingopt_solver_api::RecordingObserver;
+
+    use super::*;
+
+    fn incumbent(values: Vec<f64>) -> Event {
+        Event {
+            elapsed_secs: 0.0,
+            work: 0,
+            kind: EventKind::Incumbent {
+                solution: Solution { values },
+                levels: Vec::new(),
+            },
+        }
+    }
+
+    #[test]
+    fn checks_every_incumbent_and_forwards_events() {
+        let mut model = Model::default();
+        let x = Variable::new("x", VarKind::Integer, 0.0, 1.0).unwrap();
+        model.variables.push(x);
+        let mut recorder = RecordingObserver::default();
+        let mut observer = VerifyingObserver::new(&model, Tolerances::default(), &mut recorder);
+        observer.on_event(&incumbent(vec![1.0]));
+        observer.on_event(&incumbent(vec![0.5])); // 整数性の違反
+        let summary = observer.summary;
+        assert_eq!(summary.count, 2);
+        assert_eq!(summary.invalid, 1);
+        assert!(summary.secs >= 0.0);
+        assert_eq!(recorder.events.len(), 2);
+    }
+}

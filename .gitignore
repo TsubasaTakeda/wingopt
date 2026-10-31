@@ -16,6 +16,8 @@ dist/
 # maturin develop がパッケージ内に置くネイティブ拡張
 bindings/python/wingopt/*.so
 bindings/python/wingopt/*.pyd
+# Windows で maturin develop が置くデバッグシンボル
+bindings/python/wingopt/*.pdb
 
 # ===== Node (docs/slides) =====
 node_modules/

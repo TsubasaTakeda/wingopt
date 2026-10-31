@@ -1,0 +1,76 @@
+"""ネイティブモジュール wingopt._core の型スタブ。
+
+Rust 側(bindings/python/src/)の公開 API と一致させる。公開 API を変えたら同じ変更でここも更新する。
+関連:src/lib.rs、src/model.rs、src/solve.rs、src/errors.rs。
+"""
+
+from collections.abc import Sequence
+
+__version__: str
+SCHEMA_VERSION: int
+
+class ConfigError(ValueError):
+    """設定(Config・パラメータ)の誤り。"""
+
+class UnsupportedError(ValueError):
+    """エンジンがモデルの要素に対応していない。"""
+
+class BuildError(ValueError):
+    """モデル構築の誤り。"""
+
+class FormatError(ValueError):
+    """IR ファイルの読み書きの誤り。"""
+
+class LinearExpr:
+    """線形式(変数 ID と係数の列+定数項)。"""
+
+    def __init__(
+        self, vars: Sequence[int], coefs: Sequence[float], constant: float = 0.0
+    ) -> None: ...
+    def __len__(self) -> int: ...
+
+class IrModel:
+    """組み立て済みの IR モデル。"""
+
+    @staticmethod
+    def read(path: str) -> IrModel: ...
+    def write(self, path: str) -> None: ...
+    def to_json(self) -> str: ...
+    @property
+    def num_vars(self) -> int: ...
+    @property
+    def num_constraints(self) -> int: ...
+    @property
+    def group_names(self) -> list[str]: ...
+    @property
+    def term_names(self) -> list[str]: ...
+
+class ModelBuilder:
+    """IR モデルの組み立て役。build() は 1 回だけ呼べる。"""
+
+    def __init__(self) -> None: ...
+    def add_var(self, name: str, kind: str, lb: float, ub: float) -> int: ...
+    def add_group(self, name: str) -> int: ...
+    def set_group_active(self, name: str, active: bool) -> None: ...
+    def add_linear(self, group: int, expr: LinearExpr, lower: float, upper: float) -> int: ...
+    def add_term(self, name: str, expr: LinearExpr) -> int: ...
+    def add_level(self, weights: Sequence[tuple[str, float]]) -> None: ...
+    def set_sense(self, sense: str) -> None: ...
+    def build(self) -> IrModel: ...
+
+def engine_ids() -> list[str]: ...
+def engine_param_ids(engine: str) -> list[str]: ...
+def validate_params(
+    engine: str, params: dict[str, bool | int | float | str] | None = None
+) -> None: ...
+def solve(
+    model: IrModel,
+    engine: str,
+    *,
+    threads: int = 1,
+    time_limit: float | None = None,
+    seed: int = 0,
+    params: dict[str, bool | int | float | str] | None = None,
+    verify: str = "final",
+) -> str: ...
+def verify(model: IrModel, values: Sequence[float]) -> str: ...

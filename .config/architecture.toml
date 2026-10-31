@@ -34,3 +34,7 @@ allow = ["*"]
 [crates.wingopt-xtask]
 layer = "tool"
 allow = []
+
+[crates.wingopt-py]
+layer = "binding"
+allow = ["*"]

@@ -1,0 +1,48 @@
+# Python パッケージ wingopt の定義(maturin でビルド)と、ruff・mypy・pytest の設定。
+# Python 固有の設定はすべてこのディレクトリに閉じ込める。
+
+[build-system]
+requires = ["maturin>=1.16,<2"]
+build-backend = "maturin"
+
+[project]
+name = "wingopt"
+version = "0.0.0"
+description = "Rust で 0 から自作する最適化モデラー・ソルバーの Python バインディング"
+requires-python = ">=3.10"
+# ライセンスと公開方針が未定のため、PyPI へのアップロードを拒否させる
+classifiers = ["Private :: Do Not Upload"]
+
+[dependency-groups]
+dev = [
+  "maturin==1.16.0",
+  "mypy==2.4.1",
+  "pytest==9.2.0",
+  "ruff==0.17.3",
+]
+
+[tool.uv]
+# パッケージ本体は maturin develop でインストールする(uv sync では開発用依存だけを揃える)
+package = false
+
+[tool.maturin]
+module-name = "wingopt._core"
+python-source = "."
+include = [{ path = "wingopt/py.typed", format = "wheel" }]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF"]
+# 日本語の文書では全角の括弧・コロンを使うため、紛らわしい Unicode 文字の検査は外す
+ignore = ["RUF001", "RUF002", "RUF003"]
+
+[tool.mypy]
+strict = true
+python_version = "3.10"
+files = ["wingopt", "tests"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

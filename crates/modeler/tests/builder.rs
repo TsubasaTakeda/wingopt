@@ -75,7 +75,7 @@ fn unknown_term_name_in_level_is_rejected() {
 #[test]
 fn empty_level_is_rejected() {
     let mut b = ModelBuilder::new();
-    b.add_level([]);
+    b.add_level(Vec::<(&str, f64)>::new());
     assert_eq!(b.build(), Err(BuildError::EmptyLevel { level: 0 }));
 }
 
