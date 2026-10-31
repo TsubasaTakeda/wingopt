@@ -33,7 +33,8 @@ flowchart LR
 | `wingopt/_core.pyi` | ネイティブモジュールの型スタブ |
 | `wingopt/py.typed` | 型情報を持つパッケージであることの印 |
 | `wingopt/config.py` | Config(値と名前の検証) |
-| `wingopt/expr.py` | Expr(演算子で式を組み立てる)と Constraint |
+| `wingopt/expr.py` | Expr(演算子で式を組み立て、比較で制約を作る) |
+| `wingopt/linear_constraint.py` | Constraint と、連鎖比較(`0 <= x <= y <= 5`)をつなぐ仕組み |
 | `wingopt/formulation.py` | Formulation 基底(Template Method)、`@constraint`、`@objective_term` |
 | `wingopt/model.py` | Model(ネイティブの ModelBuilder を包む)、write / read |
 | `wingopt/backend.py` | Backend プロトコルと BackendFactory |
@@ -42,7 +43,7 @@ flowchart LR
 | `tests/toy.py` | toy 問題(生産計画 LP)の定式化 |
 | `tests/test_model.py` | モデル構築とファイル入出力のテスト |
 | `tests/test_solve.py` | 求解・Config 検証・検証モード・`@log_refiner` のテスト |
-| `tests/test_expr.py` | 配列の式と制約のテスト(行列の制約での求解を含む) |
+| `tests/test_expr.py` | 配列の式と制約のテスト(連鎖比較・行列の制約での求解を含む) |
 | `examples/lp_compare.py` | LP の全アルゴリズムを同じ問題で解いて比べる表(`just lp-compare`) |
 
 使い方:`just py-dev`(開発インストール)、`just py-test`、`just py-lint`、`just py-build`(`target/wheels` に wheel を出力)、`just lp-compare`(アルゴリズムの比較表)。

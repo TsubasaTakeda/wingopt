@@ -16,8 +16,9 @@ from wingopt._core import (
 )
 from wingopt.backend import Backend, BackendFactory, NativeBackend
 from wingopt.config import Config
-from wingopt.expr import Constraint, Expr
+from wingopt.expr import Expr
 from wingopt.formulation import Formulation, constraint, objective_term
+from wingopt.linear_constraint import Constraint
 from wingopt.log import (
     Event,
     LevelResult,

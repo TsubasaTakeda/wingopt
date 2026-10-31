@@ -13,7 +13,8 @@ from contextlib import contextmanager
 from itertools import product
 
 from wingopt import _core
-from wingopt.expr import Constraint, Expr, to_array
+from wingopt.expr import Expr, to_array
+from wingopt.linear_constraint import Constraint, ensure_no_pending
 
 VarKind = str  # "continuous" | "integer" | "binary"
 
@@ -63,11 +64,12 @@ class Model:
             ids.append(self._builder.add_var(f"{prefix}[{label}]", kind, lbs[k], ubs[k]))
         return Expr(_core.ExprArray.from_vars(ids, list(dims)))
 
-    def add_constraint(self, constraint: Constraint, group: str | None = None) -> list[int]:
-        """制約(配列なら要素ごと)を追加し、制約の添字を返す。
+    def add_constraint(self, *constraints: Constraint, group: str | None = None) -> list[int]:
+        """制約(配列なら要素ごと、連鎖比較なら各比較)を追加し、制約の添字を返す。複数を一度に渡せる。
 
         グループは `group` で名前を指定するか、@constraint のメソッドの中なら省略できる。
         """
+        ensure_no_pending()
         if group is not None:
             group_id = self._group_id(group)
         elif self._group is not None:
@@ -76,9 +78,13 @@ class Model:
             raise _core.BuildError(
                 "グループ名を指定するか、@constraint のメソッドの中で追加してください"
             )
-        return self._builder.add_linear_array(
-            group_id, constraint.expr.core, constraint.lower, constraint.upper
-        )
+        rows: list[int] = []
+        for constraint in constraints:
+            for part in constraint.parts:
+                rows += self._builder.add_linear_array(
+                    group_id, part.expr.core, part.lower, part.upper
+                )
+        return rows
 
     def linear(
         self, vars: Sequence[int], coefs: Sequence[float], constant: float = 0.0
@@ -132,6 +138,7 @@ class Model:
 
     def build(self) -> _core.IrModel:
         """名前の整合性を検査して IR を作る。2 回目以降は同じ IR を返す。"""
+        ensure_no_pending()
         if self._built is None:
             self._built = self._builder.build()
         return self._built

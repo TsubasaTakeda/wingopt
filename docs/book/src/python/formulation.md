@@ -35,7 +35,9 @@ flowchart TB
 X = model.add_vars("x", (m, n), lb=0.0)            # m × n の変数
 model.add_constraint(X @ np.ones(n) <= supply)     # 行ごとの和(供給)
 model.add_constraint(A.T @ X <= B, group="cap")    # 行列の制約。group は @constraint の外で使う
-model.add_constraint(X[0, :].between(1, 5))        # 範囲制約(連鎖比較 1 <= x <= 5 は使えない)
+model.add_constraint(1 <= X[0, :] <= 5)            # 範囲制約(連鎖比較。X[0, :].between(1, 5) と同じ)
+model.add_constraint(0 <= x <= y <= z <= 10)       # 変数どうしを何個でも並べられる(比較ごとの制約になる)
+model.add_constraint(x[:-1] <= x[1:], y.sum() == 1) # 隣どうしの比較。複数の制約を一度に渡せる
 cost = (C * X).sum()                               # 要素ごとの積の総和(目的項に返す)
 ```
 
@@ -47,6 +49,9 @@ cost = (C * X).sum()                               # 要素ごとの積の総和
 | `X.T`、`X.sum()` | 転置・全要素の和 | 転置の形・スカラー |
 | `X[i]`、`X[:, j]`、`X[0:2, 1:3]` | 取り出し | 取り出した形 |
 | `X <= B`、`X >= B`、`X == B` | 要素ごとの制約 | — |
-| `X.between(L, U)` | 要素ごとの範囲制約 `L <= X <= U` | — |
+| `L <= X <= U`、`X.between(L, U)` | 要素ごとの範囲制約(1 行に上下限の両方を持つ) | — |
+| `X <= Y <= Z`、`0 <= X <= Y` | 連鎖比較:隣り合う比較のすべて(`X <= Y` と `Y <= Z`) | — |
 
-変数どうしの積(`X * Y`、`X @ Y`)は線形ではないのでエラーになります。Python の連鎖比較 `a <= x <= b` は、黙って片側だけの制約にならないよう、エラーにして `between` を案内します。
+変数どうしの積(`X * Y`、`X @ Y`)は線形ではないのでエラーになります。
+
+連鎖比較 `a <= x <= b` は、Python では `(a <= x) and (x <= b)` と評価されます。wingopt は `and` の途中で制約を預かり、次の比較が真ん中の項(`x`)を共有していればつないで 1 つの制約にします。同じ式を定数で挟んだ形(`lo <= e <= hi`)は、範囲制約 1 本になります。真ん中を共有しない使い方(`if x <= 1:`、`(x <= 1) and (y <= 2)` など)はエラーになります。複数の制約を並べたいときは、`add_constraint` に複数渡してください。

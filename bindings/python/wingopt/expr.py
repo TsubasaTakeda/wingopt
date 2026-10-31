@@ -1,20 +1,20 @@
-"""線形式の配列 Expr と制約 Constraint。演算子と .T・.sum()・[...] で式を組み立てる。
+"""線形式の配列 Expr。演算子と .T・.sum()・[...] で式を組み立て、比較で制約を作る。
 
-演算子は + - * / @ <= >= ==。計算は Rust 側の _core.ExprArray が行い、Python 側では項ごとの
-オブジェクトを作らない。numpy の配列とも組み合わせられる(numpy には依存しない。数・入れ子のリスト・
-tolist() を持つ配列を受け付ける)。
-関連:model.py(add_vars・add_constraint)、_core.pyi。
+演算子は + - * / @ <= >= ==(連鎖比較 `0 <= x <= y <= 5` も書ける)。計算は Rust 側の
+_core.ExprArray が行い、Python 側では項ごとのオブジェクトを作らない。numpy の配列とも
+組み合わせられる(numpy には依存しない。数・入れ子のリスト・tolist() を持つ配列を受け付ける)。
+関連:linear_constraint.py、model.py(add_vars・add_constraint)、_core.pyi。
 """
 
 from __future__ import annotations
 
 import math
 from collections.abc import Sequence
-from dataclasses import dataclass
 from itertools import product
 from typing import Any
 
 from wingopt import _core
+from wingopt.linear_constraint import Constraint, Part
 
 Number = int | float
 
@@ -182,20 +182,34 @@ class Expr:
             del shape[axis]
         return Expr(self._core.select(list(range(self.size)), shape))
 
+    def _compare(self, other: Any, lower: float, upper: float) -> Constraint:
+        """比較 `lower <= self - other <= upper` の制約。連鎖比較ならつなぎ待ちの制約とつなぐ。"""
+        part: Part | None = None
+        if not isinstance(other, Expr):
+            values, shape = to_array(other)
+            if not shape or tuple(shape) == self.shape:
+                # 定数との比較は定数を上下限へ移す(同じ式を挟む連鎖を範囲制約 1 本にするため)
+                values = values * self.size if not shape else values
+                part = Part(self, [lower + v for v in values], [upper + v for v in values])
+        if part is None:
+            diff = self - other
+            part = Part(diff, [lower] * diff.size, [upper] * diff.size)
+        return Constraint.link(part, (self, other))
+
     def __le__(self, other: Any) -> Constraint:
-        return Constraint.of(self - other, -math.inf, 0.0)
+        return self._compare(other, -math.inf, 0.0)
 
     def __ge__(self, other: Any) -> Constraint:
-        return Constraint.of(self - other, 0.0, math.inf)
+        return self._compare(other, 0.0, math.inf)
 
     # 演算子で制約を作るため、object.__eq__(-> bool)と違う型を返す(numpy と同じ扱い)
     def __eq__(self, other: Any) -> Constraint:  # type: ignore[override]
-        return Constraint.of(self - other, 0.0, 0.0)
+        return self._compare(other, 0.0, 0.0)
 
     __hash__ = None  # type: ignore[assignment]  # __eq__ を上書きしたので辞書のキーにはできない
 
     def between(self, lower: Any, upper: Any) -> Constraint:
-        """範囲制約 `lower <= self <= upper`(Python の連鎖比較は使えないため、この形で書く)。"""
+        """範囲制約 `lower <= self <= upper`(連鎖比較 `lower <= self <= upper` と同じ)。"""
         lo, lo_shape = to_array(lower)
         up, up_shape = to_array(upper)
         n = self.size
@@ -203,27 +217,7 @@ class Expr:
         up = up * n if not up_shape else up
         if len(lo) != n or len(up) != n:
             raise ValueError("上下限の形が式と合いません")
-        return Constraint(self, lo, up)
+        return Constraint((Part(self, lo, up),), (self,))
 
     def __repr__(self) -> str:
         return f"Expr(shape={self.shape})"
-
-
-@dataclass(frozen=True)
-class Constraint:
-    """制約 `lower <= expr <= upper`(要素ごと)。式の定数項は追加時に上下限へ移る。"""
-
-    expr: Expr
-    lower: list[float]
-    upper: list[float]
-
-    @staticmethod
-    def of(expr: Expr, lower: float, upper: float) -> Constraint:
-        """全要素に同じ上下限を付けた制約。"""
-        return Constraint(expr, [lower] * expr.size, [upper] * expr.size)
-
-    def __bool__(self) -> bool:
-        raise TypeError(
-            "制約を真偽値として使えません。"
-            "a <= x <= b のような連鎖比較は x.between(a, b) と書いてください"
-        )

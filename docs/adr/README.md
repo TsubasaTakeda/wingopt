@@ -16,3 +16,4 @@
 | `0009-ir-v2-columnar.md` | IR v2(列指向の IR と、圧縮に備えたコンテナ v2) |
 | `0010-lp-algorithms-switchable.md` | LP のアルゴリズムを 1 つのエンジンで切り替え、実際の選択を記録する |
 | `0011-mip-depends-on-lp.md` | MIP エンジンは LP エンジンのメモリ上の API に直接依存する |
+| `0012-chained-comparisons.md` | 連鎖比較を __bool__ で預かってつなぐ |
