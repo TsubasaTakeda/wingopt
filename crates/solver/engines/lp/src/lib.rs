@@ -1,23 +1,25 @@
 //! wingopt-solver-lp:LP エンジン。単体法(上下限付き変数の改訂単体法)と内点法(アフィンスケーリング法・
-//! 主双対パス追跡法)を、パラメータ `lp.algorithm`・`lp.ipm.method` で切り替えて解く。
+//! 主双対パス追跡法)を、パラメータ `lp.algorithm`・`lp.ipm.method` で切り替えて解く。presolve は `lp.presolve`。
 //!
-//! ID `wingopt.lp` の [`LpFactory`] と、パラメータの宣言 [`PARAMS`] を公開する。連続変数・線形制約・
-//! 辞書式目的 1 レベルに対応する。依存ルール:`wingopt-ir` と `wingopt-solver-api` だけに依存する。
+//! ID `wingopt.lp` の [`LpFactory`] と、パラメータの宣言 [`PARAMS`] を公開する。上位のエンジン(MIP など)向けに、
+//! IR を経由せず [`LpData`] を直接解く [`solve_lp`] も公開する。依存ルール:`wingopt-ir` と `wingopt-solver-api` だけ。
 //!
 //! ```
 //! use wingopt_solver_api::SolverFactory;
 //! assert_eq!(wingopt_solver_lp::LpFactory.id(), "wingopt.lp");
 //! ```
 
-mod factory;
-mod params;
-
 mod ipm;
+mod params;
+mod presolve;
+mod problem;
 mod run;
 mod simplex;
 mod solver;
 mod standard_form;
 mod tolerance;
 
-pub use factory::LpFactory;
-pub use params::PARAMS;
+pub use params::{IpmMethod, LpAlgorithm, LpConfig, PARAMS};
+pub use problem::LpData;
+pub use run::{LpSolution, LpStatus, solve_lp};
+pub use solver::LpFactory;

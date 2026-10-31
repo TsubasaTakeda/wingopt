@@ -7,4 +7,4 @@
 | [LP:アルゴリズムの選び方と比べ方](lp/algorithms.md) | 単体法・内点法の切り替え、確かめ方と比べ方 |
 | [LP:単体法](lp/simplex.md) | 上下限付き変数の改訂単体法(2 段階、Bland の規則) |
 | [LP:内点法](lp/ipm.md) | アフィンスケーリング法(ベース)と主双対パス追跡法 |
-| [LP:presolve](lp/presolve.md) | 前処理(計画中) |
+| [LP:presolve](lp/presolve.md) | 前処理(固定変数・空の行・単一要素の行・空の列)と postsolve |

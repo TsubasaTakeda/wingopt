@@ -38,7 +38,7 @@ const VARIANTS: [(&str, &[(&str, &str)]); 3] = [
 fn options(params: &[(&str, &str)]) -> SolveOptions {
     let raw: BTreeMap<String, ParamValue> = params
         .iter()
-        .map(|&(k, v)| (k.to_owned(), ParamValue::Enum(v.to_owned().into())))
+        .map(|&(k, v)| (k.to_owned(), param_value(v)))
         .collect();
     let params = ParamRegistry::new(LpFactory.params())
         .unwrap()
@@ -239,10 +239,11 @@ fn assert_feasible(model: &Model, x: &[f64], label: &str) {
 
 #[test]
 fn every_algorithm_solves_the_case_set() {
-    for (variant, params) in VARIANTS {
+    for ((variant, params), presolve) in VARIANTS.iter().flat_map(|v| [(v, "on"), (v, "off")]) {
         for (name, model, expect) in cases() {
-            let label = format!("{variant}/{name}");
-            let out = solve_with(&model, options(params), &StopToken::default());
+            let label = format!("{variant}/presolve={presolve}/{name}");
+            let all = with_presolve(params, presolve);
+            let out = solve_with(&model, options(&all), &StopToken::default());
             match expect {
                 Expect::Optimal(value, x) => {
                     assert_eq!(out.status, Status::Optimal, "{label}: {out:?}");
@@ -259,14 +260,21 @@ fn every_algorithm_solves_the_case_set() {
                     }
                 }
                 // パス追跡法は実行不能・非有界を判定しない(発散か反復の上限で止まる)。最適と言わないことだけを確かめる
-                _ if variant == "path_following" => {
+                _ if *variant == "path_following" => {
                     assert_ne!(out.status, Status::Optimal, "{label}");
                     assert!(out.solution.is_none(), "{label}");
                 }
                 Expect::Infeasible => {
                     assert_eq!(out.status, Status::Infeasible, "{label}: {out:?}");
                 }
-                Expect::Unbounded => assert_eq!(out.status, Status::Unbounded, "{label}: {out:?}"),
+                // presolve は残りの実行可能性を確かめないので「実行不能か非有界」と答えることがある
+                Expect::Unbounded => assert!(
+                    matches!(
+                        out.status,
+                        Status::Unbounded | Status::InfeasibleOrUnbounded
+                    ),
+                    "{label}: {out:?}"
+                ),
             }
         }
     }
@@ -306,6 +314,8 @@ fn stop_token_and_time_limit_stop_every_algorithm() {
         Sense::Minimize,
     );
     for (variant, params) in VARIANTS {
+        // presolve を切る(この問題は presolve だけで解き終えるため、反復の中の中断の判定に届かない)
+        let params = &with_presolve(params, "off");
         let stop = StopToken::default();
         stop.stop();
         let out = solve_with(&m, options(params), &stop);
@@ -339,7 +349,10 @@ fn events_name_the_algorithm_and_auto_is_resolved() {
         "ipm.path_following",
     ];
     for ((variant, params), first) in VARIANTS.into_iter().zip(expected_first) {
-        let mut solver = LpFactory.create(options(params)).unwrap();
+        // presolve を切ると、最初のイベントがアルゴリズムの段になる
+        let mut solver = LpFactory
+            .create(options(&with_presolve(params, "off")))
+            .unwrap();
         let mut observer = RecordingObserver::default();
         let out = solver.solve(&m, &mut observer, &StopToken::default());
         assert_eq!(out.status, Status::Optimal, "{variant}");
@@ -372,4 +385,71 @@ fn events_name_the_algorithm_and_auto_is_resolved() {
         .map(|(k, v)| (*k, v.to_string()))
         .collect();
     assert_eq!(resolved, [("lp.ipm.method", "path_following".to_owned())]);
+}
+
+/// 文字列のパラメータ値を型付きの値にする(`on` / `off` は Feature、他は Enum)。
+fn param_value(text: &str) -> ParamValue {
+    match text {
+        "on" => ParamValue::Feature(true),
+        "off" => ParamValue::Feature(false),
+        _ => ParamValue::Enum(text.to_owned().into()),
+    }
+}
+
+/// `params` に `lp.presolve` を足した組。
+fn with_presolve<'a>(params: &[(&'a str, &'a str)], presolve: &'a str) -> Vec<(&'a str, &'a str)> {
+    let mut all = params.to_vec();
+    all.push(("lp.presolve", presolve));
+    all
+}
+
+#[test]
+fn presolve_reduces_the_problem_and_can_be_turned_off() {
+    // 単一要素の行だけの LP:presolve が上下限に移して空の列を固定し、反復なしで解き終える
+    let rows: &[Row<'_>] = &[(&[(0, 2.0)], -INF, 6.0), (&[(1, 1.0)], 1.0, INF)];
+    let m = lp(
+        &[(0.0, INF); 2],
+        rows,
+        &[(0, -1.0), (1, 1.0)],
+        Sense::Minimize,
+    );
+    for (variant, params) in VARIANTS {
+        let on = solve_with(
+            &m,
+            options(&with_presolve(params, "on")),
+            &StopToken::default(),
+        );
+        let off = solve_with(
+            &m,
+            options(&with_presolve(params, "off")),
+            &StopToken::default(),
+        );
+        for out in [&on, &off] {
+            assert_eq!(out.status, Status::Optimal, "{variant}");
+            assert!(
+                (out.levels[0].value.unwrap() - (-2.0)).abs() <= TOL,
+                "{variant}"
+            );
+        }
+        assert!(
+            on.stats.work <= 1,
+            "{variant}: presolve でほぼ解き終える({})",
+            on.stats.work
+        );
+        assert!(
+            off.stats.work > on.stats.work,
+            "{variant}: presolve なしでは反復が多い"
+        );
+    }
+    // presolve が実行不能を見つける(空の行が 0 を許さない:固定変数を移すと 0 <= -1 になる)
+    let mut fixed = lp(
+        &[(1.0, 1.0)],
+        &[(&[(0, 1.0)], -INF, 0.0)],
+        &[(0, 1.0)],
+        Sense::Minimize,
+    );
+    fixed.vars.ub[0] = 1.0;
+    let out = solve_with(&fixed, options(&[]), &StopToken::default());
+    assert_eq!(out.status, Status::Infeasible);
+    assert!(out.reason.is_some());
 }

@@ -6,7 +6,7 @@
 
 use super::form::IpmForm;
 use super::{axpy, cholesky, dot, max_step, norm_inf};
-use crate::run::{Limits, Outcome};
+use crate::run::{Limits, LpStatus};
 use crate::tolerance::{AFFINE_STEP_FRACTION, IPM_ITERATION_CAP, IPM_TOLERANCE};
 
 /// 1 反復の結果。
@@ -24,7 +24,7 @@ pub(super) fn solve(
     form: &IpmForm,
     limits: &Limits<'_>,
     mut on_phase: impl FnMut(&str, u64),
-) -> (Outcome, Vec<f64>, u64) {
+) -> (LpStatus, Vec<f64>, u64) {
     let n = form.cols();
     let mut iterations = 0;
     // 第 1 段階:z = 1 から始め、残差 r = b − M·1 の列を持つ人工変数 a(初期値 1)を足して a を最小化する
@@ -59,7 +59,7 @@ pub(super) fn solve(
                 Step::Converged if x[n] * norm_inf(&residual) <= feasible_enough => break,
                 // 人工変数を 0 にできないまま止まった:実行可能な点が無い
                 Step::Converged | Step::Unbounded => {
-                    return (Outcome::Infeasible, x[..n].to_vec(), iterations);
+                    return (LpStatus::Infeasible, x[..n].to_vec(), iterations);
                 }
             }
         }
@@ -74,8 +74,8 @@ pub(super) fn solve(
         iterations += 1;
         match step(form, &form.c, &mut z) {
             Step::Moved => {}
-            Step::Converged => return (Outcome::Optimal, z, iterations),
-            Step::Unbounded => return (Outcome::Unbounded, z, iterations),
+            Step::Converged => return (LpStatus::Optimal, z, iterations),
+            Step::Unbounded => return (LpStatus::Unbounded, z, iterations),
         }
     }
 }

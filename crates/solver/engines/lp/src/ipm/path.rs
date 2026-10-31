@@ -7,7 +7,7 @@
 
 use super::form::IpmForm;
 use super::{axpy, cholesky, dot, max_step, mean, norm_inf};
-use crate::run::{Limits, Outcome};
+use crate::run::{Limits, LpStatus};
 use crate::tolerance::{
     IPM_DIVERGENCE, IPM_ITERATION_CAP, IPM_TOLERANCE, PATH_CENTERING, PATH_STEP_FRACTION,
 };
@@ -17,7 +17,7 @@ pub(super) fn solve(
     form: &IpmForm,
     limits: &Limits<'_>,
     mut on_phase: impl FnMut(&str, u64),
-) -> (Outcome, Vec<f64>, u64) {
+) -> (LpStatus, Vec<f64>, u64) {
     let (rows, cols) = (form.rows, form.cols());
     // 初期点:z = 1、s = 1、y = 0(主・双対とも実行不能でよい)
     let mut primal = vec![1.0; cols];
@@ -38,14 +38,14 @@ pub(super) fn solve(
             && norm_inf(&rd) <= IPM_TOLERANCE * c_scale
             && gap <= IPM_TOLERANCE
         {
-            return (Outcome::Optimal, primal, iterations);
+            return (LpStatus::Optimal, primal, iterations);
         }
         if [&primal, &dual_slack, &dual]
             .iter()
             .any(|v| norm_inf(v) > IPM_DIVERGENCE)
         {
             let reason = "反復が発散しました(実行不能か非有界の可能性)".to_owned();
-            return (Outcome::Failed(reason), primal, iterations);
+            return (LpStatus::Failed(reason), primal, iterations);
         }
         if let Some(stop) = limits.check(iterations, IPM_ITERATION_CAP) {
             return (stop, primal, iterations);

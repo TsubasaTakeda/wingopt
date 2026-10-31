@@ -15,7 +15,7 @@ use crate::standard_form::StandardForm;
 
 /// 内点法の方式。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Method {
+pub enum Method {
     /// 主問題のアフィンスケーリング法(2 段階)。
     AffineScaling,
     /// 主双対パス追跡法(中心化の係数は固定)。

@@ -18,6 +18,7 @@ flowchart LR
 
 | アルゴリズム | 段 | 解説 |
 | --- | --- | --- |
+| presolve(4 つの規則) | ベース | [LP:presolve](presolve.md) |
 | 単体法(Bland の規則) | ベース | [LP:単体法](simplex.md) |
 | 内点法:アフィンスケーリング法 | ベース | [LP:内点法](ipm.md) |
 | 内点法:主双対パス追跡法 | 発展形 | [LP:内点法](ipm.md) |

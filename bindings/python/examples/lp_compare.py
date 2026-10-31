@@ -12,6 +12,7 @@ import argparse
 import math
 import random
 import unicodedata
+from itertools import product
 from typing import Any
 
 from wingopt import Config, Model, NativeBackend
@@ -87,6 +88,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--seeds", type=int, default=3, help="大きさごとの問題の数")
     parser.add_argument("--sizes", default="10x8,30x20,60x40", help="行x列 の並び(カンマ区切り)")
+    parser.add_argument(
+        "--presolve", choices=["on", "off", "both"], default="on", help="presolve の有無"
+    )
     args = parser.parse_args()
     backend = NativeBackend("wingopt.lp")
     rows: list[list[str]] = []
@@ -96,12 +100,15 @@ def main() -> None:
             ir = random_lp(seed, n_rows, n_cols).build()
             name = f"{n_rows}x{n_cols}#{seed}"
             reference: float | None = None
-            for variant, params in VARIANTS:
-                raw = backend.solve(ir, Config(params=params, verify="final"))
+            settings = ["on", "off"] if args.presolve == "both" else [args.presolve]
+            for (variant, params), presolve in product(VARIANTS, settings):
+                config = Config(params={**params, "lp.presolve": presolve == "on"}, verify="final")
+                raw = backend.solve(ir, config)
                 value = (raw.get("levels") or [{}])[0].get("value")
-                if variant == "simplex":
+                if reference is None:
                     reference = value
-                rows.append(cells(name, variant, raw, reference))
+                label = variant if len(settings) == 1 else f"{variant} (presolve {presolve})"
+                rows.append(cells(name, label, raw, reference))
     print(render(rows))
 
 

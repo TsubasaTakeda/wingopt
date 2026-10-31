@@ -1,34 +1,42 @@
-//! LP ソルバー([`LpSolver`]):標準形を作り、単体法で解き、結果を `SolveOutcome` にする。
+//! LP エンジンのファクトリ([`LpFactory`]、ID `wingopt.lp`)とソルバー([`LpSolver`])。
 //!
-//! 段階の切り替えを `Phase` イベント、最適解を `Incumbent` イベントで通知する。作業量カウンタは反復回数。
-//! 関連:`standard_form.rs`、`simplex.rs`、`factory.rs`。
+//! IR を `LpData` にし、パラメータを `LpConfig` に解釈して `solve_lp` で解き、結果を `SolveOutcome` にする。
+//! 段階の切り替えを `Phase` イベント、最適解を `Incumbent` イベントで通知する。関連:`run.rs`、`params.rs`。
 
 use std::time::Instant;
 
-use std::borrow::Cow;
 use wingopt_ir::{Event, EventKind, LevelResult, Model, Solution, Status, Termination};
-
 use wingopt_solver_api::{
-    Capabilities, Observer, ParamKind, ParamValue, ParamValues, SolveOptions, SolveOutcome,
-    SolveStats, Solver, StopToken,
+    Capabilities, ConfigError, Observer, ParamSpec, SolveOptions, SolveOutcome, SolveStats, Solver,
+    SolverFactory, StopToken,
 };
 
-use crate::ipm::{self, Method};
-use crate::params::{ALGORITHM, IPM_METHOD, PARAMS};
-use crate::run::{Limits, Outcome};
-use crate::simplex;
-use crate::standard_form::StandardForm;
+use crate::params::LpConfig;
+use crate::{LpData, LpStatus, PARAMS, solve_lp};
+
+/// LP エンジンのファクトリ。
+#[derive(Debug, Clone, Copy, Default)]
+pub struct LpFactory;
+
+impl SolverFactory for LpFactory {
+    fn id(&self) -> &'static str {
+        "wingopt.lp"
+    }
+
+    fn params(&self) -> &'static [ParamSpec] {
+        &PARAMS
+    }
+
+    fn create(&self, options: SolveOptions) -> Result<Box<dyn Solver>, ConfigError> {
+        options.validate()?;
+        Ok(Box::new(LpSolver { options }))
+    }
+}
 
 /// LP ソルバー。
 #[derive(Debug, Clone)]
-pub(crate) struct LpSolver {
+struct LpSolver {
     options: SolveOptions,
-}
-
-impl LpSolver {
-    pub(crate) fn new(options: SolveOptions) -> Self {
-        Self { options }
-    }
 }
 
 impl Solver for LpSolver {
@@ -47,113 +55,69 @@ impl Solver for LpSolver {
         stop: &StopToken,
     ) -> SolveOutcome {
         let start = Instant::now();
-        let sf = match StandardForm::from_model(model) {
-            Ok(sf) => sf,
+        let data = match LpData::from_model(model) {
+            Ok(data) => data,
             Err(reason) => return SolveOutcome::error(reason),
         };
-        let limits = Limits {
-            deadline: self.options.time_limit.map(|d| start + d),
-            stop,
-        };
+        let (config, resolved) = LpConfig::from_params(&self.options.params);
         let event = |work, kind| Event {
             elapsed_secs: start.elapsed().as_secs_f64(),
             work,
             kind,
         };
-        let (algorithm, resolved) = select(&self.options.params);
-        let on_phase = |name: &str, work| {
+        let deadline = self.options.time_limit.map(|d| start + d);
+        let lp = solve_lp(&data, &config, stop, deadline, |name, work| {
             let name = name.to_owned();
             observer.on_event(&event(work, EventKind::Phase { name }));
-        };
-        let run = match algorithm {
-            Algorithm::Simplex => simplex::solve(&sf, &limits, on_phase),
-            Algorithm::Ipm(method) => ipm::solve(&sf, method, &limits, on_phase),
-        };
-        let stats = SolveStats {
-            work: run.iterations,
-        };
+        });
         let finished = |status, termination| SolveOutcome {
             status,
             termination,
             solution: None,
             levels: Vec::new(),
-            stats,
-            reason: None,
+            stats: SolveStats {
+                work: lp.iterations,
+            },
+            reason: lp.reason.clone(),
             resolved: resolved.clone(),
         };
-        match run.outcome {
-            Outcome::Optimal => {
+        match lp.status {
+            LpStatus::Optimal => {
                 let solution = Solution {
-                    values: run.x[..sf.structurals].to_vec(),
+                    values: lp.x.clone(),
                 };
-                let value = sf.objective_value(&run.x);
-                let levels = if model.objective.levels.is_empty() {
-                    Vec::new()
-                } else {
-                    vec![LevelResult {
+                let levels = match lp.objective {
+                    Some(value) if !model.objective.levels.is_empty() => vec![LevelResult {
                         value: Some(value),
                         bound: Some(value),
-                    }]
+                    }],
+                    _ => Vec::new(),
                 };
                 let kind = EventKind::Incumbent {
                     solution: solution.clone(),
                     levels: levels.clone(),
                 };
-                observer.on_event(&event(run.iterations, kind));
+                observer.on_event(&event(lp.iterations, kind));
                 SolveOutcome {
                     solution: Some(solution),
                     levels,
                     ..finished(Status::Optimal, Termination::Completed)
                 }
             }
-            Outcome::Infeasible => finished(Status::Infeasible, Termination::Completed),
-            Outcome::Unbounded => finished(Status::Unbounded, Termination::Completed),
-            Outcome::Stopped(termination) => finished(Status::NotFound, termination),
-            Outcome::IterationLimit(reason) => SolveOutcome {
+            LpStatus::Infeasible => finished(Status::Infeasible, Termination::Completed),
+            LpStatus::Unbounded => finished(Status::Unbounded, Termination::Completed),
+            LpStatus::InfeasibleOrUnbounded => {
+                finished(Status::InfeasibleOrUnbounded, Termination::Completed)
+            }
+            LpStatus::Stopped(termination) => finished(Status::NotFound, termination),
+            LpStatus::IterationLimit(reason) => SolveOutcome {
                 reason: Some(reason),
                 ..finished(Status::NotFound, Termination::IterationLimit)
             },
-            Outcome::Failed(reason) => SolveOutcome {
-                stats,
-                resolved: resolved.clone(),
-                ..SolveOutcome::error(reason)
+            LpStatus::Failed(reason) => SolveOutcome {
+                reason: Some(reason),
+                ..finished(Status::Error, Termination::Failed)
             },
         }
     }
-}
-
-/// 使うアルゴリズム。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Algorithm {
-    Simplex,
-    Ipm(Method),
-}
-
-/// パラメータからアルゴリズムを選び、`auto` を解決した値を返す。
-fn select(params: &ParamValues) -> (Algorithm, Vec<(&'static str, ParamValue)>) {
-    let mut resolved = Vec::new();
-    let mut resolve = |id: &'static str, auto: &'static str| -> &'static str {
-        match params.choice(id) {
-            Some("auto") | None => {
-                resolved.push((id, ParamValue::Enum(Cow::Borrowed(auto))));
-                auto
-            }
-            Some(other) => PARAMS
-                .iter()
-                .find(|p| p.id == id)
-                .and_then(|p| match p.kind {
-                    ParamKind::Enum { choices } => choices.iter().copied().find(|c| *c == other),
-                    _ => None,
-                })
-                .unwrap_or(auto),
-        }
-    };
-    let algorithm = match resolve(ALGORITHM, "simplex") {
-        "ipm" => Algorithm::Ipm(match resolve(IPM_METHOD, "path_following") {
-            "affine_scaling" => Method::AffineScaling,
-            _ => Method::PathFollowing,
-        }),
-        _ => Algorithm::Simplex,
-    };
-    (algorithm, resolved)
 }

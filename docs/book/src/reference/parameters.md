@@ -10,4 +10,4 @@
 | --- | --- | --- | --- | --- | --- | --- |
 | `lp.algorithm` | enum | `auto` | `auto \| simplex \| ipm` | experimental | 0.0.0 | LP のアルゴリズム(auto は simplex) |
 | `lp.ipm.method` | enum | `auto` | `auto \| affine_scaling \| path_following` | experimental | 0.0.0 | 内点法の方式(auto は path_following) |
-| `lp.presolve` | feature | `on` | `on \| off` | planned | 0.0.0 | 求解の前に前処理(presolve)でモデルを縮小する |
+| `lp.presolve` | feature | `on` | `on \| off` | experimental | 0.0.0 | 求解の前に presolve でモデルを縮小する(固定変数・空の行・単一要素の行・空の列) |

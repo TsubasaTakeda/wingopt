@@ -8,7 +8,7 @@ mod basis;
 mod pricing;
 mod ratio;
 
-use crate::run::{Limits, Outcome, Run};
+use crate::run::{Limits, LpStatus, Run};
 use crate::standard_form::StandardForm;
 use crate::tolerance::{PRIMAL_FEASIBILITY, iteration_cap};
 use basis::Basis;
@@ -65,20 +65,20 @@ pub(crate) fn solve(
         let duals = basis.btran(&c_basic);
         let Some(entering) = pricing::choose(sf, &state, &cost, &duals) else {
             break if phase1 {
-                Outcome::Infeasible
+                LpStatus::Infeasible
             } else {
-                Outcome::Optimal
+                LpStatus::Optimal
             };
         };
 
         let alpha = basis.ftran(sf, entering.var);
         let Some(step) = ratio::test(sf, &x, &basis.head, &alpha, entering) else {
             break if phase1 {
-                Outcome::Failed(
+                LpStatus::Failed(
                     "第 1 段階で歩幅が無限になりました(数値的な問題の可能性)".to_owned(),
                 )
             } else {
-                Outcome::Unbounded
+                LpStatus::Unbounded
             };
         };
 

@@ -24,11 +24,13 @@ flowchart LR
 | --- | --- |
 | `Cargo.toml` | クレート定義 |
 | `src/lib.rs` | クレートの説明と公開項目 |
-| `src/factory.rs` | ファクトリ(ID `wingopt.lp`) |
-| `src/params.rs` | パラメータの宣言(`lp.algorithm`・`lp.ipm.method`・`lp.presolve`) |
-| `src/solver.rs` | Solver の実装(方式の選択と auto の解決 → 求解 → 結果とイベント) |
-| `src/standard_form.rs` | IR から標準形(スラック付き・全変数に上下限)を作る |
-| `src/run.rs` | 方式に共通の結末・止める条件・結果 |
+| `src/params.rs` | パラメータの宣言と解釈(`LpConfig`。auto の解決もここ) |
+| `src/solver.rs` | ファクトリ(ID `wingopt.lp`)と Solver の実装(IR → `LpData` → `solve_lp` → 結果とイベント) |
+| `src/standard_form.rs` | `LpData` から標準形(スラック付き・全変数に上下限)を作る |
+| `src/problem.rs` | LP のメモリ上の形 `LpData`(IR から作る。MIP からも直接使う) |
+| `src/run.rs` | LP を解く入口 `solve_lp`(presolve → 標準形 → アルゴリズム → postsolve)と共通の結末・止める条件 |
+| `src/presolve/mod.rs` | presolve の 4 つの規則と繰り返し |
+| `src/presolve/postsolve.rs` | 縮小した LP の解を元の変数へ戻す |
 | `src/tolerance.rs` | 許容誤差と反復の上限 |
 | `src/simplex/mod.rs` | 単体法の反復(2 段階) |
 | `src/simplex/pricing.rs` | 入る変数の選択(Bland の規則) |

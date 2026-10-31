@@ -31,3 +31,6 @@ pub(crate) const IPM_DIVERGENCE: f64 = 1e12;
 pub(crate) const CHOLESKY_TINY_PIVOT: f64 = 1e-30;
 /// 小さな対角を置き換える大きな値。
 pub(crate) const CHOLESKY_HUGE_PIVOT: f64 = 1e64;
+
+/// presolve で「等しい」「範囲が空でない」とみなす誤差。
+pub(crate) const PRESOLVE_TOLERANCE: f64 = 1e-9;

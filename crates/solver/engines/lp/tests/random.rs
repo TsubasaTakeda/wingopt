@@ -87,7 +87,7 @@ fn random_lp(seed: u64, rows: usize, cols: usize) -> Model {
 fn options(params: &[(&str, &str)]) -> SolveOptions {
     let raw: BTreeMap<String, ParamValue> = params
         .iter()
-        .map(|&(k, v)| (k.to_owned(), ParamValue::Enum(v.to_owned().into())))
+        .map(|&(k, v)| (k.to_owned(), param_value(v)))
         .collect();
     let params = ParamRegistry::new(LpFactory.params())
         .unwrap()
@@ -141,11 +141,13 @@ fn all_algorithms_agree_on_random_feasible_lps() {
         let rows = 1 + usize::try_from(seed % 12).unwrap();
         let cols = 2 + usize::try_from(seed % 9).unwrap();
         let model = random_lp(seed, rows, cols);
-        let (reference, x) = optimum(&model, variants[0].1, &format!("seed {seed}/simplex"));
+        let reference_params = with_presolve(variants[0].1, "off");
+        let (reference, x) = optimum(&model, &reference_params, &format!("seed {seed}/simplex"));
         assert_feasible(&model, &x, &format!("seed {seed}/simplex"));
-        for (variant, params) in &variants[1..] {
-            let label = format!("seed {seed} ({rows}x{cols})/{variant}");
-            let (value, x) = optimum(&model, params, &label);
+        // 基準(単体法・presolve なし)と、全方式 × presolve の有無を比べる
+        for ((variant, params), presolve) in variants.iter().flat_map(|v| [(v, "on"), (v, "off")]) {
+            let label = format!("seed {seed} ({rows}x{cols})/{variant}/presolve={presolve}");
+            let (value, x) = optimum(&model, &with_presolve(params, presolve), &label);
             assert_feasible(&model, &x, &label);
             let scale = 1.0 + reference.abs();
             assert!(
@@ -154,4 +156,20 @@ fn all_algorithms_agree_on_random_feasible_lps() {
             );
         }
     }
+}
+
+/// 文字列のパラメータ値を型付きの値にする(`on` / `off` は Feature、他は Enum)。
+fn param_value(text: &str) -> ParamValue {
+    match text {
+        "on" => ParamValue::Feature(true),
+        "off" => ParamValue::Feature(false),
+        _ => ParamValue::Enum(text.to_owned().into()),
+    }
+}
+
+/// `params` に `lp.presolve` を足した組。
+fn with_presolve<'a>(params: &[(&'a str, &'a str)], presolve: &'a str) -> Vec<(&'a str, &'a str)> {
+    let mut all = params.to_vec();
+    all.push(("lp.presolve", presolve));
+    all
 }
