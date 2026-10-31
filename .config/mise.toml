@@ -1,0 +1,17 @@
+# 開発ツールのバージョンを 1 か所で固定する(mise install で全て揃う)。
+# Rust のバージョンはルート Cargo.toml の rust-version と一致させること。
+
+[tools]
+rust = { version = "1.99.1", components = "rustfmt,clippy", profile = "minimal" }
+just = "1.59.0"
+uv = "0.13.6"
+node = "26.13.0"
+"aqua:rust-lang/mdBook" = "0.5.4"
+"github:badboy/mdbook-mermaid" = "0.17.1"
+# 安定版 0.10.0 は配布バイナリが無いため crates.io からビルドする。
+# 既定の quick-js は Windows MSVC 非対応のため、全 OS で duktape を使う
+"cargo:mdbook-katex" = { version = "0.10.0", default-features = false, features = "duktape" }
+"aqua:nextest-rs/nextest/cargo-nextest" = "0.9.150"
+"aqua:EmbarkStudios/cargo-deny" = "0.20.2"
+"aqua:crate-ci/typos" = "1.51.1"
+"npm:markdownlint-cli2" = "0.24.0"

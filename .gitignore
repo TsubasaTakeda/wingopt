@@ -1,0 +1,43 @@
+# ===== Build outputs =====
+# Rust のビルド成果物。docs・slides・wheel の出力もすべてここに集約する
+/target/
+
+# ===== Python (bindings/python) =====
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+dist/
+# maturin develop がパッケージ内に置くネイティブ拡張
+bindings/python/wingopt/*.so
+bindings/python/wingopt/*.pyd
+
+# ===== Node (docs/slides) =====
+node_modules/
+
+# ===== Coverage / profiling =====
+lcov.info
+*.profraw
+*.profdata
+
+# ===== Local caches =====
+.cache/
+
+# ===== Personal settings =====
+.claude/settings.local.json
+CLAUDE.local.md
+.env
+.env.*
+
+# ===== Editors / OS =====
+.idea/
+.vscode/
+*.swp
+*~
+.DS_Store
+Thumbs.db

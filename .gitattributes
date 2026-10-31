@@ -1,0 +1,11 @@
+* text=auto eol=lf
+
+# IR のネイティブ形式(バイナリ)とテスト用 golden ファイル
+*.wopt binary
+**/tests/golden/** binary
+
+*.png binary
+*.pdf binary
+
+# 自動生成ファイル(差分表示で畳む)
+docs/book/src/reference/parameters.md linguist-generated=true

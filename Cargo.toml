@@ -1,0 +1,24 @@
+[workspace]
+# 仮想ワークスペースでは resolver を明示する必要がある(edition 2024 に対応する版は "3")
+resolver = "3"
+members = []
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+# .config/mise.toml で固定した Rust と一致させる
+rust-version = "1.99.1"
+publish = false
+# license と repository は未定のため設定しない
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+
+[workspace.dependencies]
+# 内部クレートはパスとバージョンをここで一元管理する
+# 外部依存もバージョンはここで一元管理し、各クレートは `xxx.workspace = true` で参照する
