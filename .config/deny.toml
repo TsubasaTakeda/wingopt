@@ -24,7 +24,7 @@ confidence-threshold = 0.9
 # 許可リストはポリシーとして先に定めているため、現時点で使われていない許可は警告しない
 unused-allowed-license = "allow"
 exceptions = [
-  # PyO3 のビルド時依存。配布物にはリンクされない(ADR 0008)
+  # PyO3 のビルド時依存。配布物にはリンクされない(docs/adr/0008-dev-dependencies.md)
   { allow = ["Apache-2.0 WITH LLVM-exception"], crate = "target-lexicon" },
 ]
 

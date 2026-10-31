@@ -1,0 +1,72 @@
+# アーキテクチャ
+
+wingopt は層ごとにクレートを分け、依存してよい向きを `.config/architecture.toml` で定めています。`just arch-check` が cargo metadata と照合し、違反があれば失敗します。
+
+## 層構成と依存ルール
+
+| 層 | クレート | 依存してよい wingopt クレート |
+| --- | --- | --- |
+| shared | wingopt-ir | なし |
+| shared | wingopt-verify | wingopt-ir |
+| formats | wingopt-formats | wingopt-ir |
+| modeler | wingopt-modeler | wingopt-ir |
+| solver | wingopt-solver-api | wingopt-ir |
+| solver | wingopt-solver-lp | wingopt-ir, wingopt-solver-api |
+| app | wingopt-cli | すべて(合成ルート) |
+| binding | wingopt-py | すべて(合成ルート) |
+| tool | wingopt-xtask | なし(cargo metadata を読むだけ) |
+
+- modeler と solver は互いに依存しない。両者が依存してよいのは shared と formats だけ。
+- shared・solver・formats では I/O と標準出力を clippy で禁止している(`clippy.toml`)。ログは Observer 経由で返す。
+- unsafe はワークスペース全体で禁止(`unsafe_code = "forbid"`)。例外は将来の C バインディングだけ。
+
+## 依存グラフ
+
+次の図は `just gen-docs` が `xtask arch-check --graph` から生成します(開発ツール層は除く)。手で編集しないでください。
+
+<!-- wingopt:generated dependency-graph begin -->
+
+```mermaid
+flowchart TD
+    wingopt_ir["wingopt-ir"]
+    wingopt_verify["wingopt-verify"]
+    wingopt_formats["wingopt-formats"]
+    wingopt_modeler["wingopt-modeler"]
+    wingopt_solver_api["wingopt-solver-api"]
+    wingopt_solver_lp["wingopt-solver-lp"]
+    wingopt_cli["wingopt-cli"]
+    wingopt_py["wingopt-py"]
+    wingopt_cli --> wingopt_formats
+    wingopt_cli --> wingopt_ir
+    wingopt_cli --> wingopt_solver_api
+    wingopt_cli --> wingopt_solver_lp
+    wingopt_cli --> wingopt_verify
+    wingopt_formats --> wingopt_ir
+    wingopt_modeler --> wingopt_ir
+    wingopt_py --> wingopt_formats
+    wingopt_py --> wingopt_ir
+    wingopt_py --> wingopt_modeler
+    wingopt_py --> wingopt_solver_api
+    wingopt_py --> wingopt_solver_lp
+    wingopt_py --> wingopt_verify
+    wingopt_solver_api --> wingopt_ir
+    wingopt_solver_lp --> wingopt_ir
+    wingopt_solver_lp --> wingopt_solver_api
+    wingopt_verify --> wingopt_ir
+```
+
+<!-- wingopt:generated dependency-graph end -->
+
+この図の読み方:矢印は通常の依存(`[dependencies]`)です。CLI と Python バインディングだけが多くのクレートに矢印を出しています。
+
+## 将来構成
+
+| 置き場所 | 内容 |
+| --- | --- |
+| `crates/shared/reformulate/` | モデルの変形(高水準制約の線形化など) |
+| `crates/solver/engines/mip/` | MIP エンジン |
+| `crates/solver/engines/cp/` | CP エンジン |
+| `crates/solver/engines/ls/` | 局所探索エンジン |
+| `crates/solver/linalg/` | 疎行列・LU 分解などの線形代数 |
+| `crates/solver/orchestrator/` | LNS・ポートフォリオなどエンジンの組み合わせ。CLI と Python に重複している求解の手順もここにまとめる |
+| `bindings/c/` | C バインディング(unsafe を許す唯一の場所) |

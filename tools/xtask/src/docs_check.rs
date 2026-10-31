@@ -1,7 +1,7 @@
 //! `docs-check`:生成ファイルが最新か、パラメータ参照の印が実在するか、
 //! 安定性が `planned` 以外のパラメータに解説ページがあるかを検査する。
 //!
-//! 印は `<!-- wingopt:param ID -->`。Mermaid 図と外部 URL の検査は `docs/slides/*.mjs` が行う。
+//! 印は行全体が `<!-- wingopt:param ID -->` の行。Mermaid 図と外部 URL の検査は `docs/slides/*.mjs` が行う。
 //! 関連:`gen_docs.rs`、`params.rs`、`param_table.rs`。
 
 use std::collections::BTreeSet;
@@ -59,12 +59,11 @@ pub fn run() -> Result<(), String> {
     }
 }
 
-/// 文中の印からパラメータ ID を取り出す。
+/// 印からパラメータ ID を取り出す。印は行全体が `<!-- wingopt:param ID -->` の行だけとする
+/// (説明文中にコードとして書いた印は数えない)。
 pub fn markers(text: &str) -> Vec<String> {
-    text.match_indices(MARKER_PREFIX)
-        .filter_map(|(at, _)| {
-            let rest = &text[at + MARKER_PREFIX.len()..];
-            rest.split_once("-->").map(|(id, _)| id.trim().to_owned())
-        })
+    text.lines()
+        .filter_map(|line| line.trim().strip_prefix(MARKER_PREFIX)?.strip_suffix("-->"))
+        .map(|id| id.trim().to_owned())
         .collect()
 }

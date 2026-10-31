@@ -1,0 +1,29 @@
+# mdBook の設定。出力は target/docs/book。外部 CDN からは何も読み込まない。
+# 数式は mdbook-katex がビルド時に MathML へ変換し(CSS・フォント不要)、
+# Mermaid は同梱の assets/mermaid.min.js でブラウザ内に描画する。
+
+[book]
+title = "wingopt"
+language = "ja"
+src = "src"
+
+[build]
+build-dir = "../../target/docs/book"
+create-missing = false
+
+[preprocessor.katex]
+after = ["links"]
+output = "mathml"
+# 既定では CDN の KaTeX CSS を読み込むため無効にする(MathML はブラウザが直接描画する)
+no-css = true
+
+[preprocessor.mermaid]
+command = "mdbook-mermaid"
+
+[preprocessor.param-table]
+# パラメータ参照の印にパラメータの表を差し込む(tools/xtask/src/param_table.rs)
+command = "cargo run --quiet --locked -p wingopt-xtask -- mdbook-param-table"
+after = ["links"]
+
+[output.html]
+additional-js = ["assets/mermaid.min.js", "assets/mermaid-init.js"]

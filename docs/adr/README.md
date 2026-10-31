@@ -1,0 +1,15 @@
+# docs/adr
+
+設計判断記録(ADR)です。設計に関わる判断をしたら、テンプレートに沿って 1 ページ以内で書きます(skill: write-adr)。番号は連番です。
+
+| ファイル | 題名 |
+| --- | --- |
+| `0000-template.md` | テンプレート(状態・背景・決定・結果) |
+| `0001-monorepo-layout.md` | モノレポと階層ディレクトリ構成 |
+| `0002-local-only.md` | 完全ローカル(通信なし)方針と、その検査方法 |
+| `0003-ir-contract.md` | IR を契約とするモデラーとソルバーの分離 |
+| `0004-ir-container.md` | IR コンテナ形式(セクション、符号化 ID、圧縮 ID、チェックサム) |
+| `0005-formulation-backend.md` | 定式化×バックエンドの分離と、3 段の Log 変換パイプライン |
+| `0006-param-registry.md` | パラメータレジストリを唯一の情報源とする |
+| `0007-toolchain.md` | 開発ツールチェーン(just、mise、uv、mdBook、Marp) |
+| `0008-dev-dependencies.md` | 開発用依存の追加と、ライセンス例外 |
