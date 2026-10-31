@@ -1,0 +1,22 @@
+[package]
+name = "wingopt-ir"
+description = "モデラーとソルバーの契約となる中間表現(IR)の型"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[features]
+# JSON などへの符号化に使う。IR 自体は serde なしでも使える
+serde = ["dep:serde"]
+
+[dependencies]
+serde = { workspace = true, optional = true }
+
+[dev-dependencies]
+# serde の往復テストのため、テスト時だけ自分自身の serde 機能を有効にする
+wingopt-ir = { path = ".", features = ["serde"] }
+serde_json.workspace = true
+
+[lints]
+workspace = true

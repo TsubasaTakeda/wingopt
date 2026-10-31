@@ -1,0 +1,136 @@
+//! `wingopt` バイナリの結合テスト:バージョン・変換の往復・スタブの求解・検証モード・パラメータ。
+//!
+//! 入力には formats の golden ファイルを使い、出力は `CARGO_TARGET_TMPDIR` に書く。
+//! 関連:`src/main.rs`、`crates/formats/tests/golden/v1/`。
+
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+
+const GOLDEN: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../crates/formats/tests/golden/v1/small"
+);
+
+fn wingopt(args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_wingopt"))
+        .args(args)
+        .output()
+        .unwrap()
+}
+
+fn stdout(output: &Output) -> String {
+    assert!(output.status.success(), "{output:?}");
+    String::from_utf8(output.stdout.clone()).unwrap()
+}
+
+fn tmp(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_TARGET_TMPDIR")).join(name)
+}
+
+fn golden(ext: &str) -> String {
+    format!("{GOLDEN}{ext}")
+}
+
+#[test]
+fn version_shows_schema_version() {
+    let out = stdout(&wingopt(&["--version"]));
+    assert!(out.contains("IR schema 1"), "{out}");
+}
+
+#[test]
+fn convert_roundtrip_preserves_content() {
+    let native = tmp("roundtrip.wopt");
+    let text = tmp("roundtrip.wopt.json");
+    let native_s = native.to_str().unwrap();
+    let text_s = text.to_str().unwrap();
+    stdout(&wingopt(&[
+        "ir",
+        "convert",
+        &golden(".wopt.json"),
+        native_s,
+    ]));
+    stdout(&wingopt(&["ir", "convert", native_s, text_s]));
+    assert_eq!(
+        std::fs::read(&native).unwrap(),
+        std::fs::read(golden(".wopt")).unwrap()
+    );
+    assert_eq!(
+        std::fs::read_to_string(&text).unwrap(),
+        std::fs::read_to_string(golden(".wopt.json")).unwrap()
+    );
+}
+
+#[test]
+fn ir_info_lists_sections() {
+    let out = stdout(&wingopt(&["ir", "info", &golden(".wopt")]));
+    assert!(
+        out.contains("kind=model encoding=json compression=none"),
+        "{out}"
+    );
+}
+
+fn solve_json(extra: &[&str]) -> serde_json::Value {
+    // golden の small は 0-1 変数を含むため、連続変数だけのモデルを LP スタブに渡す
+    let model = tmp("lp_only.wopt.json");
+    std::fs::write(
+        &model,
+        r#"{"schema_version":1,"variables":[{"name":"x","kind":"continuous","lb":0.0,"ub":1.0}],
+           "groups":[],"constraints":[],"objective":{"sense":"minimize","terms":[],"levels":[]}}"#,
+    )
+    .unwrap();
+    let mut args = vec!["solve", model.to_str().unwrap()];
+    args.extend_from_slice(extra);
+    serde_json::from_str(&stdout(&wingopt(&args))).unwrap()
+}
+
+#[test]
+fn solve_with_lp_stub_reports_not_implemented() {
+    let result = solve_json(&[]);
+    assert_eq!(result["status"], "error");
+    assert_eq!(result["termination"], "failed");
+    assert!(result["reason"].as_str().unwrap().contains("未実装"));
+    assert_eq!(result["run_info"]["solver_id"], "wingopt.lp");
+    assert_eq!(result["run_info"]["verify_mode"], "final");
+    // 解が無いので未検証(null)
+    assert!(result["violations"].is_null());
+}
+
+#[test]
+fn solve_accepts_verify_modes_and_params() {
+    for mode in ["off", "final", "all"] {
+        let result = solve_json(&["--verify", mode, "--param", "lp.presolve=off"]);
+        assert_eq!(result["run_info"]["verify_mode"], mode);
+    }
+}
+
+#[test]
+fn invalid_settings_fail_before_solving() {
+    let model = golden(".wopt.json");
+    for bad in [
+        vec!["solve", &model, "--verify", "full"],
+        vec!["solve", &model, "--param", "lp.nope=1"],
+        vec!["solve", &model, "--param", "lp.presolve=maybe"],
+        vec!["solve", &model, "--threads", "0"],
+        vec!["solve", &model, "--engine", "other"],
+    ] {
+        assert!(!wingopt(&bad).status.success(), "{bad:?}");
+    }
+}
+
+#[test]
+fn unsupported_model_is_rejected_by_capability_check() {
+    // golden の small は 0-1 変数を含み、LP スタブは連続変数にしか対応しない
+    let out = wingopt(&["solve", &golden(".wopt.json")]);
+    assert!(!out.status.success());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("0-1 変数"));
+}
+
+#[test]
+fn params_markdown_lists_registered_params() {
+    let md = stdout(&wingopt(&["params", "--format", "md"]));
+    assert!(md.contains("| `lp.presolve` | feature | `on` |"), "{md}");
+    let json: serde_json::Value =
+        serde_json::from_str(&stdout(&wingopt(&["params", "--format", "json"]))).unwrap();
+    assert_eq!(json[0]["id"], "lp.presolve");
+    assert_eq!(json[0]["stability"], "planned");
+}

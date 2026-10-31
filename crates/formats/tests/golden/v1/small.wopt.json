@@ -1,0 +1,114 @@
+{
+  "schema_version": 1,
+  "variables": [
+    {
+      "name": "x",
+      "kind": "binary",
+      "lb": 0.0,
+      "ub": 1.0
+    },
+    {
+      "name": "y",
+      "kind": "binary",
+      "lb": 0.0,
+      "ub": 1.0
+    },
+    {
+      "name": "z",
+      "kind": "continuous",
+      "lb": 0.0,
+      "ub": "inf"
+    }
+  ],
+  "groups": [
+    {
+      "name": "cap",
+      "active": true
+    },
+    {
+      "name": "pick",
+      "active": false
+    }
+  ],
+  "constraints": [
+    {
+      "linear": {
+        "group": 0,
+        "expr": {
+          "terms": [
+            [
+              0,
+              1.0
+            ],
+            [
+              1,
+              1.0
+            ],
+            [
+              2,
+              1.0
+            ]
+          ],
+          "constant": 0.0
+        },
+        "lower": "-inf",
+        "upper": 2.0
+      }
+    },
+    {
+      "linear": {
+        "group": 1,
+        "expr": {
+          "terms": [
+            [
+              0,
+              1.0
+            ],
+            [
+              1,
+              1.0
+            ]
+          ],
+          "constant": 0.0
+        },
+        "lower": 1.0,
+        "upper": 1.0
+      }
+    }
+  ],
+  "objective": {
+    "sense": "maximize",
+    "terms": [
+      {
+        "name": "value",
+        "expr": {
+          "terms": [
+            [
+              0,
+              3.0
+            ],
+            [
+              1,
+              2.0
+            ],
+            [
+              2,
+              1.0
+            ]
+          ],
+          "constant": 0.0
+        }
+      }
+    ],
+    "levels": [
+      {
+        "weights": [
+          [
+            0,
+            1.0
+          ]
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,14 @@
+[package]
+name = "wingopt-solver-lp"
+description = "LP エンジン(現在は「未実装」を返すスタブ)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+wingopt-ir.workspace = true
+wingopt-solver-api.workspace = true
+
+[lints]
+workspace = true

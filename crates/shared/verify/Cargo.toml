@@ -1,0 +1,13 @@
+[package]
+name = "wingopt-verify"
+description = "解が IR モデルの上下限・整数性・制約を満たすかを評価する検証器"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+wingopt-ir.workspace = true
+
+[lints]
+workspace = true

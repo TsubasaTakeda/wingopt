@@ -1,7 +1,15 @@
 [workspace]
 # 仮想ワークスペースでは resolver を明示する必要がある(edition 2024 に対応する版は "3")
 resolver = "3"
-members = []
+members = [
+  "crates/shared/ir",
+  "crates/shared/verify",
+  "crates/formats",
+  "crates/modeler",
+  "crates/solver/api",
+  "crates/solver/engines/lp",
+  "apps/cli",
+]
 
 [workspace.package]
 version = "0.0.0"
@@ -22,3 +30,13 @@ pedantic = { level = "warn", priority = -1 }
 [workspace.dependencies]
 # 内部クレートはパスとバージョンをここで一元管理する
 # 外部依存もバージョンはここで一元管理し、各クレートは `xxx.workspace = true` で参照する
+wingopt-ir = { path = "crates/shared/ir", version = "0.0.0" }
+wingopt-verify = { path = "crates/shared/verify", version = "0.0.0" }
+wingopt-formats = { path = "crates/formats", version = "0.0.0" }
+wingopt-modeler = { path = "crates/modeler", version = "0.0.0" }
+wingopt-solver-api = { path = "crates/solver/api", version = "0.0.0" }
+wingopt-solver-lp = { path = "crates/solver/engines/lp", version = "0.0.0" }
+
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+clap = { version = "4.6.7", features = ["derive"] }

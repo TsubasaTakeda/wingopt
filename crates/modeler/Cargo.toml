@@ -1,0 +1,13 @@
+[package]
+name = "wingopt-modeler"
+description = "IR モデルを組み立てる API(ModelBuilder)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+wingopt-ir.workspace = true
+
+[lints]
+workspace = true
