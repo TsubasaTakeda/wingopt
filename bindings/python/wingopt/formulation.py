@@ -12,6 +12,7 @@ from typing import Any, ClassVar, Generic, TypeVar
 
 from wingopt import _core
 from wingopt.config import Config
+from wingopt.expr import Expr
 from wingopt.log import Log
 from wingopt.model import Model
 
@@ -24,7 +25,9 @@ _TERM_ATTR = "_wingopt_objective_term"
 
 
 def constraint(name: str) -> Callable[[F], F]:
-    """メソッドを制約グループ `name` として登録する。メソッドは (self, model, data) を受け取る。"""
+    """メソッドを制約グループ `name` として登録する。メソッドは (self, model, data) を受け取り、
+    model.add_constraint(...) で制約を追加する(グループ名は省略できる)。
+    """
 
     def mark(method: F) -> F:
         setattr(method, _CONSTRAINT_ATTR, name)
@@ -34,7 +37,7 @@ def constraint(name: str) -> Callable[[F], F]:
 
 
 def objective_term(name: str) -> Callable[[F], F]:
-    """メソッドを目的項 `name` として登録する。メソッドは線形式を返す。"""
+    """メソッドを目的項 `name` として登録する。メソッドはスカラーの式(Expr)か線形式を返す。"""
 
     def mark(method: F) -> F:
         setattr(method, _TERM_ATTR, name)
@@ -94,7 +97,7 @@ class Formulation(ABC, Generic[In, Out]):
                 method(self, model, data)
         for name, method in self._registered(_TERM_ATTR):
             expr = method(self, model, data)
-            if not isinstance(expr, _core.LinearExpr):
+            if not isinstance(expr, (_core.LinearExpr, Expr)):
                 raise _core.BuildError(f"@objective_term {name} は線形式を返してください")
             model.add_term(name, expr)
         levels = config.objectives

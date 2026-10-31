@@ -1,7 +1,7 @@
 """求解の入口 solve と、任意の解の検証 verify。
 
 流れ:設定の検証 → build → IR → (ネイティブで)Capability 照合・solve・verify → Log 変換 → get_sol。
-関連:formulation.py、backend.py、refine.py。
+関連:formulation.py、backend.py、log.py。
 """
 
 from __future__ import annotations
@@ -13,8 +13,7 @@ from wingopt import _core
 from wingopt.backend import Backend, BackendFactory
 from wingopt.config import Config
 from wingopt.formulation import Formulation
-from wingopt.log import Log, Violation
-from wingopt.refine import refine, violation_from_native
+from wingopt.log import Log, Violation, refine, violation_from_native
 
 In = TypeVar("In")
 Out = TypeVar("Out")

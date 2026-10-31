@@ -23,14 +23,14 @@ class ProductionPlan(Formulation[Plan, list[float]]):
 
     @constraint("capacity")
     def capacity(self, model: Model, data: Plan) -> None:
-        model.add_linear(model.linear(self.x, data.hours), upper=data.capacity)
+        model.add_constraint(data.hours @ self.x <= data.capacity)
 
     @objective_term("profit")
-    def profit(self, model: Model, data: Plan) -> wingopt.LinearExpr:
-        return model.linear(self.x, data.profit)
+    def profit(self, model: Model, data: Plan) -> wingopt.Expr:
+        return data.profit @ self.x
 
     def get_sol(self, values: list[float], data: Plan) -> list[float]:
-        return [values[v] for v in self.x]
+        return self.x.value(values)
 
 log = wingopt.solve(ProductionPlan(), Plan([3.0, 2.0], [1.0, 2.0], 8.0))
 print(log.status, log.output)  # Status.OPTIMAL [8.0, 0.0]

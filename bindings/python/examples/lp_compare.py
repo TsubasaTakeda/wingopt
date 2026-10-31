@@ -26,25 +26,21 @@ VARIANTS: list[tuple[str, dict[str, bool | int | float | str]]] = [
 def random_lp(seed: int, rows: int, cols: int) -> Model:
     """点 x0 が満たすように各行の上下限を決めた、実行可能で有界な LP を作る。"""
     rng = random.Random(seed)
+    lbs = [rng.uniform(-5.0, 0.0) for _ in range(cols)]
+    ubs = [rng.uniform(1.0, 10.0) for _ in range(cols)]
+    x0 = [rng.uniform(lo, up) for lo, up in zip(lbs, ubs, strict=True)]
     model = Model()
-    x0 = []
-    variables = []
-    for j in range(cols):
-        lb, ub = rng.uniform(-5.0, 0.0), rng.uniform(1.0, 10.0)
-        variables.append(model.add_var(f"x{j}", lb=lb, ub=ub))
-        x0.append(rng.uniform(lb, ub))
-    with model.group("rows"):
-        for _ in range(rows):
-            vars_ = [v for v in variables if rng.random() < 0.5]
-            coefs = [rng.uniform(-3.0, 3.0) for _ in vars_]
-            activity = sum(a * x0[v] for v, a in zip(vars_, coefs, strict=True))
-            slack = rng.uniform(0.0, 2.0)
-            kind = rng.randrange(4)
-            lower = -math.inf if kind == 0 else activity - (0.0 if kind == 2 else slack)
-            upper = math.inf if kind == 1 else activity + (0.0 if kind == 2 else slack)
-            model.add_linear(model.linear(vars_, coefs), lower=lower, upper=upper)
-    objective = [rng.uniform(-2.0, 2.0) for _ in variables]
-    model.add_term("obj", model.linear(variables, objective))
+    x = model.add_vars("x", cols, lb=lbs, ub=ubs)
+    for i in range(rows):
+        # 約半分の係数が 0 の行
+        coefs = [rng.uniform(-3.0, 3.0) if rng.random() < 0.5 else 0.0 for _ in range(cols)]
+        activity = sum(a * v for a, v in zip(coefs, x0, strict=True))
+        slack = rng.uniform(0.0, 2.0)
+        kind = rng.randrange(4)
+        lower = -math.inf if kind == 0 else activity - (0.0 if kind == 2 else slack)
+        upper = math.inf if kind == 1 else activity + (0.0 if kind == 2 else slack)
+        model.add_constraint((coefs @ x).between(lower, upper), group=f"row{i}")
+    model.add_term("obj", [rng.uniform(-2.0, 2.0) for _ in range(cols)] @ x)
     model.add_level({"obj": 1.0})
     model.set_sense("minimize" if rng.random() < 0.5 else "maximize")
     return model

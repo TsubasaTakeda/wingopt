@@ -43,5 +43,6 @@ wingopt のドキュメント・コード・図で使う用語の正本です。
 | 正規方程式 | 内点法の 1 反復で解く $M D M^\top \Delta y = r$ | `normal_matrix`、`cholesky.rs` | 法線方程式 |
 | 双対ギャップ | 主問題と双対問題の目的値の差 $c^\top z - b^\top y$ | 停止条件 | Gap(Gap は暫定解と限界の相対差) |
 | ベース・発展形 | アルゴリズムの最も単純な形と、工夫を 1 つずつ足した形 | `lp.ipm.method` など | 標準版・改良版 |
+| 式(Expr) | 形を持つ線形式の配列。演算子で組み立て、比較すると制約になる | `wingopt.Expr`、`ExprArray` | 変数オブジェクト、テンソル |
 
 <!-- ANCHOR_END: body -->

@@ -5,6 +5,7 @@
 //! `wingopt/_core.pyi` も更新する。
 
 mod errors;
+mod expr;
 mod model;
 mod params;
 mod run;
@@ -20,6 +21,7 @@ fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("SCHEMA_VERSION", wingopt_ir::SCHEMA_VERSION)?;
     errors::register(m)?;
     m.add_class::<model::LinearExpr>()?;
+    m.add_class::<expr::ExprArray>()?;
     m.add_class::<model::IrModel>()?;
     m.add_class::<model::ModelBuilder>()?;
     m.add_function(wrap_pyfunction!(solve::engine_ids, m)?)?;

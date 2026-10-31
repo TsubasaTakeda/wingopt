@@ -1,6 +1,6 @@
 """求解(LP エンジン)・Config の検証・検証モード・@log_refiner の継承検索のテスト。
 
-関連:toy.py、wingopt/solve.py、wingopt/config.py、wingopt/refine.py。
+関連:toy.py、wingopt/solve.py、wingopt/config.py、wingopt/log.py。
 """
 
 from __future__ import annotations

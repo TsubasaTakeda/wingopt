@@ -16,10 +16,20 @@ from wingopt._core import (
 )
 from wingopt.backend import Backend, BackendFactory, NativeBackend
 from wingopt.config import Config
+from wingopt.expr import Constraint, Expr
 from wingopt.formulation import Formulation, constraint, objective_term
-from wingopt.log import Event, LevelResult, Log, RunInfo, Status, Termination, Violation
+from wingopt.log import (
+    Event,
+    LevelResult,
+    Log,
+    RunInfo,
+    Status,
+    Termination,
+    Violation,
+    find_refiner,
+    log_refiner,
+)
 from wingopt.model import Model
-from wingopt.refine import find_refiner, log_refiner
 from wingopt.solve import solve, verify
 
 __all__ = [
@@ -29,7 +39,9 @@ __all__ = [
     "BuildError",
     "Config",
     "ConfigError",
+    "Constraint",
     "Event",
+    "Expr",
     "FormatError",
     "Formulation",
     "IrModel",

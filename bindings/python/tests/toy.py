@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from wingopt import Formulation, LinearExpr, Model, constraint, objective_term
+from wingopt import Expr, Formulation, Model, constraint, objective_term
 
 
 @dataclass(frozen=True)
@@ -39,19 +39,18 @@ class ProductionPlan(Formulation[PlanInput, PlanOutput]):
 
     @constraint("capacity")
     def capacity(self, model: Model, data: PlanInput) -> None:
-        model.add_linear(model.linear(self.x, data.hours), upper=data.capacity)
+        model.add_constraint(data.hours @ self.x <= data.capacity)
 
     @constraint("demand")
     def demand(self, model: Model, data: PlanInput) -> None:
-        for var, limit in zip(self.x, data.demand, strict=True):
-            model.add_linear(model.linear([var], [1.0]), upper=limit)
+        model.add_constraint(self.x <= data.demand)
 
     @objective_term("profit")
-    def profit(self, model: Model, data: PlanInput) -> LinearExpr:
-        return model.linear(self.x, data.profit)
+    def profit(self, model: Model, data: PlanInput) -> Expr:
+        return data.profit @ self.x
 
     def get_sol(self, values: list[float], data: PlanInput) -> PlanOutput:
-        return PlanOutput({p: values[v] for p, v in zip(data.products, self.x, strict=True)})
+        return PlanOutput(dict(zip(data.products, self.x.value(values), strict=True)))
 
 
 def sample_input() -> PlanInput:

@@ -11,12 +11,19 @@ use wingopt_formats::{ReadLimits, read_json, read_native, write_json, write_nati
 use wingopt_ir::{Model, Sense, VarId, VarKind};
 
 use crate::errors;
+use crate::expr::ExprArray;
 
 /// 線形式(変数 ID と係数の列+定数項)。
 #[pyclass(module = "wingopt._core", frozen)]
 #[derive(Clone)]
 pub struct LinearExpr {
     pub(crate) inner: wingopt_modeler::LinearExpr,
+}
+
+impl LinearExpr {
+    pub(crate) fn from_inner(inner: wingopt_modeler::LinearExpr) -> Self {
+        Self { inner }
+    }
 }
 
 #[pymethods]
@@ -163,6 +170,31 @@ impl ModelBuilder {
         let group = wingopt_ir::GroupId(group);
         let id = self.builder()?.add_linear(group, &expr.inner, lower, upper);
         Ok(id.map_err(errors::build)?.index)
+    }
+
+    /// 配列の式 `expr` の各要素を、グループ `group` の制約 `lower[i] <= expr[i] <= upper[i]` として追加する。
+    fn add_linear_array(
+        &mut self,
+        group: u32,
+        expr: &ExprArray,
+        lower: Vec<f64>,
+        upper: Vec<f64>,
+    ) -> PyResult<Vec<u32>> {
+        if lower.len() != expr.size() || upper.len() != expr.size() {
+            return Err(errors::build("上下限の数が式の要素数と合いません"));
+        }
+        let group = wingopt_ir::GroupId(group);
+        let builder = self.builder()?;
+        let bounds = lower.into_iter().zip(upper);
+        (0..expr.size())
+            .zip(bounds)
+            .map(|(i, (lo, up))| {
+                let terms = expr.terms(i).map(|(v, a)| (VarId(v), a));
+                let e = wingopt_modeler::LinearExpr::from_terms(terms, expr.constant_at(i));
+                let id = builder.add_linear(group, &e, lo, up);
+                Ok(id.map_err(errors::build)?.index)
+            })
+            .collect()
     }
 
     fn add_term(&mut self, name: &str, expr: &LinearExpr) -> PyResult<u32> {

@@ -16,7 +16,7 @@ from wingopt.config import Config
 
 
 class Backend(Protocol):
-    """求解の実行役。結果は JSON を読み込んだ辞書(refine.py が Log に変換する)で返す。"""
+    """求解の実行役。結果は JSON を読み込んだ辞書(log.py の Log 変換が Log にする)で返す。"""
 
     @property
     def id(self) -> str:

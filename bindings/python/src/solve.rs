@@ -1,6 +1,6 @@
 //! 求解と検証の Python 関数(`engine_ids`・`engine_param_ids`・`validate_params`・`solve`・`verify`)。
 //!
-//! 結果は JSON 文字列で返し、Python 側(`wingopt/refine.py`)が Log に変換する。形式は CLI の
+//! 結果は JSON 文字列で返し、Python 側(`wingopt/log.py`)が Log に変換する。形式は CLI の
 //! `wingopt solve` と同じ。関連:`run.rs`、`params.rs`、`wingopt/_core.pyi`。
 
 use std::time::Duration;

@@ -9,7 +9,7 @@ Python パッケージ `wingopt` と、そのネイティブモジュール `win
 flowchart LR
     user["利用者の定式化<br/>Formulation"] --> model["model.py<br/>Model"] --> core["_core<br/>(Rust)"]
     solve["solve.py"] --> backend["backend.py"] --> core
-    core --> refine["refine.py<br/>Log 変換"] --> log["log.py<br/>Log"]
+    core --> log["log.py<br/>Log 変換と Log"]
 ```
 
 この図の読み方:式の構築と求解・検証は Rust 側(`_core`)が行い、Python 側は定式化の組み立てと Log 変換だけを担当します。
@@ -23,6 +23,7 @@ flowchart LR
 | `CLAUDE.md` | この層で AI が間違えやすい点 |
 | `src/lib.rs` | ネイティブモジュールの定義 |
 | `src/model.rs` | LinearExpr・ModelBuilder・IrModel |
+| `src/expr.rs` | 線形式の配列 ExprArray(和・定数倍・行列積・転置・総和・取り出し) |
 | `src/solve.rs` | エンジン一覧・パラメータ検証・求解・検証の関数 |
 | `src/run.rs` | 求解の手順(CLI の `run.rs` と同じ) |
 | `src/verifying_observer.rs` | 検証モード `all` 用の Observer デコレータ |
@@ -32,15 +33,16 @@ flowchart LR
 | `wingopt/_core.pyi` | ネイティブモジュールの型スタブ |
 | `wingopt/py.typed` | 型情報を持つパッケージであることの印 |
 | `wingopt/config.py` | Config(値と名前の検証) |
+| `wingopt/expr.py` | Expr(演算子で式を組み立てる)と Constraint |
 | `wingopt/formulation.py` | Formulation 基底(Template Method)、`@constraint`、`@objective_term` |
 | `wingopt/model.py` | Model(ネイティブの ModelBuilder を包む)、write / read |
 | `wingopt/backend.py` | Backend プロトコルと BackendFactory |
-| `wingopt/log.py` | Status・Termination・LevelResult・Violation・Event・RunInfo・Log |
-| `wingopt/refine.py` | Log 変換の 3 段パイプラインと `@log_refiner` |
+| `wingopt/log.py` | Status・Termination・LevelResult・Violation・Event・RunInfo・Log と、Log 変換の 3 段パイプライン・`@log_refiner` |
 | `wingopt/solve.py` | `solve` と `verify` |
 | `tests/toy.py` | toy 問題(生産計画 LP)の定式化 |
 | `tests/test_model.py` | モデル構築とファイル入出力のテスト |
 | `tests/test_solve.py` | 求解・Config 検証・検証モード・`@log_refiner` のテスト |
+| `tests/test_expr.py` | 配列の式と制約のテスト(行列の制約での求解を含む) |
 | `examples/lp_compare.py` | LP の全アルゴリズムを同じ問題で解いて比べる表(`just lp-compare`) |
 
 使い方:`just py-dev`(開発インストール)、`just py-test`、`just py-lint`、`just py-build`(`target/wheels` に wheel を出力)、`just lp-compare`(アルゴリズムの比較表)。
