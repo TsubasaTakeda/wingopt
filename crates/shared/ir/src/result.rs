@@ -3,7 +3,7 @@
 //! ソルバーが返し、検証器・CLI・Python バインディングが読む。
 //! 関連:`run.rs`(求解中のイベントと実行情報)。
 
-use crate::{ConstraintId, GroupId, VarId};
+use crate::{ConstraintRef, GroupId, VarId};
 
 /// 解。`values[i]` が `VarId(i)` の値。
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -130,7 +130,7 @@ pub enum ViolationKind {
     /// 制約の違反。
     Constraint {
         /// 違反した制約。
-        constraint: ConstraintId,
+        constraint: ConstraintRef,
     },
 }
 

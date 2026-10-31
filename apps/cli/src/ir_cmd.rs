@@ -6,7 +6,7 @@ use std::fs::File;
 use std::io::BufReader;
 use std::path::Path;
 
-use wingopt_formats::{ReadLimits, inspect_native};
+use wingopt_formats::{CompressionId, EncodingId, ReadLimits, inspect_native, section_name};
 
 use crate::model_file;
 
@@ -20,15 +20,25 @@ pub fn info(path: &Path) -> Result<(), String> {
     println!("schema_version:    {}", h.schema_version);
     println!("section_count:     {}", h.section_count);
     println!("table_offset:      {}", h.table_offset);
+    println!("table_crc32:       {:08x}", h.table_checksum);
     println!("sections:");
     for (i, s) in info.sections.iter().enumerate() {
+        let encoding = EncodingId::from_u8(s.encoding).map_or("unknown", EncodingId::name);
+        let compression =
+            CompressionId::from_u8(s.compression).map_or("unknown", CompressionId::name);
+        let need = if s.required() { "required" } else { "optional" };
         println!(
-            "  [{i}] kind={} encoding={} compression={} offset={} size={} crc32={:08x}",
-            s.kind.name(),
-            s.encoding.name(),
-            s.compression.name(),
+            "  [{i}] kind={}({}) {need} encoding={encoding} compression={compression} offset={} stored={} raw={} crc32={:08x}",
+            // コンテナ版 1 の種別 1 は「モデル全体」を表す
+            if h.container_version == 1 {
+                "model_v1"
+            } else {
+                section_name(s.kind)
+            },
+            s.kind,
             s.offset,
-            s.size,
+            s.stored_size,
+            s.raw_size,
             s.checksum
         );
     }

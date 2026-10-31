@@ -1,9 +1,9 @@
-//! 決定変数([`Variable`])と変数の種別([`VarKind`])。
+//! 変数の表([`VarTable`])と変数の種別([`VarKind`])。列ごとの配列で持つ。
 //!
-//! 上下限は ±∞ を許し、NaN と `lb > ub` はコンストラクタで拒否する。
-//! 関連:`serde_float.rs`(±∞ の JSON 表現)。
+//! 上下限は ±∞ を許し、NaN と `lb > ub` は [`VarTable::push`] と `Model::validate` で拒否する。
+//! 変数名は任意で、`NameTable` に置く。関連:`model.rs`、`validate.rs`。
 
-use crate::IrError;
+use crate::{IrError, VarId};
 
 /// 変数の種別。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -21,86 +21,75 @@ pub enum VarKind {
     Binary,
 }
 
-/// 決定変数。名前・種別・上下限を持つ。
+/// 変数の表。添字が `VarId`。3 つの列の長さは常に等しい。
 ///
 /// ```
-/// use wingopt_ir::{Variable, VarKind};
-/// assert!(Variable::new("y", VarKind::Integer, 3.0, 1.0).is_err());
+/// use wingopt_ir::{VarKind, VarTable};
+/// let mut vars = VarTable::default();
+/// assert!(vars.push(VarKind::Integer, 3.0, 1.0).is_err());
 /// ```
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub struct Variable {
-    name: String,
-    kind: VarKind,
+pub struct VarTable {
+    /// 種別。
+    pub kind: Vec<VarKind>,
+    /// 下限(-∞ を含む)。
     #[cfg_attr(feature = "serde", serde(with = "crate::serde_float"))]
-    lb: f64,
+    pub lb: Vec<f64>,
+    /// 上限(+∞ を含む)。
     #[cfg_attr(feature = "serde", serde(with = "crate::serde_float"))]
-    ub: f64,
+    pub ub: Vec<f64>,
 }
 
-impl Variable {
-    /// 変数を作る。上下限は ±∞ を許す。
+impl VarTable {
+    /// 変数の数。
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.kind.len()
+    }
+
+    /// 変数が無ければ `true`。
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.kind.is_empty()
+    }
+
+    /// 変数を 1 つ追加する。
     ///
     /// # Errors
     ///
-    /// 上下限が NaN、`lb > ub`、`lb = +∞`、`ub = -∞`、または 0-1 変数で `[0, 1]` を外れる場合。
-    pub fn new(name: impl Into<String>, kind: VarKind, lb: f64, ub: f64) -> Result<Self, IrError> {
-        let var = Self {
-            name: name.into(),
-            kind,
-            lb,
-            ub,
-        };
-        var.validate()?;
-        Ok(var)
+    /// 上下限が不正な場合(`check_bounds` を参照)、または変数の数が `u32` を超える場合。
+    pub fn push(&mut self, kind: VarKind, lb: f64, ub: f64) -> Result<VarId, IrError> {
+        let id = VarId::from_index(self.len()).ok_or(IrError::TooMany { what: "変数" })?;
+        check_bounds(kind, lb, ub, || format!("変数 {}", id.0))?;
+        self.kind.push(kind);
+        self.lb.push(lb);
+        self.ub.push(ub);
+        Ok(id)
     }
+}
 
-    /// 不変条件を検査する。デシリアライズした値の検査にも使う。
-    ///
-    /// # Errors
-    ///
-    /// [`Variable::new`] と同じ条件で失敗する。
-    pub fn validate(&self) -> Result<(), IrError> {
-        let what = format!("変数 {}", self.name);
-        if self.lb.is_nan() || self.ub.is_nan() {
-            return Err(IrError::NonFinite { what });
-        }
-        let binary_out = self.kind == VarKind::Binary && (self.lb < 0.0 || self.ub > 1.0);
-        if self.lb > self.ub
-            || self.lb == f64::INFINITY
-            || self.ub == f64::NEG_INFINITY
-            || binary_out
-        {
-            return Err(IrError::InvalidBounds {
-                what,
-                lower: self.lb,
-                upper: self.ub,
-            });
-        }
-        Ok(())
+/// 変数の上下限を検査する。NaN、`lb > ub`、`lb = +∞`、`ub = -∞`、0-1 変数の `[0, 1]` 外を拒否する。
+///
+/// # Errors
+///
+/// 上の条件に当てはまる場合。`what` はエラーメッセージに使う要素の名前。
+pub(crate) fn check_bounds(
+    kind: VarKind,
+    lb: f64,
+    ub: f64,
+    what: impl FnOnce() -> String,
+) -> Result<(), IrError> {
+    if lb.is_nan() || ub.is_nan() {
+        return Err(IrError::NonFinite { what: what() });
     }
-
-    /// 変数名。
-    #[must_use]
-    pub fn name(&self) -> &str {
-        &self.name
+    let binary_out = kind == VarKind::Binary && (lb < 0.0 || ub > 1.0);
+    if lb > ub || lb == f64::INFINITY || ub == f64::NEG_INFINITY || binary_out {
+        return Err(IrError::InvalidBounds {
+            what: what(),
+            lower: lb,
+            upper: ub,
+        });
     }
-
-    /// 変数の種別。
-    #[must_use]
-    pub fn kind(&self) -> VarKind {
-        self.kind
-    }
-
-    /// 下限(-∞ を含む)。
-    #[must_use]
-    pub fn lb(&self) -> f64 {
-        self.lb
-    }
-
-    /// 上限(+∞ を含む)。
-    #[must_use]
-    pub fn ub(&self) -> f64 {
-        self.ub
-    }
+    Ok(())
 }

@@ -2,32 +2,25 @@
 //!
 //! 関連:`src/check.rs`。
 
-use wingopt_ir::{
-    Constraint, ConstraintGroup, ConstraintId, GroupId, LinearConstraint, LinearExpr, Model,
-    Solution, VarId, VarKind, Variable, ViolationKind,
-};
+use wingopt_ir::{ConstraintRef, GroupId, Model, Solution, VarId, VarKind, ViolationKind};
 use wingopt_verify::{Tolerances, VerificationReport, VerifyError, check};
 
 /// x ∈ [0, 4](整数)、y ∈ [0, 1]。
 /// グループ cap(有効):x + y <= 3。グループ soft(無効):x - y >= 2。
 fn model() -> Model {
     let mut m = Model::default();
-    m.variables
-        .push(Variable::new("x", VarKind::Integer, 0.0, 4.0).unwrap());
-    m.variables
-        .push(Variable::new("y", VarKind::Continuous, 0.0, 1.0).unwrap());
-    for (name, active) in [("cap", true), ("soft", false)] {
-        m.groups.push(ConstraintGroup {
-            name: name.into(),
-            active,
-        });
-    }
-    let sum = LinearExpr::from_terms([(VarId(0), 1.0), (VarId(1), 1.0)], 0.0);
-    let diff = LinearExpr::from_terms([(VarId(0), 1.0), (VarId(1), -1.0)], 0.0);
-    let cap = LinearConstraint::new(GroupId(0), sum, f64::NEG_INFINITY, 3.0).unwrap();
-    let soft = LinearConstraint::new(GroupId(1), diff, 2.0, f64::INFINITY).unwrap();
-    m.constraints.push(Constraint::Linear(cap));
-    m.constraints.push(Constraint::Linear(soft));
+    let x = m.vars.push(VarKind::Integer, 0.0, 4.0).unwrap();
+    let y = m.vars.push(VarKind::Continuous, 0.0, 1.0).unwrap();
+    let cap = m.groups.push("cap").unwrap();
+    let soft = m.groups.push("soft").unwrap();
+    m.groups.active[soft.index()] = false;
+    let inf = f64::INFINITY;
+    m.linear
+        .push(cap, [(x, 1.0), (y, 1.0)], 0.0, -inf, 3.0)
+        .unwrap();
+    m.linear
+        .push(soft, [(x, 1.0), (y, -1.0)], 0.0, 2.0, inf)
+        .unwrap();
     m
 }
 
@@ -64,7 +57,7 @@ fn inactive_group_violation_is_reported_but_distinguished() {
     assert_eq!(
         v.kind,
         ViolationKind::Constraint {
-            constraint: ConstraintId(1)
+            constraint: ConstraintRef::linear(1)
         }
     );
     assert_eq!(v.group, Some(GroupId(1)));

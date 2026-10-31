@@ -12,6 +12,7 @@ IR スキーマ版(`wingopt_ir::SCHEMA_VERSION`)とコンテナ版は別々に�
 
 | IR スキーマ版 | コンテナ版 | wingopt の版 | golden |
 | --- | --- | --- | --- |
-| 1 | 1 | 0.0.0 | `crates/formats/tests/golden/v1/` |
+| 1 | 1 | 0.0.0(初期) | `crates/formats/tests/golden/v1/`(読み込みだけ。IR v2 に変換する) |
+| 2 | 2 | 0.0.0 | `crates/formats/tests/golden/v2/` |
 
 スキーマを変える手順は skill `change-ir-schema` にあります。旧版の golden ファイルは消しません。

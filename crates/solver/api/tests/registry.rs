@@ -5,7 +5,7 @@
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 
-use wingopt_ir::{Event, EventKind, Model, VarKind, Variable};
+use wingopt_ir::{Event, EventKind, Model, VarKind};
 use wingopt_solver_api::{
     Capabilities, ConfigError, Observer, ParamKind, ParamRegistry, ParamSpec, ParamValue,
     RecordingObserver, SolveOptions, Stability,
@@ -115,9 +115,7 @@ fn capability_check_rejects_unsupported_variable_kind() {
     };
     let mut model = Model::default();
     assert!(lp_only.check(&model).is_ok());
-    model
-        .variables
-        .push(Variable::new("n", VarKind::Integer, 0.0, 3.0).unwrap());
+    model.vars.push(VarKind::Integer, 0.0, 3.0).unwrap();
     assert_eq!(lp_only.check(&model).unwrap_err().feature, "整数変数");
 }
 

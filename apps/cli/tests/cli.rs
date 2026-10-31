@@ -8,7 +8,11 @@ use std::process::{Command, Output};
 
 const GOLDEN: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../crates/formats/tests/golden/v1/small"
+    "/../../crates/formats/tests/golden/v2/small"
+);
+const GOLDEN_V1: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../crates/formats/tests/golden/v1/small.wopt"
 );
 
 fn wingopt(args: &[&str]) -> Output {
@@ -34,7 +38,8 @@ fn golden(ext: &str) -> String {
 #[test]
 fn version_shows_schema_version() {
     let out = stdout(&wingopt(&["--version"]));
-    assert!(out.contains("IR schema 1"), "{out}");
+    let expected = format!("IR schema {}", wingopt_ir::SCHEMA_VERSION);
+    assert!(out.contains(&expected), "{out}");
 }
 
 #[test]
@@ -64,7 +69,8 @@ fn convert_roundtrip_preserves_content() {
 fn ir_info_lists_sections() {
     let out = stdout(&wingopt(&["ir", "info", &golden(".wopt")]));
     assert!(
-        out.contains("kind=model encoding=json compression=none"),
+        out.contains("kind=linear(4) required encoding=columnar compression=none")
+            && out.contains("kind=names(6) optional"),
         "{out}"
     );
 }
@@ -133,4 +139,17 @@ fn params_markdown_lists_registered_params() {
         serde_json::from_str(&stdout(&wingopt(&["params", "--format", "json"]))).unwrap();
     assert_eq!(json[0]["id"], "lp.presolve");
     assert_eq!(json[0]["stability"], "planned");
+}
+
+#[test]
+fn v1_file_is_converted_to_current_version() {
+    let out = tmp("from_v1.wopt");
+    let out_s = out.to_str().unwrap();
+    stdout(&wingopt(&["ir", "convert", GOLDEN_V1, out_s]));
+    assert_eq!(
+        std::fs::read(&out).unwrap(),
+        std::fs::read(golden(".wopt")).unwrap()
+    );
+    let info = stdout(&wingopt(&["ir", "info", GOLDEN_V1]));
+    assert!(info.contains("container_version: 1"), "{info}");
 }

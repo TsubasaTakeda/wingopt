@@ -1,25 +1,25 @@
 //! IR の serde 往復(JSON に書いて読むと一致する)のテスト。
 //!
-//! ±∞ の上下限が `"inf"` / `"-inf"` で往復することも確認する。関連:`src/serde_float.rs`。
+//! ±∞ の上下限の列が `"inf"` / `"-inf"` で往復することも確認する。関連:`src/serde_float.rs`。
 
 use wingopt_ir::{
-    Constraint, ConstraintGroup, Event, EventKind, GroupId, LevelResult, LinearConstraint,
-    LinearExpr, Model, Solution, VarId, VarKind, Variable,
+    ConstraintRef, Event, EventKind, LevelResult, Model, Solution, VarKind, VarTable, Violation,
+    ViolationKind,
 };
 
 #[test]
 fn model_roundtrips_through_json_with_infinite_bounds() {
     let mut model = Model::default();
+    let x = model
+        .vars
+        .push(VarKind::Integer, f64::NEG_INFINITY, f64::INFINITY)
+        .unwrap();
+    let g = model.groups.push("g").unwrap();
+    model.groups.active[0] = false;
     model
-        .variables
-        .push(Variable::new("x", VarKind::Integer, f64::NEG_INFINITY, f64::INFINITY).unwrap());
-    model.groups.push(ConstraintGroup {
-        name: "g".into(),
-        active: false,
-    });
-    let expr = LinearExpr::from_terms([(VarId(0), 2.5)], -1.0);
-    let c = LinearConstraint::new(GroupId(0), expr, f64::NEG_INFINITY, 4.0).unwrap();
-    model.constraints.push(Constraint::Linear(c));
+        .linear
+        .push(g, [(x, 2.5)], -1.0, f64::NEG_INFINITY, 4.0)
+        .unwrap();
 
     let json = serde_json::to_string(&model).unwrap();
     assert!(json.contains("\"-inf\""));
@@ -28,7 +28,7 @@ fn model_roundtrips_through_json_with_infinite_bounds() {
 }
 
 #[test]
-fn event_roundtrips_through_json() {
+fn event_and_violation_roundtrip_through_json() {
     let event = Event {
         elapsed_secs: 0.5,
         work: 42,
@@ -43,12 +43,23 @@ fn event_roundtrips_through_json() {
         },
     };
     let json = serde_json::to_string(&event).unwrap();
-    let back: Event = serde_json::from_str(&json).unwrap();
-    assert_eq!(back, event);
+    assert_eq!(serde_json::from_str::<Event>(&json).unwrap(), event);
+
+    let violation = Violation {
+        kind: ViolationKind::Constraint {
+            constraint: ConstraintRef::linear(2),
+        },
+        group: None,
+        group_active: true,
+        amount: 1.0,
+    };
+    let json = serde_json::to_string(&violation).unwrap();
+    assert!(json.contains(r#""kind":"linear""#), "{json}");
+    assert_eq!(serde_json::from_str::<Violation>(&json).unwrap(), violation);
 }
 
 #[test]
 fn unknown_bound_text_is_rejected() {
-    let json = r#"{"name":"x","kind":"continuous","lb":"minus","ub":1.0}"#;
-    assert!(serde_json::from_str::<Variable>(json).is_err());
+    let json = r#"{"kind":["continuous"],"lb":["minus"],"ub":[1.0]}"#;
+    assert!(serde_json::from_str::<VarTable>(json).is_err());
 }

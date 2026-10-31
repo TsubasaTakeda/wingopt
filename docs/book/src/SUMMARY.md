@@ -6,7 +6,6 @@
 - [IR とファイル形式](ir/overview.md)
   - [コンテナ構造と ID の一覧](ir/container.md)
   - [互換性ポリシー](ir/compatibility.md)
-  - [IR v2 の設計(未実装)](ir/design-v2.md)
 - [Python API ガイド](python/quickstart.md)
   - [Formulation](python/formulation.md)
   - [Config と Log](python/config-and-log.md)

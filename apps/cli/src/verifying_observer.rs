@@ -57,7 +57,7 @@ impl Observer for VerifyingObserver<'_> {
 
 #[cfg(test)]
 mod tests {
-    use wingopt_ir::{Solution, VarKind, Variable};
+    use wingopt_ir::{Solution, VarKind};
     use wingopt_solver_api::RecordingObserver;
 
     use super::*;
@@ -76,8 +76,7 @@ mod tests {
     #[test]
     fn checks_every_incumbent_and_forwards_events() {
         let mut model = Model::default();
-        let x = Variable::new("x", VarKind::Integer, 0.0, 1.0).unwrap();
-        model.variables.push(x);
+        model.vars.push(VarKind::Integer, 0.0, 1.0).unwrap();
         let mut recorder = RecordingObserver::default();
         let mut observer = VerifyingObserver::new(&model, Tolerances::default(), &mut recorder);
         observer.on_event(&incumbent(vec![1.0]));

@@ -58,7 +58,8 @@ class Violation:
     """検証器が見つけた違反 1 件。"""
 
     kind: str  # "lower_bound" | "upper_bound" | "integrality" | "constraint"
-    target: int  # 変数 ID または制約 ID
+    target: int  # 変数 ID、または制約の種類の表の中の添字
+    constraint_kind: str | None  # 制約の種類("linear" など)。変数の違反では None
     group: str | None  # 制約グループ名(変数の違反では None)
     group_active: bool
     amount: float

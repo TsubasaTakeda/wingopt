@@ -75,11 +75,13 @@ def from_native(raw: dict[str, Any], group_names: list[str]) -> Log[Any]:
 
 def violation_from_native(raw: dict[str, Any], group_names: list[str]) -> Violation:
     kind = raw["kind"]
-    target = kind.get("var", kind.get("constraint"))
+    constraint = kind.get("constraint")
+    target = kind["var"] if constraint is None else constraint["index"]
     group = raw.get("group")
     return Violation(
         kind=kind["type"],
         target=int(target),
+        constraint_kind=None if constraint is None else str(constraint["kind"]),
         group=None if group is None else group_names[group],
         group_active=bool(raw["group_active"]),
         amount=float(raw["amount"]),

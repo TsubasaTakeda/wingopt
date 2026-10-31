@@ -1,9 +1,9 @@
-//! IR の要素を指す ID 型(`u32` の newtype)。
+//! IR の要素を指す ID 型(`u32` の newtype)と、制約の参照 [`ConstraintRef`]。
 //!
 //! ID は各要素の配列の添字そのもので、[`VarId::index`] で配列の添字に変換する。
-//! 関連:`model.rs`(ID が指す配列を持つ)。
+//! 関連:`model.rs`(ID が指す表を持つ)。
 
-/// ID 型を 1 つ定義する。4 種類の ID は振る舞いが同じなのでマクロで揃える。
+/// ID 型を 1 つ定義する。3 種類の ID は振る舞いが同じなのでマクロで揃える。
 macro_rules! define_id {
     ($(#[$doc:meta])* $name:ident) => {
         $(#[$doc])*
@@ -32,18 +32,54 @@ macro_rules! define_id {
 }
 
 define_id!(
-    /// 変数の ID。`Model::variables` の添字。
+    /// 変数の ID。`VarTable` の添字。
     VarId
 );
 define_id!(
-    /// 制約の ID。`Model::constraints` の添字。
-    ConstraintId
-);
-define_id!(
-    /// 制約グループの ID。`Model::groups` の添字。
+    /// 制約グループの ID。`GroupTable` の添字。
     GroupId
 );
 define_id!(
-    /// 目的項の ID。`Objective::terms` の添字。
+    /// 目的項の ID。`TermTable` の添字。
     TermId
 );
+
+/// 制約の種類。種類ごとに表があり、添字はその表の中で振る。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+#[non_exhaustive]
+pub enum ConstraintKind {
+    /// 線形制約(`LinearBlock`)。
+    Linear,
+}
+
+/// 制約の参照(種類と、その種類の表の中の添字)。
+///
+/// ```
+/// use wingopt_ir::{ConstraintKind, ConstraintRef};
+/// let c = ConstraintRef::linear(3);
+/// assert_eq!(c.kind, ConstraintKind::Linear);
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct ConstraintRef {
+    /// 制約の種類。
+    pub kind: ConstraintKind,
+    /// その種類の表の中の添字。
+    pub index: u32,
+}
+
+impl ConstraintRef {
+    /// 線形制約 `index` 行目への参照。
+    #[must_use]
+    pub fn linear(index: u32) -> Self {
+        Self {
+            kind: ConstraintKind::Linear,
+            index,
+        }
+    }
+}

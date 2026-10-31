@@ -16,7 +16,7 @@ use crate::errors;
 #[pyclass(module = "wingopt._core", frozen)]
 #[derive(Clone)]
 pub struct LinearExpr {
-    pub(crate) inner: wingopt_ir::LinearExpr,
+    pub(crate) inner: wingopt_modeler::LinearExpr,
 }
 
 #[pymethods]
@@ -33,7 +33,7 @@ impl LinearExpr {
         }
         let terms = vars.into_iter().map(VarId).zip(coefs);
         Ok(Self {
-            inner: wingopt_ir::LinearExpr::from_terms(terms, constant),
+            inner: wingopt_modeler::LinearExpr::from_terms(terms, constant),
         })
     }
 
@@ -88,23 +88,23 @@ impl IrModel {
 
     #[getter]
     fn num_vars(&self) -> usize {
-        self.inner.variables.len()
+        self.inner.vars.len()
     }
 
     #[getter]
     fn num_constraints(&self) -> usize {
-        self.inner.constraints.len()
+        self.inner.linear.len()
     }
 
     #[getter]
     fn group_names(&self) -> Vec<String> {
-        self.inner.groups.iter().map(|g| g.name.clone()).collect()
+        self.inner.groups.name.clone()
     }
 
     #[getter]
     fn term_names(&self) -> Vec<String> {
         let terms = &self.inner.objective.terms;
-        terms.iter().map(|t| t.name.clone()).collect()
+        terms.name.clone()
     }
 }
 
@@ -161,14 +161,12 @@ impl ModelBuilder {
         upper: f64,
     ) -> PyResult<u32> {
         let group = wingopt_ir::GroupId(group);
-        let id = self
-            .builder()?
-            .add_linear(group, expr.inner.clone(), lower, upper);
-        Ok(id.map_err(errors::build)?.0)
+        let id = self.builder()?.add_linear(group, &expr.inner, lower, upper);
+        Ok(id.map_err(errors::build)?.index)
     }
 
     fn add_term(&mut self, name: &str, expr: &LinearExpr) -> PyResult<u32> {
-        let id = self.builder()?.add_term(name, expr.inner.clone());
+        let id = self.builder()?.add_term(name, &expr.inner);
         Ok(id.map_err(errors::build)?.0)
     }
 

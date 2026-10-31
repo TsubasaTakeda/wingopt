@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -34,7 +35,7 @@ def test_write_and_read_roundtrip(tmp_path: Path, suffix: str) -> None:
     model.write(path)
     back = Model.read(path)
     assert back.to_json() == model.build().to_json()
-    assert '"active": false' in back.to_json()
+    assert json.loads(back.to_json())["groups"]["active"] == [True, False]
 
 
 def test_build_errors_are_reported() -> None:

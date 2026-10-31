@@ -7,10 +7,10 @@ IR のファイル形式を扱います。ファイルシステムには触れ�
 
 ```mermaid
 flowchart LR
-    bytes["入力バイト列"] --> limit["サイズ上限"] --> header["ヘッダ検査"] --> table["セクション表<br/>(未知 ID はエラー)"] --> crc["CRC32 照合"] --> decode["JSON 復号"] --> validate["Model::validate"]
+    bytes["入力バイト列"] --> limit["サイズ上限"] --> table["セクション表<br/>(CRC32・未知 ID・展開後サイズ)"] --> crc["セクションの CRC32"] --> inflate["展開"] --> decode["列の復号"] --> validate["Model::validate"]
 ```
 
-この図の読み方:`.wopt` の読み込みは左から順に検査し、どこかで失敗したらエラーを返します(panic しない)。
+この図の読み方:`.wopt`(コンテナ v2)の読み込みは左から順に検査し、どこかで失敗したらエラーを返します(panic しない)。コンテナ版 1 は `v1.rs` で読み、IR v2 に変換します。
 
 | ファイル/サブディレクトリ | 役割 |
 | --- | --- |
@@ -18,15 +18,23 @@ flowchart LR
 | `clippy.toml` | ファイル・ネットワーク・プロセス操作と出力マクロを禁止する |
 | `CLAUDE.md` | この層で AI が間違えやすい点 |
 | `src/lib.rs` | クレートの説明と公開項目 |
-| `src/container.rs` | ネイティブ形式 `.wopt` のコンテナの読み書き |
-| `src/ids.rs` | セクション種別・符号化 ID・圧縮 ID の一覧(唯一の定義) |
+| `src/container.rs` | ネイティブ形式 `.wopt` のコンテナ v2 の読み書き |
+| `src/sections/mod.rs` | IR の表とセクションの対応:符号化(列 ID と列ごとの前処理の選び方) |
+| `src/sections/decode.rs` | セクションの復号(表を読み、`Model` を組み立て直す) |
+| `src/columnar/mod.rs` | 符号化 `columnar`:列の並びの書き出しと読み込み、バイトの並べ替え |
+| `src/columnar/codec.rs` | 列の前処理(差分+可変長整数・ランレングス) |
+| `src/columnar/reader.rs` | バイト列の読み取り役(範囲外はエラー) |
+| `src/v1.rs` | 旧版(コンテナ版 1・IR スキーマ版 1)の読み込みと IR v2 への変換 |
+| `src/ids.rs` | セクション種別・符号化 ID・圧縮 ID・前処理 ID・フラグの一覧(唯一の定義) |
 | `src/crc32.rs` | CRC32 の自前実装 |
-| `src/json.rs` | テキスト形式 `.wopt.json` の読み書き |
-| `src/limits.rs` | 読み込みのサイズ上限 |
+| `src/json.rs` | テキスト形式 `.wopt.json` の読み書き(版 1 の JSON も読む) |
+| `src/limits.rs` | 読み込みのサイズ上限(入力全体と、展開後のセクション・列) |
 | `src/error.rs` | 読み書きのエラー |
 | `tests/roundtrip.rs` | 往復と golden ファイルのテスト |
-| `tests/errors.rs` | 破損データ・未知 ID・サイズ超過のテスト |
-| `tests/golden/v1/small.wopt` | golden(ネイティブ形式)。手で編集しない |
-| `tests/golden/v1/small.wopt.json` | golden(テキスト形式)。手で編集しない |
+| `tests/errors.rs` | 破損データ・未知 ID・未知セクション・展開後サイズ・サイズ超過のテスト |
+| `tests/golden/v1/small.wopt` | golden(IR v1、ネイティブ形式)。手で編集しない |
+| `tests/golden/v1/small.wopt.json` | golden(IR v1、テキスト形式)。手で編集しない |
+| `tests/golden/v2/small.wopt` | golden(IR v2、ネイティブ形式)。手で編集しない |
+| `tests/golden/v2/small.wopt.json` | golden(IR v2、テキスト形式)。手で編集しない |
 
-golden ファイルは `wingopt ir convert` で作りました。スキーマを変えるときは旧版を消さずに新しい版のディレクトリを足します(skill: change-ir-schema)。将来の MPS / LP / FlatZinc は `src/mps.rs` のように形式ごとに 1 ファイルで追加します。
+golden ファイルは `wingopt ir convert` で作りました(v2 は v1 の golden を変換して作成)。スキーマを変えるときは旧版を消さずに新しい版のディレクトリを足します(skill: change-ir-schema)。将来の MPS / LP / FlatZinc は `src/mps.rs` のように形式ごとに 1 ファイルで追加します。

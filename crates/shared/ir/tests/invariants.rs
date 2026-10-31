@@ -1,46 +1,72 @@
-//! IR の不変条件(コンストラクタと `Model::validate`)のテスト。
+//! IR の不変条件(表への追加、CSR の正規化、`Model::validate`)と Gap のテスト。
 //!
-//! 関連:`src/variable.rs`、`src/constraint.rs`、`src/model.rs`。
+//! 関連:`src/variable.rs`、`src/linear.rs`、`src/validate.rs`。
 
 use wingopt_ir::{
-    Constraint, ConstraintGroup, GroupId, IrError, LinearConstraint, LinearExpr, Model,
-    ObjectiveLevel, ObjectiveTerm, TermId, VarId, VarKind, Variable, gap,
+    GroupId, IrError, Model, ObjectiveLevel, SparseRows, TermId, VarId, VarKind, gap,
 };
 
 #[test]
-fn variable_rejects_invalid_bounds() {
-    assert!(Variable::new("x", VarKind::Continuous, 2.0, 1.0).is_err());
-    assert!(Variable::new("x", VarKind::Continuous, f64::NAN, 1.0).is_err());
-    assert!(Variable::new("x", VarKind::Continuous, f64::INFINITY, f64::INFINITY).is_err());
-    assert!(Variable::new("b", VarKind::Binary, 0.0, 2.0).is_err());
-    assert!(Variable::new("x", VarKind::Continuous, f64::NEG_INFINITY, f64::INFINITY).is_ok());
+fn var_table_rejects_invalid_bounds() {
+    let mut model = Model::default();
+    let vars = &mut model.vars;
+    assert!(vars.push(VarKind::Continuous, 2.0, 1.0).is_err());
+    assert!(vars.push(VarKind::Continuous, f64::NAN, 1.0).is_err());
+    assert!(
+        vars.push(VarKind::Continuous, f64::INFINITY, f64::INFINITY)
+            .is_err()
+    );
+    assert!(vars.push(VarKind::Binary, 0.0, 2.0).is_err());
+    assert!(
+        vars.push(VarKind::Continuous, f64::NEG_INFINITY, f64::INFINITY)
+            .is_ok()
+    );
+    assert_eq!(vars.len(), 1);
 }
 
 #[test]
-fn constraint_rejects_invalid_bounds_and_coefficients() {
-    let expr = LinearExpr::from_terms([(VarId(0), 1.0)], 0.0);
-    assert!(LinearConstraint::new(GroupId(0), expr.clone(), 3.0, 1.0).is_err());
-    let nan = LinearExpr::from_terms([(VarId(0), f64::NAN)], 0.0);
-    assert!(LinearConstraint::new(GroupId(0), nan, 0.0, 1.0).is_err());
-    assert!(LinearConstraint::new(GroupId(0), expr, 1.0, 1.0).is_ok());
+fn push_row_canonicalizes_terms() {
+    // 順不同・重複・打ち消し合う項は、変数順に並べて足し、0 を落とす
+    let mut rows = SparseRows::default();
+    rows.push_row([
+        (VarId(3), 1.0),
+        (VarId(1), 2.0),
+        (VarId(3), -1.0),
+        (VarId(1), 0.5),
+    ]);
+    rows.push_row([]);
+    assert_eq!(rows.row(0), (&[VarId(1)][..], &[2.5][..]));
+    assert_eq!(rows.row(1), (&[][..], &[][..]));
+    assert_eq!(rows.start, vec![0, 1, 1]);
+}
+
+#[test]
+fn linear_push_moves_constant_into_bounds() {
+    let mut model = Model::default();
+    let x = model.vars.push(VarKind::Continuous, 0.0, 1.0).unwrap();
+    let g = model.groups.push("g").unwrap();
+    // x + 2 <= 5  →  x <= 3
+    model
+        .linear
+        .push(g, [(x, 1.0)], 2.0, f64::NEG_INFINITY, 5.0)
+        .unwrap();
+    let row = model.linear.row(0);
+    assert_eq!((row.lower, row.upper), (f64::NEG_INFINITY, 3.0));
+    assert!(model.linear.push(g, [(x, 1.0)], 0.0, 3.0, 1.0).is_err());
+    assert!(
+        model
+            .linear
+            .push(g, [(x, f64::NAN)], 0.0, 0.0, 1.0)
+            .is_err()
+    );
 }
 
 fn small_model() -> Model {
     let mut model = Model::default();
-    model
-        .variables
-        .push(Variable::new("x", VarKind::Continuous, 0.0, 1.0).unwrap());
-    model.groups.push(ConstraintGroup {
-        name: "g".into(),
-        active: true,
-    });
-    let expr = LinearExpr::from_terms([(VarId(0), 1.0)], 0.0);
-    let c = LinearConstraint::new(GroupId(0), expr.clone(), 0.0, 1.0).unwrap();
-    model.constraints.push(Constraint::Linear(c));
-    model.objective.terms.push(ObjectiveTerm {
-        name: "cost".into(),
-        expr,
-    });
+    let x = model.vars.push(VarKind::Continuous, 0.0, 1.0).unwrap();
+    let g = model.groups.push("g").unwrap();
+    model.linear.push(g, [(x, 1.0)], 0.0, 0.0, 1.0).unwrap();
+    model.objective.terms.push("cost", [(x, 1.0)], 0.0).unwrap();
     model.objective.levels.push(ObjectiveLevel {
         weights: vec![(TermId(0), 1.0)],
     });
@@ -48,32 +74,77 @@ fn small_model() -> Model {
 }
 
 #[test]
-fn model_validate_accepts_consistent_model() {
+fn validate_accepts_consistent_model() {
     assert_eq!(small_model().validate(), Ok(()));
 }
 
 #[test]
-fn model_validate_rejects_dangling_ids() {
+fn validate_rejects_dangling_ids() {
     let mut model = small_model();
     model.objective.levels[0].weights[0].0 = TermId(5);
     assert!(matches!(
         model.validate(),
         Err(IrError::UnknownId { index: 5, .. })
     ));
+
+    let mut model = small_model();
+    model.linear.group[0] = GroupId(9);
+    assert!(matches!(
+        model.validate(),
+        Err(IrError::UnknownId { index: 9, .. })
+    ));
 }
 
 #[test]
-fn model_validate_rejects_empty_level_and_wrong_schema() {
+fn validate_rejects_malformed_columns() {
+    let mut model = small_model();
+    model.vars.lb.push(0.0);
+    assert!(matches!(model.validate(), Err(IrError::Malformed { .. })));
+
+    let mut model = small_model();
+    model.linear.rows.start = vec![0, 2];
+    assert!(matches!(model.validate(), Err(IrError::Malformed { .. })));
+
+    // 行の変数が単調増加でない(正規形でない)
+    let mut model = small_model();
+    model.vars.push(VarKind::Continuous, 0.0, 1.0).unwrap();
+    model.linear.rows.var = vec![VarId(1), VarId(0)];
+    model.linear.rows.coef = vec![1.0, 1.0];
+    model.linear.rows.start = vec![0, 2];
+    assert!(matches!(model.validate(), Err(IrError::Malformed { .. })));
+}
+
+#[test]
+fn validate_rejects_duplicate_names_empty_level_and_schema() {
+    let mut model = small_model();
+    model.groups.push("g").unwrap();
+    assert!(matches!(
+        model.validate(),
+        Err(IrError::DuplicateName { .. })
+    ));
+
     let mut model = small_model();
     model.objective.levels[0].weights.clear();
     assert_eq!(model.validate(), Err(IrError::EmptyLevel { level: 0 }));
 
     let mut model = small_model();
-    model.schema_version = 999;
+    model.schema_version = 1;
     assert_eq!(
         model.validate(),
-        Err(IrError::UnsupportedSchema { found: 999 })
+        Err(IrError::UnsupportedSchema { found: 1 })
     );
+}
+
+#[test]
+fn names_are_optional_but_must_match_lengths() {
+    let mut model = small_model();
+    model.names = Some(wingopt_ir::NameTable {
+        var: vec!["x".into()],
+        linear: Vec::new(),
+    });
+    assert_eq!(model.validate(), Ok(()));
+    model.names.as_mut().unwrap().linear = vec!["a".into(), "b".into()];
+    assert!(matches!(model.validate(), Err(IrError::Malformed { .. })));
 }
 
 #[test]

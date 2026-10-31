@@ -1,0 +1,114 @@
+{
+  "schema_version": 2,
+  "meta": {
+    "name": null,
+    "producer": "IR スキーマ版 1 から変換"
+  },
+  "vars": {
+    "kind": [
+      "binary",
+      "binary",
+      "continuous"
+    ],
+    "lb": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "ub": [
+      1.0,
+      1.0,
+      "inf"
+    ]
+  },
+  "groups": {
+    "name": [
+      "cap",
+      "pick"
+    ],
+    "active": [
+      true,
+      false
+    ]
+  },
+  "linear": {
+    "rows": {
+      "start": [
+        0,
+        3,
+        5
+      ],
+      "var": [
+        0,
+        1,
+        2,
+        0,
+        1
+      ],
+      "coef": [
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "lower": [
+      "-inf",
+      1.0
+    ],
+    "upper": [
+      2.0,
+      1.0
+    ],
+    "group": [
+      0,
+      1
+    ]
+  },
+  "objective": {
+    "sense": "maximize",
+    "terms": {
+      "name": [
+        "value"
+      ],
+      "rows": {
+        "start": [
+          0,
+          3
+        ],
+        "var": [
+          0,
+          1,
+          2
+        ],
+        "coef": [
+          3.0,
+          2.0,
+          1.0
+        ]
+      },
+      "constant": [
+        0.0
+      ]
+    },
+    "levels": [
+      {
+        "weights": [
+          [
+            0,
+            1.0
+          ]
+        ]
+      }
+    ]
+  },
+  "names": {
+    "var": [
+      "x",
+      "y",
+      "z"
+    ],
+    "linear": []
+  }
+}

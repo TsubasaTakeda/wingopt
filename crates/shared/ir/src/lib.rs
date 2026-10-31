@@ -1,33 +1,32 @@
-//! wingopt-ir:モデラーとソルバーの契約となる中間表現(IR)の型。
+//! wingopt-ir:モデラーとソルバーの契約となる中間表現(IR)の型。IR スキーマ版 2(列指向)。
 //!
-//! 変数・線形式・制約グループ・辞書式目的からなる [`Model`] と、求解結果([`Solution`]、
-//! [`Status`]、[`Event`] など)を定義する。依存ルール:ワークスペース内の他クレートに依存しない。
-//! I/O と標準出力は行わない(`crates/shared/clippy.toml` で禁止)。外部依存は任意の `serde` のみ。
+//! [`Model`] は変数・制約グループ・線形制約(CSR)・目的項(CSR)・辞書式レベルを、同じ型の値の
+//! 配列(列)で持つ。求解結果([`Solution`]、[`Status`]、[`Event`] など)もここで定義する。
+//! 依存ルール:ワークスペース内の他クレートに依存しない。I/O と標準出力は行わない。
 //!
 //! ```
-//! use wingopt_ir::{Variable, VarKind};
-//! let x = Variable::new("x", VarKind::Continuous, 0.0, 10.0).unwrap();
-//! assert_eq!(x.ub(), 10.0);
+//! use wingopt_ir::{Model, VarKind};
+//! let mut model = Model::default();
+//! let x = model.vars.push(VarKind::Continuous, 0.0, 10.0).unwrap();
+//! assert_eq!(model.vars.ub[x.index()], 10.0);
 //! ```
 
-mod constraint;
-
-mod expr;
 mod id;
+mod linear;
 mod model;
 mod objective;
 mod result;
 mod run;
 #[cfg(feature = "serde")]
 mod serde_float;
+mod validate;
 mod variable;
 
-pub use constraint::{Constraint, ConstraintGroup, LinearConstraint};
-
-pub use expr::LinearExpr;
-pub use id::{ConstraintId, GroupId, TermId, VarId};
-pub use model::{IrError, Model, SCHEMA_VERSION};
-pub use objective::{Objective, ObjectiveLevel, ObjectiveTerm, Sense};
+pub use id::{ConstraintKind, ConstraintRef, GroupId, TermId, VarId};
+pub use linear::{LinearBlock, LinearRow, SparseRows};
+pub use model::{GroupTable, Meta, Model, NameTable, SCHEMA_VERSION};
+pub use objective::{Objective, ObjectiveLevel, Sense, TermTable};
 pub use result::{LevelResult, Solution, Status, Termination, Violation, ViolationKind, gap};
 pub use run::{Event, EventKind, RunInfo, VerifyMode};
-pub use variable::{VarKind, Variable};
+pub use validate::IrError;
+pub use variable::{VarKind, VarTable};

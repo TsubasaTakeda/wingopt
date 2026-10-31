@@ -5,9 +5,7 @@
 use std::fmt;
 use std::time::Instant;
 
-use wingopt_ir::{
-    Constraint, ConstraintId, Model, Solution, VarId, VarKind, Violation, ViolationKind,
-};
+use wingopt_ir::{ConstraintRef, Model, Solution, VarId, VarKind, Violation, ViolationKind};
 
 use crate::{Tolerances, VerificationReport};
 
@@ -51,9 +49,9 @@ pub fn check(
     tol: &Tolerances,
 ) -> Result<VerificationReport, VerifyError> {
     let start = Instant::now();
-    if solution.values.len() != model.variables.len() {
+    if solution.values.len() != model.vars.len() {
         return Err(VerifyError::LengthMismatch {
-            variables: model.variables.len(),
+            variables: model.vars.len(),
             values: solution.values.len(),
         });
     }
@@ -67,8 +65,10 @@ pub fn check(
 }
 
 fn check_variables(model: &Model, solution: &Solution, tol: &Tolerances, out: &mut Vec<Violation>) {
+    let vars = &model.vars;
     let ids = (0..).map(VarId);
-    for ((var, &x), id) in model.variables.iter().zip(&solution.values).zip(ids) {
+    for ((i, &x), id) in solution.values.iter().enumerate().zip(ids) {
+        let (lb, ub) = (vars.lb[i], vars.ub[i]);
         let mut push = |kind, amount| {
             out.push(Violation {
                 kind,
@@ -77,14 +77,14 @@ fn check_variables(model: &Model, solution: &Solution, tol: &Tolerances, out: &m
                 amount,
             });
         };
-        if var.lb() - x > tol.feasibility {
-            push(ViolationKind::LowerBound { var: id }, var.lb() - x);
+        if lb - x > tol.feasibility {
+            push(ViolationKind::LowerBound { var: id }, lb - x);
         }
-        if x - var.ub() > tol.feasibility {
-            push(ViolationKind::UpperBound { var: id }, x - var.ub());
+        if x - ub > tol.feasibility {
+            push(ViolationKind::UpperBound { var: id }, x - ub);
         }
         let fractional = (x - x.round()).abs();
-        if var.kind() != VarKind::Continuous && fractional > tol.integrality {
+        if vars.kind[i] != VarKind::Continuous && fractional > tol.integrality {
             push(ViolationKind::Integrality { var: id }, fractional);
         }
     }
@@ -96,20 +96,18 @@ fn check_constraints(
     tol: &Tolerances,
     out: &mut Vec<Violation>,
 ) {
-    let ids = (0..).map(ConstraintId);
-    for (constraint, id) in model.constraints.iter().zip(ids) {
-        // Constraint は non_exhaustive。将来の制約種別は検証の実装を追加するまで評価しない
-        let Constraint::Linear(c) = constraint else {
-            continue;
-        };
-        let value = c.expr().evaluate(&solution.values);
-        let amount = (c.lower() - value).max(value - c.upper());
+    let linear = &model.linear;
+    for (i, index) in (0..linear.len()).zip(0u32..) {
+        let row = linear.row(i);
+        let value = linear.rows.evaluate(i, &solution.values);
+        let amount = (row.lower - value).max(value - row.upper);
         if amount > tol.feasibility {
-            let group = c.group();
             out.push(Violation {
-                kind: ViolationKind::Constraint { constraint: id },
-                group: Some(group),
-                group_active: model.groups[group.index()].active,
+                kind: ViolationKind::Constraint {
+                    constraint: ConstraintRef::linear(index),
+                },
+                group: Some(row.group),
+                group_active: model.groups.active[row.group.index()],
                 amount,
             });
         }

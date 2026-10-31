@@ -2,7 +2,7 @@
 //!
 //! 合成ルートが求解の前に [`Capabilities::check`] を呼ぶ。関連:`error.rs` の `Unsupported`。
 
-use wingopt_ir::{Constraint, Model, VarKind};
+use wingopt_ir::{Model, VarKind};
 
 use crate::Unsupported;
 
@@ -32,8 +32,8 @@ impl Capabilities {
     ///
     /// 対応していない変数種別・制約種別・複数レベルの目的が含まれる場合。
     pub fn check(&self, model: &Model) -> Result<(), Unsupported> {
-        for var in &model.variables {
-            let (supported, feature) = match var.kind() {
+        for &kind in &model.vars.kind {
+            let (supported, feature) = match kind {
                 VarKind::Continuous => (self.continuous, "連続変数"),
                 VarKind::Integer => (self.integer, "整数変数"),
                 VarKind::Binary => (self.binary, "0-1 変数"),
@@ -42,14 +42,11 @@ impl Capabilities {
                 return Err(Unsupported { feature });
             }
         }
-        for constraint in &model.constraints {
-            // Constraint は non_exhaustive。未知の種別は対応外として扱う
-            let supported = matches!(constraint, Constraint::Linear(_)) && self.linear_constraints;
-            if !supported {
-                return Err(Unsupported {
-                    feature: "この種類の制約",
-                });
-            }
+        // 制約の種類を足したら、その表もここで照合する
+        if !model.linear.is_empty() && !self.linear_constraints {
+            return Err(Unsupported {
+                feature: "線形制約",
+            });
         }
         if model.objective.levels.len() > 1 && !self.native_lexicographic {
             return Err(Unsupported {
