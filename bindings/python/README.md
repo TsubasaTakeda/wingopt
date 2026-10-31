@@ -45,5 +45,6 @@ flowchart LR
 | `tests/test_solve.py` | 求解・Config 検証・検証モード・`@log_refiner` のテスト |
 | `tests/test_expr.py` | 配列の式と制約のテスト(連鎖比較・行列の制約での求解を含む) |
 | `examples/lp_compare.py` | LP の全アルゴリズムを同じ問題で解いて比べる表(`just lp-compare`) |
+| `examples/lp_problems.py` | `lp-compare` の例題(輸送問題・生産計画・栄養計画。数式を docstring に書く) |
 
 使い方:`just py-dev`(開発インストール)、`just py-test`、`just py-lint`、`just py-build`(`target/wheels` に wheel を出力)、`just lp-compare`(アルゴリズムの比較表)。

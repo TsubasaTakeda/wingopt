@@ -44,6 +44,6 @@ flowchart LR
 | --- | --- | --- |
 | 共通の問題集 | `crates/solver/engines/lp/tests/conformance.rs` | 手計算できる LP(最適・実行不能・非有界・退化・自由変数など)を全方式で解き、最適値と解を確かめる |
 | 方式どうしの突き合わせ | `crates/solver/engines/lp/tests/random.rs` | シード付きで生成した実行可能・有界な LP 30 問を全方式で解き、目的値の一致(相対 1e-5)と実行可能性を確かめる |
-| 比較表 | `just lp-compare` | 生成した LP を全方式で解き、状態・目的値・反復回数・時間・Bland の規則の単体法との差を表で出す(`--seeds`・`--sizes` で変えられる) |
+| 比較表 | `just lp-compare` | 例題(輸送問題・生産計画・栄養計画。`bindings/python/examples/lp_problems.py` に数式つき)をシード付きで作って全方式で解き、状態・目的値・反復回数・時間・Bland の規則の単体法との差を表で出す(`--problems`・`--sizes`・`--seeds` で変えられる) |
 
 テストは `just test` に含まれます。外部ソルバーとの比較は、完全ローカル方針とライセンスを守るため、別リポジトリ(wingopt-bench)で行います。
