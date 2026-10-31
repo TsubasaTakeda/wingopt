@@ -2,7 +2,8 @@
 # ツールのバージョンは .config/mise.toml、各ツールの設定は .config/ 配下にある。
 # CI もこのファイルの `ci` レシピだけを呼ぶ(ローカルと CI の検査内容を一致させるため)。
 
-set windows-shell := ["pwsh.exe", "-NoLogo", "-NoProfile", "-Command"]
+# Windows では pwsh を使い、日本語の出力が文字化けしないよう UTF-8 にする
+set windows-shell := ["pwsh.exe", "-NoLogo", "-NoProfile", "-Command", "[Console]::OutputEncoding = [Text.Encoding]::UTF8;"]
 
 xtask := "cargo run --quiet --locked -p wingopt-xtask --"
 
@@ -43,10 +44,10 @@ size-check:
 
 # ===== テストと検査 =====
 
-# 全テスト(nextest は doctest を実行しないため別途 cargo test --doc)
+# 全テスト(nextest は doctest を実行しないため別途 cargo test --doc。cdylib の wingopt-py は doctest 非対応)
 test:
     cargo nextest run --workspace --locked --config-file .config/nextest.toml
-    cargo test --workspace --doc --locked
+    cargo test --workspace --doc --locked --exclude wingopt-py
 
 # 依存ルール(.config/architecture.toml)を検査する
 arch-check:

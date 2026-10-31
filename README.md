@@ -41,7 +41,7 @@ flowchart LR
 | `.gitattributes` | 改行コード・バイナリ・生成ファイルの扱い |
 | `.config/` | ツール設定の置き場所 |
 | `.claude/` | Claude Code の設定・フック・スキル・サブエージェント |
-| `.github/` | CI 定義(GitHub 連携後に使う) |
+| `.github/workflows/ci.yml` | CI 定義(GitHub 連携後に使う。`just ci` を呼ぶだけ) |
 | `crates/` | ライブラリクレート(IR・検証器・ファイル形式・モデラー・ソルバー) |
 | `apps/` | 実行ファイル(CLI) |
 | `bindings/` | 他言語バインディング(Python) |
