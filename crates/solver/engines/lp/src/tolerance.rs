@@ -34,3 +34,6 @@ pub(crate) const CHOLESKY_HUGE_PIVOT: f64 = 1e64;
 
 /// presolve で「等しい」「範囲が空でない」とみなす誤差。
 pub(crate) const PRESOLVE_TOLERANCE: f64 = 1e-9;
+
+/// Dantzig の規則で、進まない(退化した)枢軸がこれだけ続いたら Bland の規則に切り替える。
+pub(crate) const DEGENERATE_BEFORE_BLAND: u32 = 50;

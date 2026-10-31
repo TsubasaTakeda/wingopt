@@ -19,7 +19,7 @@ mod solver;
 mod standard_form;
 mod tolerance;
 
-pub use params::{IpmMethod, LpAlgorithm, LpConfig, PARAMS};
+pub use params::{IpmMethod, LpAlgorithm, LpConfig, PARAMS, Pricing};
 pub use problem::LpData;
 pub use run::{LpSolution, LpStatus, solve_lp};
 pub use solver::LpFactory;

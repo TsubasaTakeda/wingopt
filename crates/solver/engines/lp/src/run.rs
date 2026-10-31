@@ -108,7 +108,7 @@ pub fn solve_lp(
     let sf = StandardForm::from_data(&target);
     let limits = Limits { deadline, stop };
     let run = match config.algorithm {
-        LpAlgorithm::Simplex => simplex::solve(&sf, &limits, &mut on_phase),
+        LpAlgorithm::Simplex(pricing) => simplex::solve(&sf, pricing, &limits, &mut on_phase),
         LpAlgorithm::Ipm(method) => ipm::solve(&sf, method, &limits, &mut on_phase),
     };
     if run.outcome != LpStatus::Optimal {

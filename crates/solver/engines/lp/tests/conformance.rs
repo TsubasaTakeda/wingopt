@@ -23,8 +23,15 @@ const TOL: f64 = 1e-6;
 type Row<'a> = (&'a [(u32, f64)], f64, f64);
 
 /// 全アルゴリズム:(名前, パラメータ)。
-const VARIANTS: [(&str, &[(&str, &str)]); 3] = [
-    ("simplex", &[("lp.algorithm", "simplex")]),
+const VARIANTS: [(&str, &[(&str, &str)]); 5] = [
+    (
+        "bland",
+        &[("lp.algorithm", "simplex"), ("lp.pricing", "bland")],
+    ),
+    (
+        "dantzig",
+        &[("lp.algorithm", "simplex"), ("lp.pricing", "dantzig")],
+    ),
     (
         "affine_scaling",
         &[("lp.algorithm", "ipm"), ("lp.ipm.method", "affine_scaling")],
@@ -32,6 +39,10 @@ const VARIANTS: [(&str, &[(&str, &str)]); 3] = [
     (
         "path_following",
         &[("lp.algorithm", "ipm"), ("lp.ipm.method", "path_following")],
+    ),
+    (
+        "mehrotra",
+        &[("lp.algorithm", "ipm"), ("lp.ipm.method", "mehrotra")],
     ),
 ];
 
@@ -259,8 +270,8 @@ fn every_algorithm_solves_the_case_set() {
                         assert!(close, "{label}: {values:?} != {x:?}");
                     }
                 }
-                // パス追跡法は実行不能・非有界を判定しない(発散か反復の上限で止まる)。最適と言わないことだけを確かめる
-                _ if *variant == "path_following" => {
+                // 主双対法は実行不能・非有界を判定しない(発散か反復の上限で止まる)。最適と言わないことだけを確かめる
+                _ if matches!(*variant, "path_following" | "mehrotra") => {
                     assert_ne!(out.status, Status::Optimal, "{label}");
                     assert!(out.solution.is_none(), "{label}");
                 }
@@ -345,8 +356,10 @@ fn events_name_the_algorithm_and_auto_is_resolved() {
     );
     let expected_first = [
         "simplex.phase1",
+        "simplex.phase1",
         "ipm.affine_scaling.phase1",
         "ipm.path_following",
+        "ipm.mehrotra",
     ];
     for ((variant, params), first) in VARIANTS.into_iter().zip(expected_first) {
         // presolve を切ると、最初のイベントがアルゴリズムの段になる
@@ -373,7 +386,13 @@ fn events_name_the_algorithm_and_auto_is_resolved() {
         .iter()
         .map(|(k, v)| (*k, v.to_string()))
         .collect();
-    assert_eq!(resolved, [("lp.algorithm", "simplex".to_owned())]);
+    assert_eq!(
+        resolved,
+        [
+            ("lp.algorithm", "simplex".to_owned()),
+            ("lp.pricing", "dantzig".to_owned())
+        ]
+    );
     let out = solve_with(
         &m,
         options(&[("lp.algorithm", "ipm")]),
@@ -384,7 +403,7 @@ fn events_name_the_algorithm_and_auto_is_resolved() {
         .iter()
         .map(|(k, v)| (*k, v.to_string()))
         .collect();
-    assert_eq!(resolved, [("lp.ipm.method", "path_following".to_owned())]);
+    assert_eq!(resolved, [("lp.ipm.method", "mehrotra".to_owned())]);
 }
 
 /// 文字列のパラメータ値を型付きの値にする(`on` / `off` は Feature、他は Enum)。

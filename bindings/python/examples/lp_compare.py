@@ -1,7 +1,7 @@
 """LP の全アルゴリズム(単体法・内点法の各方式)を同じ問題で解き、結果を表で比べる(just lp-compare)。
 
 シード付きで実行可能・有界な LP を生成し、各方式の状態・目的値・反復回数・求解時間と、
-単体法との目的値の差を出す。
+先頭の方式(Bland の規則の単体法)との目的値の差を出す。
 ベースと発展形の比較の入口で、外部ソルバーとの比較は別リポジトリ(wingopt-bench)で行う。
 関連:../wingopt/backend.py。
 """
@@ -18,9 +18,11 @@ from typing import Any
 from wingopt import Config, Model, NativeBackend
 
 VARIANTS: list[tuple[str, dict[str, bool | int | float | str]]] = [
-    ("simplex", {"lp.algorithm": "simplex"}),
+    ("simplex.bland", {"lp.algorithm": "simplex", "lp.pricing": "bland"}),
+    ("simplex.dantzig", {"lp.algorithm": "simplex", "lp.pricing": "dantzig"}),
     ("ipm.affine_scaling", {"lp.algorithm": "ipm", "lp.ipm.method": "affine_scaling"}),
     ("ipm.path_following", {"lp.algorithm": "ipm", "lp.ipm.method": "path_following"}),
+    ("ipm.mehrotra", {"lp.algorithm": "ipm", "lp.ipm.method": "mehrotra"}),
 ]
 
 
@@ -47,7 +49,7 @@ def random_lp(seed: int, rows: int, cols: int) -> Model:
     return model
 
 
-HEADER = ["問題", "方式", "状態", "目的値", "反復", "時間 [ms]", "単体法との差"]
+HEADER = ["問題", "方式", "状態", "目的値", "反復", "時間 [ms]", "基準との差"]
 # 数値の列は右寄せにする
 RIGHT_ALIGNED = {3, 4, 5, 6}
 

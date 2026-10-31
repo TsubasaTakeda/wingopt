@@ -10,7 +10,10 @@ fn factory_declares_algorithm_and_presolve_params() {
     let factory = LpFactory;
     assert_eq!(factory.id(), "wingopt.lp");
     let ids: Vec<_> = factory.params().iter().map(|p| p.id).collect();
-    assert_eq!(ids, ["lp.algorithm", "lp.ipm.method", "lp.presolve"]);
+    assert_eq!(
+        ids,
+        ["lp.algorithm", "lp.ipm.method", "lp.pricing", "lp.presolve"]
+    );
     assert_eq!(PARAMS[0].stability, Stability::Experimental);
     assert_eq!(PARAMS[2].stability, Stability::Experimental);
     assert!(ParamRegistry::new(factory.params()).is_ok());

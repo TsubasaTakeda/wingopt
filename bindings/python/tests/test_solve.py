@@ -104,15 +104,27 @@ def test_log_refiner_is_found_through_inheritance() -> None:
 
 
 @pytest.mark.parametrize(
-    ("params", "algorithm", "method"),
+    ("params", "algorithm", "method", "pricing"),
     [
-        ({}, "simplex", "auto"),
-        ({"lp.algorithm": "ipm"}, "ipm", "path_following"),
-        ({"lp.algorithm": "ipm", "lp.ipm.method": "affine_scaling"}, "ipm", "affine_scaling"),
+        ({}, "simplex", "auto", "dantzig"),
+        ({"lp.pricing": "bland"}, "simplex", "auto", "bland"),
+        ({"lp.algorithm": "ipm"}, "ipm", "mehrotra", "auto"),
+        (
+            {"lp.algorithm": "ipm", "lp.ipm.method": "path_following"},
+            "ipm",
+            "path_following",
+            "auto",
+        ),
+        (
+            {"lp.algorithm": "ipm", "lp.ipm.method": "affine_scaling"},
+            "ipm",
+            "affine_scaling",
+            "auto",
+        ),
     ],
 )
 def test_every_algorithm_solves_the_toy_and_records_its_choice(
-    params: dict[str, bool | int | float | str], algorithm: str, method: str
+    params: dict[str, bool | int | float | str], algorithm: str, method: str, pricing: str
 ) -> None:
     log = solve(ProductionPlan(), sample_input(), config=Config(params=params))
     assert log.status is Status.OPTIMAL
@@ -120,3 +132,4 @@ def test_every_algorithm_solves_the_toy_and_records_its_choice(
     # auto はエンジンが実際に選んだものに置き換わって記録される
     assert log.run_info.params["lp.algorithm"] == algorithm
     assert log.run_info.params["lp.ipm.method"] == method
+    assert log.run_info.params["lp.pricing"] == pricing

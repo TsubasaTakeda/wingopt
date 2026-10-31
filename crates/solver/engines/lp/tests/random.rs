@@ -126,8 +126,15 @@ fn assert_feasible(model: &Model, x: &[f64], label: &str) {
 
 #[test]
 fn all_algorithms_agree_on_random_feasible_lps() {
-    let variants: [(&str, &[(&str, &str)]); 3] = [
-        ("simplex", &[("lp.algorithm", "simplex")]),
+    let variants: [(&str, &[(&str, &str)]); 5] = [
+        (
+            "bland",
+            &[("lp.algorithm", "simplex"), ("lp.pricing", "bland")],
+        ),
+        (
+            "dantzig",
+            &[("lp.algorithm", "simplex"), ("lp.pricing", "dantzig")],
+        ),
         (
             "affine_scaling",
             &[("lp.algorithm", "ipm"), ("lp.ipm.method", "affine_scaling")],
@@ -136,14 +143,18 @@ fn all_algorithms_agree_on_random_feasible_lps() {
             "path_following",
             &[("lp.algorithm", "ipm"), ("lp.ipm.method", "path_following")],
         ),
+        (
+            "mehrotra",
+            &[("lp.algorithm", "ipm"), ("lp.ipm.method", "mehrotra")],
+        ),
     ];
     for seed in 1..=30u64 {
         let rows = 1 + usize::try_from(seed % 12).unwrap();
         let cols = 2 + usize::try_from(seed % 9).unwrap();
         let model = random_lp(seed, rows, cols);
         let reference_params = with_presolve(variants[0].1, "off");
-        let (reference, x) = optimum(&model, &reference_params, &format!("seed {seed}/simplex"));
-        assert_feasible(&model, &x, &format!("seed {seed}/simplex"));
+        let (reference, x) = optimum(&model, &reference_params, &format!("seed {seed}/bland"));
+        assert_feasible(&model, &x, &format!("seed {seed}/bland"));
         // 基準(単体法・presolve なし)と、全方式 × presolve の有無を比べる
         for ((variant, params), presolve) in variants.iter().flat_map(|v| [(v, "on"), (v, "off")]) {
             let label = format!("seed {seed} ({rows}x{cols})/{variant}/presolve={presolve}");

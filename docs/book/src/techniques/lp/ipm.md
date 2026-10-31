@@ -8,6 +8,7 @@
 | --- | --- | --- | --- |
 | `affine_scaling` | ベース | 主問題だけ。変数を現在の値で割って尺度をそろえ、その空間で最急降下 | 主問題 |
 | `path_following` | 発展形 | 主・双対を同時に動かし、相補性を一斉に小さくする「中心パス」に沿う | 主問題と双対問題 |
+| `mehrotra` | 発展形(`auto` の既定) | パス追跡法の中心化の強さ $\sigma$ を毎反復自動で決め、2 次の補正項を足す | 主問題と双対問題 |
 
 ## 記号と問題の形
 
@@ -141,7 +142,7 @@ $$
 (M D M^\top)\,\Delta y = r_p + M\,(D r_d - S^{-1} r_c)
 $$
 
-$\Delta y$ を Cholesky 分解で求め、$\Delta s$, $\Delta z$ を順に戻します(`ipm/path.rs`)。
+$\Delta y$ を Cholesky 分解で求め、$\Delta s$, $\Delta z$ を順に戻します(`ipm/primal_dual.rs`)。$r_c$ の選び方だけが方式ごとに違い、パス追跡法は $r_c = \sigma \mu e - Z S e$($\sigma$ 固定、`ipm/path.rs`)です。
 
 ### 歩幅と停止
 
@@ -165,7 +166,65 @@ $\sigma$ は 0.1 に固定しています(`PATH_CENTERING`)。理論的な多項
 
 ### 実行不能・非有界
 
-この形は実行不能・非有界を判定しません。そのような問題では反復が発散するか(値が $10^{12}$ を超える)、反復の上限に達して止まり、`error` か `not_found` を返します。判定できるようにするのが、今後の同次自己双対法です。
+この形(と次の Mehrotra 法)は実行不能・非有界を判定しません。そのような問題では反復が発散するか(値が $10^{12}$ を超える)、反復の上限に達して止まり、`error` か `not_found` を返します。判定できるようにするのが、今後の同次自己双対法です。
+
+## Mehrotra の予測子・修正子法(発展形)
+
+### 考え方
+
+パス追跡法には 2 つの弱点があります。
+
+1. $\sigma$ が固定:最適解へまっすぐ進める局面でも中心へ引き戻し($\sigma$ が大きすぎ)、境界に近づきすぎた局面では中心化が足りない($\sigma$ が小さすぎ)。
+2. Newton 方向は 1 次近似:相補性の式 $Z S e$ は $(z, s)$ について 2 次なので、1 次の方向では目標 $\sigma \mu e$ に届かない。
+
+Mehrotra 法は、**1 回の分解を 2 回使って**この 2 つを補います。まず中心化なしの方向(予測子)で「どこまで進めるか」を測り、その結果で $\sigma$ を決め、2 次の項を見込んだ方向(修正子)で進みます。
+
+### 2 次の補正項の導出
+
+1 反復で目標の相補性にちょうど届く方向は、次を満たします。
+
+$$
+(Z + \Delta Z)(S + \Delta S) e = \sigma \mu e
+\iff
+S \Delta z + Z \Delta s = \sigma \mu e - Z S e - \Delta Z \Delta S e
+$$
+
+Newton 法(パス追跡法)は右辺の 2 次の項 $\Delta Z \Delta S e$ を捨てています。Mehrotra 法は、この項を予測子の方向で見積もります。
+
+### 予測子(アフィン方向)
+
+$\sigma = 0$($r_c^{\mathrm{aff}} = -Z S e$)で Newton 方程式を解き、方向 $(\Delta z^{\mathrm{aff}}, \Delta y^{\mathrm{aff}}, \Delta s^{\mathrm{aff}})$ を得ます。境界まで進んだ場合の歩幅と、そこでの相補性の平均を計算します。
+
+$$
+\alpha_p^{\mathrm{aff}} = \min\bigl(1,\ \max\{\alpha : z + \alpha \Delta z^{\mathrm{aff}} \ge 0\}\bigr),\qquad
+\alpha_d^{\mathrm{aff}} = \min\bigl(1,\ \max\{\alpha : s + \alpha \Delta s^{\mathrm{aff}} \ge 0\}\bigr)
+$$
+
+$$
+\mu_{\mathrm{aff}} = \frac{(z + \alpha_p^{\mathrm{aff}} \Delta z^{\mathrm{aff}})^\top (s + \alpha_d^{\mathrm{aff}} \Delta s^{\mathrm{aff}})}{n'}
+$$
+
+### 中心化の係数の決め方
+
+$$
+\sigma = \left( \frac{\mu_{\mathrm{aff}}}{\mu} \right)^{3}
+$$
+
+予測子で相補性を大きく減らせる($\mu_{\mathrm{aff}} \ll \mu$)ときは $\sigma \approx 0$ でまっすぐ最適解へ、ほとんど減らせない($\mu_{\mathrm{aff}} \approx \mu$、境界に阻まれている)ときは $\sigma \approx 1$ で中心へ戻ります。3 乗は経験的に選ばれた値です。
+
+### 修正子
+
+予測子の方向で 2 次の項を見積もり、目標を次のように置いて、**同じ分解** $M D M^\top = L L^\top$ でもう一度解きます。
+
+$$
+r_c = \sigma \mu e - Z S e - \Delta Z^{\mathrm{aff}} \Delta S^{\mathrm{aff}} e
+$$
+
+$r_p$, $r_d$ は予測子と同じです。得た方向で、パス追跡法と同じ歩幅($\eta = 0.99$)と停止条件で更新します。分解が 1 回、前進・後退代入が 2 回なので、1 反復の仕事はパス追跡法とほぼ同じで、反復回数が減ります。
+
+### 注意
+
+この形には、収束の理論的な保証がありません($\sigma$ と補正項はどちらも経験則)。実用の実装では、修正子の歩幅が極端に小さいときに補正を弱めるなどの安全策を足します。ここでは最も単純な形のまま実装し、`path_following` と比べられるようにしています。
 
 ## 正規方程式の解き方
 
@@ -173,13 +232,14 @@ $\sigma$ は 0.1 に固定しています(`PATH_CENTERING`)。理論的な多項
 
 ## ベースと発展形の比較
 
-| 観点 | アフィンスケーリング法 | パス追跡法 |
-| --- | --- | --- |
-| 動かす変数 | 主だけ | 主と双対 |
-| 始点 | 実行可能な内点(第 1 段階が要る) | 任意の内点(実行不能でよい) |
-| 1 反復の主な仕事 | $M X^2 M^\top$ の分解 1 回 | $M Z S^{-1} M^\top$ の分解 1 回 |
-| 反復回数(`just lp-compare` の例) | 30 回前後 | 15 回前後 |
-| 実行不能・非有界 | 判定できる(第 1 段階・方向の符号) | 判定しない |
+| 観点 | アフィンスケーリング法 | パス追跡法 | Mehrotra 法 |
+| --- | --- | --- | --- |
+| 動かす変数 | 主だけ | 主と双対 | 主と双対 |
+| 始点 | 実行可能な内点(第 1 段階が要る) | 任意の内点(実行不能でよい) | 任意の内点(実行不能でよい) |
+| 1 反復の主な仕事 | $M X^2 M^\top$ の分解 1 回 | $M Z S^{-1} M^\top$ の分解 1 回、解く 1 回 | 同じ分解 1 回、解く 2 回 |
+| 中心化の係数 $\sigma$ | — | 0.1 で固定 | $(\mu_{\mathrm{aff}}/\mu)^3$ |
+| 反復回数(`just lp-compare` の例) | 30 回前後 | 15〜18 回 | 12〜15 回 |
+| 実行不能・非有界 | 判定できる(第 1 段階・方向の符号) | 判定しない | 判定しない |
 
 `just lp-compare` で、同じ問題を全方式で解いた結果を表で比べられます([LP:アルゴリズムの選び方と比べ方](algorithms.md))。
 
@@ -187,7 +247,6 @@ $\sigma$ は 0.1 に固定しています(`PATH_CENTERING`)。理論的な多項
 
 | 方式 | 足すもの |
 | --- | --- |
-| Mehrotra の予測子・修正子法 | 予測の向き($\sigma = 0$)で $\sigma$ を自動で決め、2 次の補正項 $\Delta Z \Delta S e$ を加える |
 | 同次自己双対法 | 問題を同次化して、最適・実行不能・非有界をすべて判定できるようにする |
 | 疎な Cholesky 分解 | 正規方程式を疎なまま分解する(将来の `solver/linalg`) |
 | クロスオーバー | 内点法の解から最適な頂点(基底解)へ移る |
@@ -198,6 +257,8 @@ $\sigma$ は 0.1 に固定しています(`PATH_CENTERING`)。理論的な多項
 | --- | --- | --- |
 | 内点法の形への変換・戻し | `ipm/form.rs` | — |
 | アフィンスケーリング法 | `ipm/affine.rs` | `AFFINE_STEP_FRACTION` = 0.9 |
-| パス追跡法 | `ipm/path.rs` | `PATH_STEP_FRACTION` = 0.99、`PATH_CENTERING` = 0.1 |
+| 主双対法の共通部品(残差・停止・Newton 方向・歩幅) | `ipm/primal_dual.rs` | `PATH_STEP_FRACTION` = 0.99 |
+| パス追跡法 | `ipm/path.rs` | `PATH_CENTERING` = 0.1 |
+| Mehrotra 法 | `ipm/mehrotra.rs` | 予測子の歩幅の割合 1(境界まで) |
 | Cholesky 分解 | `ipm/cholesky.rs` | `CHOLESKY_TINY_PIVOT` = 1e-30 |
-| 収束・発散・上限 | 両方式 | `IPM_TOLERANCE` = 1e-9、`IPM_DIVERGENCE` = 1e12、`IPM_ITERATION_CAP` = 5000 |
+| 収束・発散・上限 | 全方式 | `IPM_TOLERANCE` = 1e-9、`IPM_DIVERGENCE` = 1e12、`IPM_ITERATION_CAP` = 5000 |

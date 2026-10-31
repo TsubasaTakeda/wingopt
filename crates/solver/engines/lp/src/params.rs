@@ -9,16 +9,19 @@ use std::borrow::Cow;
 use wingopt_solver_api::{ParamKind, ParamSpec, ParamValue, ParamValues, Stability};
 
 pub use crate::ipm::Method as IpmMethod;
+pub use crate::simplex::Pricing;
 
 /// アルゴリズムの選択(`auto` は単体法)。
 pub(crate) const ALGORITHM: &str = "lp.algorithm";
+/// 単体法の pricing の選択(`auto` は dantzig)。
+pub(crate) const PRICING: &str = "lp.pricing";
 /// presolve の on / off。
 pub(crate) const PRESOLVE: &str = "lp.presolve";
-/// 内点法の方式の選択(`auto` はパス追跡法)。
+/// 内点法の方式の選択(`auto` は Mehrotra 法)。
 pub(crate) const IPM_METHOD: &str = "lp.ipm.method";
 
 /// LP エンジンのパラメータ。
-pub static PARAMS: [ParamSpec; 3] = [
+pub static PARAMS: [ParamSpec; 4] = [
     ParamSpec {
         id: ALGORITHM,
         kind: ParamKind::Enum {
@@ -33,11 +36,23 @@ pub static PARAMS: [ParamSpec; 3] = [
     ParamSpec {
         id: IPM_METHOD,
         kind: ParamKind::Enum {
-            choices: &["auto", "affine_scaling", "path_following"],
+            choices: &["auto", "affine_scaling", "path_following", "mehrotra"],
         },
         default: ParamValue::Enum(Cow::Borrowed("auto")),
-        summary: "内点法の方式(auto は path_following)",
-        doc: "affine_scaling は主問題だけのアフィンスケーリング法(ベース)、path_following は主双対パス追跡法。",
+        summary: "内点法の方式(auto は mehrotra)",
+        doc: "affine_scaling は主問題だけのアフィンスケーリング法(ベース)、path_following は σ 固定の主双対パス追跡法、\
+              mehrotra は Mehrotra の予測子・修正子法。",
+        since: "0.0.0",
+        stability: Stability::Experimental,
+    },
+    ParamSpec {
+        id: PRICING,
+        kind: ParamKind::Enum {
+            choices: &["auto", "bland", "dantzig"],
+        },
+        default: ParamValue::Enum(Cow::Borrowed("auto")),
+        summary: "単体法の入る変数の選び方(auto は dantzig)",
+        doc: "bland は添字最小の改善変数(ベース、巡回しない)、dantzig は被約費用が最大の変数(退化が続くと一時的に bland)。",
         since: "0.0.0",
         stability: Stability::Experimental,
     },
@@ -55,8 +70,8 @@ pub static PARAMS: [ParamSpec; 3] = [
 /// LP のアルゴリズム。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LpAlgorithm {
-    /// 上下限付き変数の改訂単体法。
-    Simplex,
+    /// 上下限付き変数の改訂単体法(入る変数の選び方つき)。
+    Simplex(Pricing),
     /// 内点法(方式つき)。
     Ipm(IpmMethod),
 }
@@ -73,7 +88,7 @@ pub struct LpConfig {
 impl Default for LpConfig {
     fn default() -> Self {
         Self {
-            algorithm: LpAlgorithm::Simplex,
+            algorithm: LpAlgorithm::Simplex(Pricing::Dantzig),
             presolve: true,
         }
     }
@@ -103,11 +118,15 @@ impl LpConfig {
             }
         };
         let algorithm = match resolve(ALGORITHM, "simplex") {
-            "ipm" => LpAlgorithm::Ipm(match resolve(IPM_METHOD, "path_following") {
+            "ipm" => LpAlgorithm::Ipm(match resolve(IPM_METHOD, "mehrotra") {
                 "affine_scaling" => IpmMethod::AffineScaling,
-                _ => IpmMethod::PathFollowing,
+                "path_following" => IpmMethod::PathFollowing,
+                _ => IpmMethod::Mehrotra,
             }),
-            _ => LpAlgorithm::Simplex,
+            _ => LpAlgorithm::Simplex(match resolve(PRICING, "dantzig") {
+                "bland" => Pricing::Bland,
+                _ => Pricing::Dantzig,
+            }),
         };
         let presolve = params.feature(PRESOLVE).unwrap_or(true);
         (

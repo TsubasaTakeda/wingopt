@@ -1,16 +1,18 @@
 //! 上下限付き変数の改訂単体法(主単体法・2 段階)の反復。
 //!
 //! 第 1 段階は基底変数の実行不能量の和を最小化し(費用は外れた向きに ±1)、0 になったら第 2 段階で本来の費用を
-//! 最小化する。1 反復は「単体乗数 → 入る変数 → 比の検定 → 更新」。工夫(規則の切り替え・再分解など)は
+//! 最小化する。1 反復は「単体乗数 → 入る変数(規則は `lp.pricing`)→ 比の検定 → 更新」。再分解などの工夫は
 //! 入れていない最も単純な形。関連:`pricing.rs`、`ratio.rs`、`basis.rs`。
 
 mod basis;
 mod pricing;
+
+pub use pricing::Pricing;
 mod ratio;
 
 use crate::run::{Limits, LpStatus, Run};
 use crate::standard_form::StandardForm;
-use crate::tolerance::{PRIMAL_FEASIBILITY, iteration_cap};
+use crate::tolerance::{DEGENERATE_BEFORE_BLAND, PRIMAL_FEASIBILITY, iteration_cap};
 use basis::Basis;
 use ratio::Step;
 
@@ -27,9 +29,10 @@ pub(crate) enum VarState {
     Free,
 }
 
-/// 標準形を解く。段階が切り替わるたびに `on_phase(名前, 反復回数)` を呼ぶ。
+/// 標準形を、入る変数の規則 `pricing` で解く。段階が切り替わるたびに `on_phase(名前, 反復回数)` を呼ぶ。
 pub(crate) fn solve(
     sf: &StandardForm,
+    pricing: Pricing,
     limits: &Limits<'_>,
     mut on_phase: impl FnMut(&str, u64),
 ) -> Run {
@@ -43,7 +46,7 @@ pub(crate) fn solve(
     recompute_basic(sf, &basis, &mut x);
 
     let cap = iteration_cap(sf.rows, n_all);
-    let mut iterations = 0u64;
+    let (mut iterations, mut degenerate) = (0u64, 0u32);
     let mut in_phase2 = false;
     on_phase("simplex.phase1", 0);
     let outcome = loop {
@@ -63,7 +66,12 @@ pub(crate) fn solve(
         };
         let c_basic: Vec<f64> = basis.head.iter().map(|&b| cost[b]).collect();
         let duals = basis.btran(&c_basic);
-        let Some(entering) = pricing::choose(sf, &state, &cost, &duals) else {
+        let rule = if degenerate > DEGENERATE_BEFORE_BLAND {
+            Pricing::Bland
+        } else {
+            pricing
+        };
+        let Some(entering) = pricing::choose(sf, &state, &cost, &duals, rule) else {
             break if phase1 {
                 LpStatus::Infeasible
             } else {
@@ -108,6 +116,12 @@ pub(crate) fn solve(
             }
         }
         iterations += 1;
+        // 進まない(退化した)枢軸が続いたら、巡回を防ぐため Bland の規則に切り替える(進んだら戻す)
+        degenerate = if step.t <= PRIMAL_FEASIBILITY {
+            degenerate + 1
+        } else {
+            0
+        };
     };
     // 枢軸ごとの更新で溜まった誤差を減らすため、非基底変数の値から基底変数の値を計算し直して返す
     recompute_basic(sf, &basis, &mut x);
