@@ -1,0 +1,7 @@
+# cargo-nextest の設定(`just test` が --config-file で渡す)。
+
+[profile.default]
+# 失敗しても全テストを実行し、失敗をまとめて報告する
+fail-fast = false
+# 30 秒を超えたら遅いテストとして表示し、2 分で打ち切る
+slow-timeout = { period = "30s", terminate-after = 4 }

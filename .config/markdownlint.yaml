@@ -1,0 +1,13 @@
+# markdownlint の規則(`just markdownlint` が --config で渡す)。対象のファイルは justfile で指定する。
+
+default: true
+
+# 日本語の文は 1 行が長くなるため、行の長さは制限しない
+MD013: false
+
+# 同じ見出し名は、兄弟でなければ許す(各ページの「この図の読み方」など)
+MD024:
+  siblings_only: true
+
+# スキルとサブエージェントの定義はフロントマターの後に見出しを置かない
+MD041: false

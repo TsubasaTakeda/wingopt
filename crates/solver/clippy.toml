@@ -1,0 +1,34 @@
+# ドメイン層から I/O と標準出力を締め出す(配下の全クレートに適用される)。
+# ライブラリは出力を行わず、ログは Observer 経由で返す。I/O は合成ルート(apps/、bindings/)の責務。
+# crates/shared・crates/solver・crates/formats の 3 か所で同じ内容にする。
+
+disallowed-types = [
+  { path = "std::net::TcpStream", reason = "ドメイン層はネットワークに触れない" },
+  { path = "std::net::TcpListener", reason = "ドメイン層はネットワークに触れない" },
+  { path = "std::net::UdpSocket", reason = "ドメイン層はネットワークに触れない" },
+  { path = "std::fs::File", reason = "ファイルは合成ルートが開き、ここでは std::io::Read / Write を受け取る" },
+  { path = "std::fs::OpenOptions", reason = "ファイルは合成ルートが開く" },
+  { path = "std::process::Command", reason = "ドメイン層は外部プロセスを起動しない" },
+]
+
+disallowed-methods = [
+  { path = "std::fs::read", reason = "ファイルは合成ルートが読む" },
+  { path = "std::fs::read_to_string", reason = "ファイルは合成ルートが読む" },
+  { path = "std::fs::read_dir", reason = "ファイルは合成ルートが読む" },
+  { path = "std::fs::write", reason = "ファイルは合成ルートが書く" },
+  { path = "std::fs::copy", reason = "ファイルは合成ルートが扱う" },
+  { path = "std::fs::rename", reason = "ファイルは合成ルートが扱う" },
+  { path = "std::fs::remove_file", reason = "ファイルは合成ルートが扱う" },
+  { path = "std::fs::create_dir_all", reason = "ファイルは合成ルートが扱う" },
+  { path = "std::env::var", reason = "設定は引数で受け取る" },
+  { path = "std::env::var_os", reason = "設定は引数で受け取る" },
+  { path = "std::env::vars", reason = "設定は引数で受け取る" },
+]
+
+disallowed-macros = [
+  { path = "std::println", reason = "ライブラリは出力しない。Observer 経由で返す" },
+  { path = "std::print", reason = "ライブラリは出力しない。Observer 経由で返す" },
+  { path = "std::eprintln", reason = "ライブラリは出力しない。Observer 経由で返す" },
+  { path = "std::eprint", reason = "ライブラリは出力しない。Observer 経由で返す" },
+  { path = "std::dbg", reason = "デバッグ出力を残さない" },
+]

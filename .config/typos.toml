@@ -1,0 +1,14 @@
+# typos(スペルチェック)の設定(`just typos`)。
+
+[files]
+extend-exclude = [
+  "*.lock",
+  "package-lock.json",
+  "**/tests/golden/**",
+  # mdbook-mermaid が同梱する第三者の JS
+  "docs/book/assets/mermaid*.js",
+]
+
+[default.extend-words]
+# IR のネイティブ形式の拡張子とマジックナンバー
+wopt = "wopt"

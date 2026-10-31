@@ -11,7 +11,7 @@
 //! ```
 
 mod constraint;
-mod error;
+
 mod expr;
 mod id;
 mod model;
@@ -23,10 +23,10 @@ mod serde_float;
 mod variable;
 
 pub use constraint::{Constraint, ConstraintGroup, LinearConstraint};
-pub use error::IrError;
+
 pub use expr::LinearExpr;
 pub use id::{ConstraintId, GroupId, TermId, VarId};
-pub use model::{Model, SCHEMA_VERSION};
+pub use model::{IrError, Model, SCHEMA_VERSION};
 pub use objective::{Objective, ObjectiveLevel, ObjectiveTerm, Sense};
 pub use result::{LevelResult, Solution, Status, Termination, Violation, ViolationKind, gap};
 pub use run::{Event, EventKind, RunInfo, VerifyMode};

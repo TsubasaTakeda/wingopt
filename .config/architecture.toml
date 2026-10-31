@@ -1,0 +1,36 @@
+# 層と、各クレートが依存してよい wingopt クレートの定義。
+# `just arch-check`(tools/xtask の arch-check)が cargo metadata と照合する。
+# 通常・開発・ビルドのすべての依存を対象にする。クレートを追加したらここにも登録する(skill: add-crate)。
+# allow = ["*"] は合成ルート(全クレートに依存してよい)を表す。
+
+[crates.wingopt-ir]
+layer = "shared"
+allow = []
+
+[crates.wingopt-verify]
+layer = "shared"
+allow = ["wingopt-ir"]
+
+[crates.wingopt-formats]
+layer = "formats"
+allow = ["wingopt-ir"]
+
+[crates.wingopt-modeler]
+layer = "modeler"
+allow = ["wingopt-ir"]
+
+[crates.wingopt-solver-api]
+layer = "solver"
+allow = ["wingopt-ir"]
+
+[crates.wingopt-solver-lp]
+layer = "solver"
+allow = ["wingopt-ir", "wingopt-solver-api"]
+
+[crates.wingopt-cli]
+layer = "app"
+allow = ["*"]
+
+[crates.wingopt-xtask]
+layer = "tool"
+allow = []

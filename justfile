@@ -32,7 +32,7 @@ typos:
 
 # Markdown の lint
 markdownlint:
-    markdownlint-cli2 --config .config/markdownlint.yaml
+    markdownlint-cli2 --config .config/markdownlint.yaml "**/*.md" "#target" "#**/node_modules" "#**/.venv"
 
 # 全 lint(整形・clippy・スペル・Markdown・Python・サイズ)
 lint: fmt-check clippy typos markdownlint py-lint size-check
@@ -54,7 +54,7 @@ arch-check:
 
 # 依存のライセンス・禁止クレート・脆弱性・取得元を検査する
 deny:
-    cargo deny check --config .config/deny.toml
+    cargo deny --config .config/deny.toml check
 
 # ネットワーク名前空間を切ってテストを実行する(Linux のみ)
 [linux]

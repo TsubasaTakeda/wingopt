@@ -1,0 +1,61 @@
+# cargo-deny の設定(`just deny`)。依存のライセンス・禁止クレート・脆弱性・取得元を検査する。
+# 方針は docs/adr/0002-local-only.md と docs/book/src/security.md を参照。
+
+[graph]
+all-features = true
+
+[advisories]
+# RustSec の勧告データベースで既知の脆弱性を検査する(取得は開発時のみ)
+version = 2
+yanked = "deny"
+
+[licenses]
+version = 2
+allow = [
+  "MIT",
+  "Apache-2.0",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "ISC",
+  "Zlib",
+  "Unicode-3.0",
+]
+confidence-threshold = 0.9
+# 許可リストはポリシーとして先に定めているため、現時点で使われていない許可は警告しない
+unused-allowed-license = "allow"
+exceptions = [
+  # PyO3 のビルド時依存。配布物にはリンクされない(ADR 0008)
+  { allow = ["Apache-2.0 WITH LLVM-exception"], crate = "target-lexicon" },
+]
+
+[licenses.private]
+# publish = false のワークスペース内クレートはライセンス未定のため検査対象外にする
+ignore = true
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+allow-wildcard-paths = true
+deny = [
+  # 完全ローカル方針:ネットワーク・非同期ランタイム系のクレートを禁止する(ADR 0002)
+  { crate = "reqwest", reason = "完全ローカル方針(通信しない)" },
+  { crate = "hyper", reason = "完全ローカル方針(通信しない)" },
+  { crate = "ureq", reason = "完全ローカル方針(通信しない)" },
+  { crate = "curl", reason = "完全ローカル方針(通信しない)" },
+  { crate = "curl-sys", reason = "完全ローカル方針(通信しない)" },
+  { crate = "isahc", reason = "完全ローカル方針(通信しない)" },
+  { crate = "surf", reason = "完全ローカル方針(通信しない)" },
+  { crate = "attohttpc", reason = "完全ローカル方針(通信しない)" },
+  { crate = "h2", reason = "完全ローカル方針(通信しない)" },
+  { crate = "tokio", reason = "完全ローカル方針(非同期ランタイムを使わない)" },
+  { crate = "async-std", reason = "完全ローカル方針(非同期ランタイムを使わない)" },
+  { crate = "smol", reason = "完全ローカル方針(非同期ランタイムを使わない)" },
+  { crate = "openssl", reason = "完全ローカル方針(TLS を使わない)" },
+  { crate = "rustls", reason = "完全ローカル方針(TLS を使わない)" },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []
