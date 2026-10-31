@@ -13,3 +13,4 @@
 | `0006-param-registry.md` | パラメータレジストリを唯一の情報源とする |
 | `0007-toolchain.md` | 開発ツールチェーン(just、mise、uv、mdBook、Marp) |
 | `0008-dev-dependencies.md` | 開発用依存の追加と、ライセンス例外 |
+| `0009-ir-v2-columnar.md` | IR v2(列指向の IR と、圧縮に備えたコンテナ v2) |

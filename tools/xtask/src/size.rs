@@ -1,7 +1,8 @@
 //! `size-check`:ファイルの行数・ディレクトリの要素数・役割の曖昧な名前を検査し、
 //! 続けて先頭の説明(`headers.rs`)と README の表(`readme.rs`)を検査する。
 //!
-//! 上限:500 行超は失敗、300 行超と 1 ディレクトリ 10 要素超は警告。テストと生成ファイルは行数の対象外。
+//! 上限:500 行超は失敗、300 行超と 1 ディレクトリ 10 要素超は警告。テストと生成ファイルは行数の、
+//! ルート直下と docs/adr は要素数の対象外。
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -10,6 +11,8 @@ use crate::{files, headers, readme};
 const LINE_WARN: usize = 300;
 const LINE_FAIL: usize = 500;
 const DIR_WARN: usize = 10;
+/// 要素数を数えないディレクトリ。ADR は連番で増え続ける記録で、整理のための入れ子を作らないため。
+const DIR_COUNT_EXEMPT: [&str; 1] = ["docs/adr"];
 /// 役割の曖昧な名前(ディレクトリ名またはファイル名の拡張子を除いた部分)。
 const VAGUE_NAMES: [&str; 6] = ["utils", "util", "common", "helpers", "helper", "misc"];
 /// 行数を数える拡張子。
@@ -85,7 +88,9 @@ fn check_dirs(files: &[String], warnings: &mut Vec<String>) {
     }
     for (dir, names) in children {
         // ルート直下の構成は指示書(README.md の表)で固定しているため数えない
-        if names.len() > DIR_WARN && !dir.is_empty() && !dir.contains("/tests/golden") {
+        let exempt =
+            dir.is_empty() || DIR_COUNT_EXEMPT.contains(&dir) || dir.contains("/tests/golden");
+        if names.len() > DIR_WARN && !exempt {
             warnings.push(format!(
                 "{dir}: 要素が {} 個(目安は {DIR_WARN} 個まで)",
                 names.len()

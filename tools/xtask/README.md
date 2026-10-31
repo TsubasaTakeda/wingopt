@@ -25,3 +25,5 @@
 | `src/param_table.rs` | mdBook プリプロセッサ |
 
 README の表の規則:各ファイルは、最も近い祖先ディレクトリの README.md に、そこからの相対パスで載せます。`docs/book/src`(SUMMARY.md が目次)と `.github`(README.md を置くと GitHub のトップ表示が置き換わる)は対象外です。
+
+要素数の警告(1 ディレクトリ 10 要素超)は、構成が固定のルート直下と、連番で増え続ける `docs/adr` を対象外にしています。
