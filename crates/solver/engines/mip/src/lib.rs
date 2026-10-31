@@ -1,0 +1,11 @@
+//! wingopt-solver-mip:MIP エンジン(ID `wingopt.mip`)。整数・0-1 変数を含む線形の問題を分枝限定法で解く。
+//!
+//! LP 緩和は wingopt-solver-lp の `LpData`・`solve_lp` を IR を経由せずに直接呼んで解く(ADR 0011)。
+//! 依存してよい先は wingopt-ir・wingopt-solver-api・wingopt-solver-lp だけ。I/O は行わない。
+//! 説明と数式は `docs/book/src/techniques/mip/branch-and-bound.md`。関連:`solver.rs`、`branch.rs`。
+
+mod branch;
+mod solver;
+mod tolerance;
+
+pub use solver::MipFactory;

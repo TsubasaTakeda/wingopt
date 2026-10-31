@@ -27,6 +27,12 @@ allow = ["wingopt-ir"]
 layer = "solver"
 allow = ["wingopt-ir", "wingopt-solver-api"]
 
+# MIP は LP 緩和を IR を経由せずに解くため、LP エンジンのメモリ上の API に直接依存する(ADR 0011)。
+# エンジンどうしの依存はこの向き(mip → lp)だけを許す
+[crates.wingopt-solver-mip]
+layer = "solver"
+allow = ["wingopt-ir", "wingopt-solver-api", "wingopt-solver-lp"]
+
 [crates.wingopt-cli]
 layer = "app"
 allow = ["*"]

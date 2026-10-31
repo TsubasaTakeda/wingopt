@@ -1,0 +1,16 @@
+[package]
+name = "wingopt-solver-mip"
+description = "MIP エンジン(分枝限定法)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+wingopt-ir.workspace = true
+wingopt-solver-api.workspace = true
+# LP 緩和を IR を経由せずに解くため、LP エンジンのメモリ上の API に直接依存する(ADR 0011)
+wingopt-solver-lp.workspace = true
+
+[lints]
+workspace = true

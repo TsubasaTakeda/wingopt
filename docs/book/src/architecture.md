@@ -12,11 +12,13 @@ wingopt は層ごとにクレートを分け、依存してよい向きを `.con
 | modeler | wingopt-modeler | wingopt-ir |
 | solver | wingopt-solver-api | wingopt-ir |
 | solver | wingopt-solver-lp | wingopt-ir, wingopt-solver-api |
+| solver | wingopt-solver-mip | wingopt-ir, wingopt-solver-api, wingopt-solver-lp(LP 緩和のため。ADR 0011) |
 | app | wingopt-cli | すべて(合成ルート) |
 | binding | wingopt-py | すべて(合成ルート) |
 | tool | wingopt-xtask | なし(cargo metadata を読むだけ) |
 
 - modeler と solver は互いに依存しない。両者が依存してよいのは shared と formats だけ。
+- エンジンどうしは依存しない。例外は MIP → LP の 1 本だけ(LP 緩和を IR を経由せずに解くため)。
 - shared・solver・formats では I/O と標準出力を clippy で禁止している(`clippy.toml`)。ログは Observer 経由で返す。
 - unsafe はワークスペース全体で禁止(`unsafe_code = "forbid"`)。例外は将来の C バインディングだけ。
 
@@ -34,12 +36,14 @@ flowchart TD
     wingopt_modeler["wingopt-modeler"]
     wingopt_solver_api["wingopt-solver-api"]
     wingopt_solver_lp["wingopt-solver-lp"]
+    wingopt_solver_mip["wingopt-solver-mip"]
     wingopt_cli["wingopt-cli"]
     wingopt_py["wingopt-py"]
     wingopt_cli --> wingopt_formats
     wingopt_cli --> wingopt_ir
     wingopt_cli --> wingopt_solver_api
     wingopt_cli --> wingopt_solver_lp
+    wingopt_cli --> wingopt_solver_mip
     wingopt_cli --> wingopt_verify
     wingopt_formats --> wingopt_ir
     wingopt_modeler --> wingopt_ir
@@ -48,10 +52,14 @@ flowchart TD
     wingopt_py --> wingopt_modeler
     wingopt_py --> wingopt_solver_api
     wingopt_py --> wingopt_solver_lp
+    wingopt_py --> wingopt_solver_mip
     wingopt_py --> wingopt_verify
     wingopt_solver_api --> wingopt_ir
     wingopt_solver_lp --> wingopt_ir
     wingopt_solver_lp --> wingopt_solver_api
+    wingopt_solver_mip --> wingopt_ir
+    wingopt_solver_mip --> wingopt_solver_api
+    wingopt_solver_mip --> wingopt_solver_lp
     wingopt_verify --> wingopt_ir
 ```
 
@@ -64,7 +72,6 @@ flowchart TD
 | 置き場所 | 内容 |
 | --- | --- |
 | `crates/shared/reformulate/` | モデルの変形(高水準制約の線形化など) |
-| `crates/solver/engines/mip/` | MIP エンジン |
 | `crates/solver/engines/cp/` | CP エンジン |
 | `crates/solver/engines/ls/` | 局所探索エンジン |
 | `crates/solver/linalg/` | 疎行列・LU 分解などの線形代数 |

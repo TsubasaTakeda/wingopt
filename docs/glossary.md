@@ -46,4 +46,11 @@ wingopt のドキュメント・コード・図で使う用語の正本です。
 | 式(Expr) | 形を持つ線形式の配列。演算子で組み立て、比較すると制約になる | `wingopt.Expr`、`ExprArray` | 変数オブジェクト、テンソル |
 | presolve・postsolve | 解き始める前に LP を等価な小さな LP に変換する前処理と、その解を元の変数へ戻す後処理 | `lp.presolve`、`presolve/` | 前処理だけ(第 1 段階と混同しない) |
 
+| 分枝限定法 | 整数条件を外した LP を解き、整数でない変数で問題を 2 つに分け、限界で調べなくてよい部分を捨てる MIP のアルゴリズム | `wingopt.mip`、`branch.rs` | 分岐限定法(漢字を揃える)、全探索 |
+| LP 緩和 | MIP の整数条件を外した LP。その最適値は部分問題の下界(最小化) | `branch.rs` の `relaxation` | 連続緩和(同じ意味だが表記を揃える) |
+| ノード | 分枝限定法の探索木の部分問題。変数の上下限で表す | `branch.rs` の `Node` | 子問題、サブ問題 |
+| 枝刈り(限定) | 緩和が実行不能か、下界が暫定値以上のノードを調べずに捨てること | `pruned` | カット(カットは切除平面を指す) |
+| Pricing | 単体法で入る変数を選ぶ規則(Bland・Dantzig など) | `lp.pricing`、`simplex/pricing.rs` | 価格付け |
+| 予測子・修正子法 | 中心化しない方向で中心化の強さを決め、2 次の補正項を足して進む内点法(Mehrotra 法) | `lp.ipm.method = mehrotra`、`ipm/mehrotra.rs` | 予測修正法 |
+
 <!-- ANCHOR_END: body -->

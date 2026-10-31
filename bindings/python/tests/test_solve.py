@@ -1,4 +1,4 @@
-"""求解(LP エンジン)・Config の検証・検証モード・@log_refiner の継承検索のテスト。
+"""求解(LP・MIP エンジン)・Config の検証・検証モード・@log_refiner の継承検索のテスト。
 
 関連:toy.py、wingopt/solve.py、wingopt/config.py、wingopt/log.py。
 """
@@ -11,7 +11,17 @@ import pytest
 from toy import PlanInput, ProductionPlan, sample_input
 
 import wingopt
-from wingopt import Config, Log, Status, Termination, find_refiner, log_refiner, solve
+from wingopt import (
+    Config,
+    Log,
+    Model,
+    NativeBackend,
+    Status,
+    Termination,
+    find_refiner,
+    log_refiner,
+    solve,
+)
 
 
 def test_toy_problem_is_solved_to_optimality() -> None:
@@ -133,3 +143,23 @@ def test_every_algorithm_solves_the_toy_and_records_its_choice(
     assert log.run_info.params["lp.algorithm"] == algorithm
     assert log.run_info.params["lp.ipm.method"] == method
     assert log.run_info.params["lp.pricing"] == pricing
+
+
+def test_mip_engine_solves_a_knapsack_that_lp_rejects() -> None:
+    # max 5a + 4b + 3c、容量 2a + 3b + c <= 5 ほか 2 本、0-1 変数 → a = b = 1 で 9
+    m = Model()
+    x = m.add_vars("x", 3, kind="binary", ub=1.0)
+    m.add_constraint(
+        [[2.0, 3.0, 1.0], [4.0, 1.0, 2.0], [3.0, 4.0, 2.0]] @ x <= [5.0, 11.0, 8.0],
+        group="capacity",
+    )
+    m.add_term("value", [5.0, 4.0, 3.0] @ x)
+    m.add_level({"value": 1.0})
+    m.set_sense("maximize")
+    assert "wingopt.mip" in wingopt._core.engine_ids()
+    raw = NativeBackend("wingopt.mip").solve(m.build(), Config(verify="final"))
+    assert raw["status"] == "optimal"
+    assert raw["solution"]["values"] == [1.0, 1.0, 0.0]
+    assert raw["levels"][0]["value"] == pytest.approx(9.0)
+    with pytest.raises(wingopt.UnsupportedError):
+        NativeBackend("wingopt.lp").solve(m.build(), Config())

@@ -20,6 +20,7 @@ wingopt-formats.workspace = true
 wingopt-modeler.workspace = true
 wingopt-solver-api.workspace = true
 wingopt-solver-lp.workspace = true
+wingopt-solver-mip.workspace = true
 pyo3 = { workspace = true, features = ["abi3-py310"] }
 serde_json.workspace = true
 

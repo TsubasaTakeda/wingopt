@@ -457,6 +457,7 @@ dependencies = [
  "wingopt-ir",
  "wingopt-solver-api",
  "wingopt-solver-lp",
+ "wingopt-solver-mip",
  "wingopt-verify",
 ]
 
@@ -496,6 +497,7 @@ dependencies = [
  "wingopt-modeler",
  "wingopt-solver-api",
  "wingopt-solver-lp",
+ "wingopt-solver-mip",
  "wingopt-verify",
 ]
 
@@ -512,6 +514,15 @@ version = "0.0.0"
 dependencies = [
  "wingopt-ir",
  "wingopt-solver-api",
+]
+
+[[package]]
+name = "wingopt-solver-mip"
+version = "0.0.0"
+dependencies = [
+ "wingopt-ir",
+ "wingopt-solver-api",
+ "wingopt-solver-lp",
 ]
 
 [[package]]

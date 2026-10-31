@@ -3,12 +3,14 @@
 ソルバーのポート(api)とエンジン(engines)です。モデラーには依存せず、IR だけを入力にします。I/O と標準出力は行いません。
 
 - 依存してよい先:wingopt-ir、solver 内のクレート(エンジン → api)。
-- 依存してはいけない先:modeler・formats・apps・bindings、エンジンどうし。
+- 依存してはいけない先:modeler・formats・apps・bindings、エンジンどうし(例外は MIP → LP の 1 本。ADR 0011)。
 
 ```mermaid
 flowchart LR
     lp["engines/lp/"] --> api["api/"] --> ir["wingopt-ir"]
     lp --> ir
+    mip["engines/mip/"] --> lp
+    mip --> api
 ```
 
 この図の読み方:エンジンは api のトレイトを実装し、合成ルートは api だけを通してエンジンを使います。
@@ -19,5 +21,6 @@ flowchart LR
 | `CLAUDE.md` | この層で AI が間違えやすい点 |
 | `api/` | wingopt-solver-api:Solver・SolverFactory・パラメータレジストリ・Observer |
 | `engines/lp/` | wingopt-solver-lp:LP エンジン(単体法・内点法) |
+| `engines/mip/` | wingopt-solver-mip:MIP エンジン(分枝限定法。LP 緩和は engines/lp を直接呼ぶ) |
 
-将来は `engines/mip/`・`engines/cp/`・`engines/ls/`・`linalg/`・`orchestrator/` を置く予定です。
+将来は `engines/cp/`・`engines/ls/`・`linalg/`・`orchestrator/` を置く予定です。

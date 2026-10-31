@@ -11,6 +11,7 @@ use serde_json::json;
 use wingopt_ir::{Solution, VerifyMode};
 use wingopt_solver_api::{ParamRegistry, SolverFactory};
 use wingopt_solver_lp::LpFactory;
+use wingopt_solver_mip::MipFactory;
 use wingopt_verify::{Tolerances, check};
 
 use crate::model::IrModel;
@@ -18,8 +19,8 @@ use crate::run::{RunRequest, run};
 use crate::{errors, params};
 
 /// 登録済みのエンジン。エンジンを追加したらここに登録する。
-fn engines() -> [&'static dyn SolverFactory; 1] {
-    [&LpFactory]
+fn engines() -> [&'static dyn SolverFactory; 2] {
+    [&LpFactory, &MipFactory]
 }
 
 fn find(id: &str) -> PyResult<&'static dyn SolverFactory> {

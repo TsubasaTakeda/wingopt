@@ -1,0 +1,108 @@
+//! 全列挙との突き合わせ:シード付きで生成した小さな整数計画(変数は 0〜3 の整数)を分枝限定法で解き、
+//! すべての整数点を調べた最適値と一致することを確かめる。正解を手で持てない問題で、枝刈りの誤りを見つけるためのテスト。
+//!
+//! 乱数生成器は依存を増やさないよう xorshift を自作する。関連:`conformance.rs`(手計算の問題集)。
+
+use wingopt_ir::{Model, ObjectiveLevel, Sense, Status, TermId, VarId, VarKind};
+use wingopt_solver_api::{NullObserver, SolveOptions, SolverFactory, StopToken};
+use wingopt_solver_mip::MipFactory;
+
+const TOL: f64 = 1e-6;
+/// 各変数の上限(0〜UPPER の整数)。
+const UPPER: u32 = 3;
+
+/// xorshift64(再現できる擬似乱数)。
+struct Rng(u64);
+
+impl Rng {
+    fn next(&mut self) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0
+    }
+
+    /// [lo, hi] の整数。
+    fn int(&mut self, lo: i32, hi: i32) -> f64 {
+        let span = u64::try_from(hi - lo + 1).unwrap();
+        f64::from(lo + i32::try_from(self.next() % span).unwrap())
+    }
+}
+
+/// 整数計画:(係数の行, 右辺, 費用)。`Σ a_ij x_j ≤ b_i`、`0 ≤ x_j ≤ UPPER`、最小化。x = 0 は常に実行可能。
+struct Problem {
+    rows: Vec<Vec<f64>>,
+    rhs: Vec<f64>,
+    cost: Vec<f64>,
+}
+
+fn random_problem(seed: u64, rows: usize, cols: usize) -> Problem {
+    let mut rng = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
+    Problem {
+        rows: (0..rows)
+            .map(|_| (0..cols).map(|_| rng.int(-2, 5)).collect())
+            .collect(),
+        rhs: (0..rows).map(|_| rng.int(0, 12)).collect(),
+        cost: (0..cols).map(|_| rng.int(-6, 3)).collect(),
+    }
+}
+
+fn to_model(p: &Problem) -> Model {
+    let mut m = Model::default();
+    for _ in &p.cost {
+        m.vars
+            .push(VarKind::Integer, 0.0, f64::from(UPPER))
+            .unwrap();
+    }
+    let g = m.groups.push("rows").unwrap();
+    for (row, &b) in p.rows.iter().zip(&p.rhs) {
+        let terms = (0u32..).zip(row).map(|(j, &a)| (VarId(j), a));
+        m.linear.push(g, terms, 0.0, f64::NEG_INFINITY, b).unwrap();
+    }
+    let terms = (0u32..).zip(&p.cost).map(|(j, &c)| (VarId(j), c));
+    m.objective.terms.push("obj", terms, 0.0).unwrap();
+    m.objective.levels.push(ObjectiveLevel {
+        weights: vec![(TermId(0), 1.0)],
+    });
+    m.objective.sense = Sense::Minimize;
+    m
+}
+
+/// すべての整数点 {0..=UPPER}^n を調べた最適値。
+fn enumerate(p: &Problem) -> f64 {
+    let n = p.cost.len();
+    let mut x = vec![0u32; n];
+    let mut best = f64::INFINITY;
+    loop {
+        let xf: Vec<f64> = x.iter().map(|&v| f64::from(v)).collect();
+        let dot = |a: &[f64]| a.iter().zip(&xf).map(|(a, v)| a * v).sum::<f64>();
+        if p.rows.iter().zip(&p.rhs).all(|(row, &b)| dot(row) <= b) {
+            best = best.min(dot(&p.cost));
+        }
+        // 次の点(繰り上がりのある数え上げ)
+        let Some(j) = x.iter().position(|&v| v < UPPER) else {
+            return best;
+        };
+        x[j] += 1;
+        x[..j].fill(0);
+    }
+}
+
+#[test]
+fn branch_and_bound_matches_enumeration() {
+    for seed in 1..=40u64 {
+        let rows = 1 + usize::try_from(seed % 4).unwrap();
+        let cols = 2 + usize::try_from(seed % 4).unwrap();
+        let problem = random_problem(seed, rows, cols);
+        let expected = enumerate(&problem);
+        let model = to_model(&problem);
+        let mut solver = MipFactory.create(SolveOptions::default()).unwrap();
+        let out = solver.solve(&model, &mut NullObserver, &StopToken::default());
+        assert_eq!(out.status, Status::Optimal, "seed {seed}: {out:?}");
+        let got = out.levels[0].value.unwrap();
+        assert!(
+            (got - expected).abs() <= TOL,
+            "seed {seed}: {got} != {expected}"
+        );
+    }
+}

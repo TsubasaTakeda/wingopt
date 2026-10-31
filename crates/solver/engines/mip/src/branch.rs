@@ -1,0 +1,203 @@
+//! 分枝限定法の探索 [`search`]:深さ優先で、各ノードの LP 緩和を `solve_lp` で最初から解き直す(ベース)。
+//!
+//! ノードは変数の上下限だけを持つ。緩和の解で最初に整数でない整数変数 `x_j = v` を選び、`x_j ≤ ⌊v⌋`(先に探す)と
+//! `x_j ≥ ⌈v⌉` の 2 つに分ける。緩和の値が暫定値以上のノードは枝刈りする。値はすべて最小化の向きで扱う。
+//! 説明と数式は `docs/book/src/techniques/mip/branch-and-bound.md`。関連:`solver.rs`、`tolerance.rs`。
+
+use std::time::Instant;
+
+use wingopt_ir::Termination;
+use wingopt_solver_api::StopToken;
+use wingopt_solver_lp::{LpConfig, LpData, LpStatus, solve_lp};
+
+use crate::tolerance::{INTEGRALITY, PRUNE};
+
+/// 探索の終わり方。
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum End {
+    /// 全ノードを調べ終えた(暫定解があれば最適、無ければ実行不能)。
+    Completed,
+    /// 根の LP 緩和が非有界か、実行不能か非有界(MIP は実行不能か非有界)。
+    InfeasibleOrUnbounded,
+    /// 時間制限・中断で止まった。
+    Stopped(Termination),
+    /// LP 緩和が解けなかった(理由を添える)。
+    Failed(String),
+}
+
+/// 暫定解(これまでに見つけた最良の整数解)。
+#[derive(Debug, Clone)]
+pub(crate) struct Incumbent {
+    /// 変数の値(整数変数は丸めた値)。
+    pub(crate) x: Vec<f64>,
+    /// 目的値(最小化の向き)。
+    pub(crate) value: f64,
+}
+
+/// 探索の結果。
+#[derive(Debug, Clone)]
+pub(crate) struct Search {
+    pub(crate) end: End,
+    pub(crate) incumbent: Option<Incumbent>,
+    /// 途中で止まったときの、残ったノードの緩和の値の最小(最小化の向きの下界)。
+    pub(crate) open_bound: Option<f64>,
+    /// 解いた LP 緩和の反復回数の合計(作業量カウンタ)。
+    pub(crate) iterations: u64,
+}
+
+/// 探索木のノード:変数の上下限と、親の緩和の値(このノードの下界)。
+struct Node {
+    lower: Vec<f64>,
+    upper: Vec<f64>,
+    bound: f64,
+}
+
+/// 分枝限定法で解く。`integer[j]` は変数 j が整数(0-1 を含む)か。暫定解が更新されるたびに `on_incumbent` を呼ぶ。
+pub(crate) fn search(
+    data: &LpData,
+    integer: &[bool],
+    stop: &StopToken,
+    deadline: Option<Instant>,
+    mut on_incumbent: impl FnMut(&Incumbent, u64),
+) -> Search {
+    let mut relaxation = data.clone();
+    let config = LpConfig::default();
+    let mut result = Search {
+        end: End::Completed,
+        incumbent: None,
+        open_bound: None,
+        iterations: 0,
+    };
+    let Some(root) = root_node(data, integer) else {
+        return result;
+    };
+    let mut stack = vec![root];
+    let mut first = true;
+    while let Some(node) = stack.pop() {
+        if let Some(termination) = stopped(stop, deadline) {
+            result.open_bound = open_bound(&stack, &node);
+            result.end = End::Stopped(termination);
+            return result;
+        }
+        if pruned(node.bound, result.incumbent.as_ref()) {
+            continue;
+        }
+        relaxation.lower.clone_from(&node.lower);
+        relaxation.upper.clone_from(&node.upper);
+        let lp = solve_lp(&relaxation, &config, stop, deadline, |_, _| {});
+        result.iterations += lp.iterations;
+        let is_root = std::mem::take(&mut first);
+        match lp.status {
+            LpStatus::Optimal => {}
+            LpStatus::InfeasibleOrUnbounded | LpStatus::Unbounded if is_root => {
+                result.end = End::InfeasibleOrUnbounded;
+                return result;
+            }
+            // 部分問題の実行可能領域は根の部分集合なので、根が有界なら「実行不能か非有界」は実行不能を意味する
+            LpStatus::Infeasible | LpStatus::InfeasibleOrUnbounded => continue,
+            LpStatus::Unbounded => {
+                result.end = End::Failed("根が有界なのに部分問題が非有界になりました".to_owned());
+                return result;
+            }
+            LpStatus::Stopped(termination) => {
+                result.open_bound = open_bound(&stack, &node);
+                result.end = End::Stopped(termination);
+                return result;
+            }
+            LpStatus::IterationLimit(reason) | LpStatus::Failed(reason) => {
+                result.end = End::Failed(format!("LP 緩和を解けませんでした:{reason}"));
+                return result;
+            }
+        }
+        let value = min_objective(data, &lp.x);
+        if pruned(value, result.incumbent.as_ref()) {
+            continue;
+        }
+        match fractional(&lp.x, integer) {
+            None => {
+                let incumbent = Incumbent {
+                    x: rounded(lp.x, integer),
+                    value,
+                };
+                on_incumbent(&incumbent, result.iterations);
+                result.incumbent = Some(incumbent);
+            }
+            Some(j) => {
+                let v = lp.x[j];
+                // 後に積んだ方を先に探すので、x_j ≤ ⌊v⌋ を後に積む
+                let mut up = Node {
+                    lower: node.lower.clone(),
+                    upper: node.upper.clone(),
+                    bound: value,
+                };
+                up.lower[j] = v.ceil();
+                let mut down = Node {
+                    bound: value,
+                    ..node
+                };
+                down.upper[j] = v.floor();
+                stack.push(up);
+                stack.push(down);
+            }
+        }
+    }
+    result
+}
+
+/// 根のノード。整数変数の上下限を整数に丸める(0-1 変数は [0, 1] に収める)。空になれば `None`(実行不能)。
+fn root_node(data: &LpData, integer: &[bool]) -> Option<Node> {
+    let mut lower = data.lower.clone();
+    let mut upper = data.upper.clone();
+    for (j, _) in integer.iter().enumerate().filter(|(_, is_int)| **is_int) {
+        lower[j] = (lower[j] - INTEGRALITY).ceil();
+        upper[j] = (upper[j] + INTEGRALITY).floor();
+        if lower[j] > upper[j] {
+            return None;
+        }
+    }
+    Some(Node {
+        lower,
+        upper,
+        bound: f64::NEG_INFINITY,
+    })
+}
+
+/// 残ったノード(`stack` と調べかけの `node`)の下界の最小。根が残っていれば下界は無い(`None`)。
+fn open_bound(stack: &[Node], node: &Node) -> Option<f64> {
+    let open = stack.iter().chain([node]).map(|n| n.bound);
+    open.reduce(f64::min).filter(|b| b.is_finite())
+}
+
+/// 中断・時間制限を確かめる。
+fn stopped(stop: &StopToken, deadline: Option<Instant>) -> Option<Termination> {
+    if stop.is_stopped() {
+        Some(Termination::Interrupted)
+    } else if deadline.is_some_and(|d| Instant::now() >= d) {
+        Some(Termination::TimeLimit)
+    } else {
+        None
+    }
+}
+
+/// 下界 `bound` のノードの先に、暫定解より良い解が無いか。
+fn pruned(bound: f64, incumbent: Option<&Incumbent>) -> bool {
+    incumbent.is_some_and(|inc| bound >= inc.value - PRUNE * (1.0 + inc.value.abs()))
+}
+
+/// 最小化の向きの目的値 `cᵀx + c₀`。
+fn min_objective(data: &LpData, x: &[f64]) -> f64 {
+    data.constant + data.cost.iter().zip(x).map(|(c, v)| c * v).sum::<f64>()
+}
+
+/// 整数でない整数変数のうち、添字が最小のもの。
+fn fractional(x: &[f64], integer: &[bool]) -> Option<usize> {
+    (0..x.len()).find(|&j| integer[j] && (x[j] - x[j].round()).abs() > INTEGRALITY)
+}
+
+/// 整数変数の値を丸める。
+fn rounded(mut x: Vec<f64>, integer: &[bool]) -> Vec<f64> {
+    for (v, _) in x.iter_mut().zip(integer).filter(|(_, is_int)| **is_int) {
+        *v = v.round();
+    }
+    x
+}

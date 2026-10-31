@@ -1,0 +1,236 @@
+//! 手計算できる MIP の問題集:0-1 ナップサック・緩和が分数になる整数計画・混合整数・実行不能・非有界を解いて確かめる。
+//!
+//! あわせて、暫定解のイベント(目的値が単調に良くなる)・中断・時間制限・Capability を確かめる。
+//! MIP は IR の表へ直接追加して作る。関連:`src/branch.rs`、`random.rs`(全列挙との突き合わせ)。
+
+use std::time::Duration;
+
+use wingopt_ir::{
+    EventKind, Model, ObjectiveLevel, Sense, Status, TermId, Termination, VarId, VarKind,
+};
+use wingopt_solver_api::{
+    NullObserver, RecordingObserver, SolveOptions, SolveOutcome, SolverFactory, StopToken,
+};
+use wingopt_solver_mip::MipFactory;
+
+const INF: f64 = f64::INFINITY;
+const TOL: f64 = 1e-6;
+
+/// 変数 1 つ:(種別, 下限, 上限)。
+type Var = (VarKind, f64, f64);
+/// 制約 1 行:(項, 下限, 上限)。
+type Row<'a> = (&'a [(u32, f64)], f64, f64);
+
+/// 変数・制約・目的の項と向きから MIP を作る。
+fn mip(vars: &[Var], rows: &[Row<'_>], objective: &[(u32, f64)], sense: Sense) -> Model {
+    let mut m = Model::default();
+    for &(kind, lb, ub) in vars {
+        m.vars.push(kind, lb, ub).unwrap();
+    }
+    let g = m.groups.push("rows").unwrap();
+    for &(terms, lo, up) in rows {
+        let terms = terms.iter().map(|&(v, a)| (VarId(v), a));
+        m.linear.push(g, terms, 0.0, lo, up).unwrap();
+    }
+    let terms = objective.iter().map(|&(v, a)| (VarId(v), a));
+    m.objective.terms.push("obj", terms, 0.0).unwrap();
+    m.objective.levels.push(ObjectiveLevel {
+        weights: vec![(TermId(0), 1.0)],
+    });
+    m.objective.sense = sense;
+    m
+}
+
+fn solve(model: &Model, options: SolveOptions, stop: &StopToken) -> SolveOutcome {
+    let mut solver = MipFactory.create(options).unwrap();
+    solver.capabilities().check(model).unwrap();
+    solver.solve(model, &mut NullObserver, stop)
+}
+
+fn assert_optimal(model: &Model, value: f64, x: Option<&[f64]>, label: &str) {
+    let out = solve(model, SolveOptions::default(), &StopToken::default());
+    assert_eq!(out.status, Status::Optimal, "{label}: {out:?}");
+    let level = out.levels[0];
+    assert!(
+        (level.value.unwrap() - value).abs() <= TOL,
+        "{label}: {level:?}"
+    );
+    assert_eq!(level.bound, level.value, "{label}");
+    let values = out.solution.unwrap().values;
+    for (j, &kind) in model.vars.kind.iter().enumerate() {
+        if kind != VarKind::Continuous {
+            assert_eq!(
+                values[j],
+                values[j].round(),
+                "{label}: x{j} = {}",
+                values[j]
+            );
+        }
+    }
+    if let Some(x) = x {
+        let close = values.iter().zip(x).all(|(a, b)| (a - b).abs() <= TOL);
+        assert!(close, "{label}: {values:?} != {x:?}");
+    }
+}
+
+const BIN: Var = (VarKind::Binary, 0.0, 1.0);
+const INT: Var = (VarKind::Integer, 0.0, INF);
+
+#[test]
+fn knapsack_with_binaries() {
+    // max 5a + 4b + 3c、3 本の容量制約。a = b = 1 で 9(a = c = 1 は 8、b = c = 1 は 7)
+    let rows: &[Row<'_>] = &[
+        (&[(0, 2.0), (1, 3.0), (2, 1.0)], -INF, 5.0),
+        (&[(0, 4.0), (1, 1.0), (2, 2.0)], -INF, 11.0),
+        (&[(0, 3.0), (1, 4.0), (2, 2.0)], -INF, 8.0),
+    ];
+    let m = mip(
+        &[BIN; 3],
+        rows,
+        &[(0, 5.0), (1, 4.0), (2, 3.0)],
+        Sense::Maximize,
+    );
+    assert_optimal(&m, 9.0, Some(&[1.0, 1.0, 0.0]), "knapsack");
+}
+
+#[test]
+fn integer_program_with_fractional_relaxation() {
+    // max x + y、-x + y ≤ 1、3x + 2y ≤ 12、2x + 3y ≤ 12。緩和は (2.4, 2.4) で 4.8、整数では 4((2, 2) など複数)
+    let rows: &[Row<'_>] = &[
+        (&[(0, -1.0), (1, 1.0)], -INF, 1.0),
+        (&[(0, 3.0), (1, 2.0)], -INF, 12.0),
+        (&[(0, 2.0), (1, 3.0)], -INF, 12.0),
+    ];
+    let m = mip(&[INT; 2], rows, &[(0, 1.0), (1, 1.0)], Sense::Maximize);
+    assert_optimal(&m, 4.0, None, "fractional relaxation");
+}
+
+#[test]
+fn mixed_integer_and_negative_bounds() {
+    // min x + y、x + y ≥ 1.5、x は整数、0 ≤ y ≤ 0.3 → x ≥ 1.2 なので x = 2、y = 0
+    let vars = [INT, (VarKind::Continuous, 0.0, 0.3)];
+    let m = mip(
+        &vars,
+        &[(&[(0, 1.0), (1, 1.0)], 1.5, INF)],
+        &[(0, 1.0), (1, 1.0)],
+        Sense::Minimize,
+    );
+    assert_optimal(&m, 2.0, Some(&[2.0, 0.0]), "mixed");
+
+    // min x、x ≥ -2.5、x は自由な整数 → -2
+    let vars = [(VarKind::Integer, -INF, INF)];
+    let m = mip(
+        &vars,
+        &[(&[(0, 1.0)], -2.5, INF)],
+        &[(0, 1.0)],
+        Sense::Minimize,
+    );
+    assert_optimal(&m, -2.0, Some(&[-2.0]), "negative");
+
+    // 連続変数だけなら LP と同じ
+    let vars = [(VarKind::Continuous, 0.0, INF); 2];
+    let m = mip(
+        &vars,
+        &[(&[(0, 1.0), (1, 1.0)], -INF, 1.5)],
+        &[(0, 1.0), (1, 2.0)],
+        Sense::Maximize,
+    );
+    assert_optimal(&m, 3.0, Some(&[0.0, 1.5]), "continuous only");
+}
+
+#[test]
+fn infeasible_and_unbounded_are_detected() {
+    // 2x = 1 を満たす整数は無い(緩和は実行可能)
+    let m = mip(
+        &[(VarKind::Integer, 0.0, 10.0)],
+        &[(&[(0, 2.0)], 1.0, 1.0)],
+        &[(0, 1.0)],
+        Sense::Minimize,
+    );
+    let out = solve(&m, SolveOptions::default(), &StopToken::default());
+    assert_eq!((out.status, out.solution), (Status::Infeasible, None));
+
+    // 上下限の間に整数が無い
+    let m = mip(
+        &[(VarKind::Integer, 0.2, 0.8)],
+        &[],
+        &[(0, 1.0)],
+        Sense::Minimize,
+    );
+    let out = solve(&m, SolveOptions::default(), &StopToken::default());
+    assert_eq!(out.status, Status::Infeasible);
+
+    // 緩和が非有界
+    let m = mip(&[INT], &[], &[(0, 1.0)], Sense::Maximize);
+    let out = solve(&m, SolveOptions::default(), &StopToken::default());
+    assert_eq!(out.status, Status::InfeasibleOrUnbounded);
+}
+
+#[test]
+fn incumbents_improve_and_the_last_is_the_answer() {
+    let rows: &[Row<'_>] = &[(&[(0, 3.0), (1, 5.0), (2, 4.0), (3, 6.0)], -INF, 10.0)];
+    let m = mip(
+        &[BIN; 4],
+        rows,
+        &[(0, 4.0), (1, 6.0), (2, 5.0), (3, 7.0)],
+        Sense::Maximize,
+    );
+    let mut solver = MipFactory.create(SolveOptions::default()).unwrap();
+    let mut observer = RecordingObserver::default();
+    let out = solver.solve(&m, &mut observer, &StopToken::default());
+    assert_eq!(out.status, Status::Optimal);
+    assert!(
+        matches!(&observer.events[0].kind, EventKind::Phase { name } if name == "mip.branch_and_bound")
+    );
+    let values: Vec<f64> = observer
+        .events
+        .iter()
+        .filter_map(|e| match &e.kind {
+            EventKind::Incumbent { levels, .. } => levels[0].value,
+            _ => None,
+        })
+        .collect();
+    assert_ne!(values.len(), 0);
+    // 最大化なので暫定値は増え続け、最後が最適値(c = d = 1 で 4 + 6 = 10 ≤ 10、5 + 7 = 12。他の組は 11 以下か容量超え)
+    assert!(values.windows(2).all(|w| w[1] > w[0]), "{values:?}");
+    assert_eq!(values.last().copied(), out.levels[0].value);
+    assert!(
+        (out.levels[0].value.unwrap() - 12.0).abs() <= TOL,
+        "{out:?}"
+    );
+}
+
+#[test]
+fn stop_token_and_time_limit_stop_the_search() {
+    let m = mip(
+        &[INT; 2],
+        &[(&[(0, 2.0), (1, 2.0)], -INF, 3.0)],
+        &[(0, 1.0), (1, 1.0)],
+        Sense::Maximize,
+    );
+    let stop = StopToken::default();
+    stop.stop();
+    let out = solve(&m, SolveOptions::default(), &stop);
+    assert_eq!(
+        (out.status, out.termination),
+        (Status::NotFound, Termination::Interrupted)
+    );
+    let timed = SolveOptions {
+        time_limit: Some(Duration::ZERO),
+        ..SolveOptions::default()
+    };
+    let out = solve(&m, timed, &StopToken::default());
+    assert_eq!(out.termination, Termination::TimeLimit);
+}
+
+#[test]
+fn factory_declares_integer_capabilities_and_no_params() {
+    assert_eq!(MipFactory.id(), "wingopt.mip");
+    assert_eq!(MipFactory.params().len(), 0);
+    let caps = MipFactory
+        .create(SolveOptions::default())
+        .unwrap()
+        .capabilities();
+    assert!(caps.continuous && caps.integer && caps.binary && caps.linear_constraints);
+    assert!(!caps.native_lexicographic);
+}

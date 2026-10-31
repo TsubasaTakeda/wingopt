@@ -16,6 +16,7 @@ wingopt-verify.workspace = true
 wingopt-formats.workspace = true
 wingopt-solver-api.workspace = true
 wingopt-solver-lp.workspace = true
+wingopt-solver-mip.workspace = true
 clap.workspace = true
 serde_json.workspace = true
 
