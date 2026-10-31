@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import math
 import random
+import unicodedata
 from typing import Any
 
 from wingopt import Config, Model, NativeBackend
@@ -49,17 +50,41 @@ def random_lp(seed: int, rows: int, cols: int) -> Model:
     return model
 
 
-def row(name: str, variant: str, raw: dict[str, Any], reference: float | None) -> str:
-    """表の 1 行。"""
+HEADER = ["問題", "方式", "状態", "目的値", "反復", "時間 [ms]", "単体法との差"]
+# 数値の列は右寄せにする
+RIGHT_ALIGNED = {3, 4, 5, 6}
+
+
+def cells(name: str, variant: str, raw: dict[str, Any], reference: float | None) -> list[str]:
+    """表の 1 行のセル。"""
     levels = raw.get("levels") or [{}]
     value = levels[0].get("value")
     diff = "-" if value is None or reference is None else f"{abs(value - reference):.1e}"
     value_text = "-" if value is None else f"{value:.6f}"
     secs = raw["run_info"]["solve_secs"]
-    return (
-        f"| {name} | {variant} | {raw['status']} | {value_text} | {raw['work']} "
-        f"| {secs * 1e3:.2f} | {diff} |"
+    return [name, variant, raw["status"], value_text, str(raw["work"]), f"{secs * 1e3:.2f}", diff]
+
+
+def width(text: str) -> int:
+    """端末での表示幅(全角文字は 2)。"""
+    return sum(2 if unicodedata.east_asian_width(ch) in "WF" else 1 for ch in text)
+
+
+def render(rows: list[list[str]]) -> str:
+    """列の幅を揃えた Markdown の表にする。"""
+    widths = [max(width(r[i]) for r in [HEADER, *rows]) for i in range(len(HEADER))]
+
+    def line(row: list[str]) -> str:
+        padded = []
+        for i, text in enumerate(row):
+            pad = " " * (widths[i] - width(text))
+            padded.append(pad + text if i in RIGHT_ALIGNED else text + pad)
+        return "| " + " | ".join(padded) + " |"
+
+    rule = "|" + "|".join(
+        "-" * (w + 1) + ":" if i in RIGHT_ALIGNED else "-" * (w + 2) for i, w in enumerate(widths)
     )
+    return "\n".join([line(HEADER), rule + "|", *(line(r) for r in rows)])
 
 
 def main() -> None:
@@ -68,20 +93,20 @@ def main() -> None:
     parser.add_argument("--sizes", default="10x8,30x20,60x40", help="行x列 の並び(カンマ区切り)")
     args = parser.parse_args()
     backend = NativeBackend("wingopt.lp")
-    print("| 問題 | 方式 | 状態 | 目的値 | 反復 | 時間 [ms] | 単体法との差 |")
-    print("| --- | --- | --- | --- | --- | --- | --- |")
+    rows: list[list[str]] = []
     for size in args.sizes.split(","):
-        rows, cols = (int(v) for v in size.split("x"))
+        n_rows, n_cols = (int(v) for v in size.split("x"))
         for seed in range(1, args.seeds + 1):
-            ir = random_lp(seed, rows, cols).build()
-            name = f"{rows}x{cols}#{seed}"
+            ir = random_lp(seed, n_rows, n_cols).build()
+            name = f"{n_rows}x{n_cols}#{seed}"
             reference: float | None = None
             for variant, params in VARIANTS:
                 raw = backend.solve(ir, Config(params=params, verify="final"))
                 value = (raw.get("levels") or [{}])[0].get("value")
                 if variant == "simplex":
                     reference = value
-                print(row(name, variant, raw, reference))
+                rows.append(cells(name, variant, raw, reference))
+    print(render(rows))
 
 
 if __name__ == "__main__":
