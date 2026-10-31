@@ -1,6 +1,6 @@
 [package]
 name = "wingopt-solver-lp"
-description = "LP エンジン(上下限付き変数の改訂単体法)"
+description = "LP エンジン(単体法・内点法)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

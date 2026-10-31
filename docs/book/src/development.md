@@ -23,6 +23,7 @@
 | `py-dev` / `py-test` / `py-lint` / `py-build` | Python バインディング |
 | `gen-docs` / `docs-build` / `docs-serve` / `docs-check` | ドキュメント |
 | `slides` | スライドの PDF 化 |
+| `lp-compare` | LP の全アルゴリズムを同じ問題で解いて比べる表 |
 
 ## パラメータの追加手順
 

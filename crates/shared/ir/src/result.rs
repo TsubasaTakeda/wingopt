@@ -53,6 +53,8 @@ pub enum Termination {
     Interrupted,
     /// 指定した数の解が見つかった。
     SolutionLimit,
+    /// 反復回数の上限に達した(収束しなかった)。
+    IterationLimit,
     /// エラーで停止した。理由は `SolveOutcome::reason` にある。
     Failed,
 }

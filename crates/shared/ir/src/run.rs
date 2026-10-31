@@ -3,6 +3,7 @@
 //! イベントはソルバーが Observer 経由で通知し、実行情報は合成ルート(CLI・Python)が組み立てる。
 //! 関連:`result.rs`、`wingopt-solver-api` の `Observer`。
 
+use std::collections::BTreeMap;
 use std::fmt;
 use std::str::FromStr;
 
@@ -109,4 +110,6 @@ pub struct RunInfo {
     pub verified_solutions: u32,
     /// 暫定解のうち、有効な要素に違反があった数(`all` のときだけ数える)。
     pub invalid_solutions: u32,
+    /// 実際に使ったパラメータの値(ID → 値の表示)。`auto` はエンジンが選んだものに置き換わる。
+    pub params: BTreeMap<String, String>,
 }

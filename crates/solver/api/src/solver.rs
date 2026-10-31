@@ -5,7 +5,7 @@
 
 use wingopt_ir::{LevelResult, Model, Solution, Status, Termination};
 
-use crate::{Capabilities, ConfigError, Observer, ParamSpec, SolveOptions, StopToken};
+use crate::{Capabilities, ConfigError, Observer, ParamSpec, ParamValue, SolveOptions, StopToken};
 
 /// エンジンの入口。ID とパラメータの宣言を持ち、設定済みの [`Solver`] を作る。
 pub trait SolverFactory: Send + Sync {
@@ -60,6 +60,8 @@ pub struct SolveOutcome {
     pub stats: SolveStats,
     /// エラーや中断の理由(人が読む文)。
     pub reason: Option<String>,
+    /// `auto` などをエンジンが実際の選択に置き換えたパラメータ(ID, 値)。
+    pub resolved: Vec<(&'static str, ParamValue)>,
 }
 
 impl SolveOutcome {
@@ -80,6 +82,7 @@ impl SolveOutcome {
             levels: Vec::new(),
             stats: SolveStats::default(),
             reason: Some(reason.into()),
+            resolved: Vec::new(),
         }
     }
 }

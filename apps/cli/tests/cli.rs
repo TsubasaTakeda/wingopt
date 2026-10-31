@@ -137,10 +137,21 @@ fn unsupported_model_is_rejected_by_capability_check() {
 fn params_markdown_lists_registered_params() {
     let md = stdout(&wingopt(&["params", "--format", "md"]));
     assert!(md.contains("| `lp.presolve` | feature | `on` |"), "{md}");
+    assert!(md.contains("| `lp.algorithm` | enum | `auto` |"), "{md}");
     let json: serde_json::Value =
         serde_json::from_str(&stdout(&wingopt(&["params", "--format", "json"]))).unwrap();
-    assert_eq!(json[0]["id"], "lp.presolve");
-    assert_eq!(json[0]["stability"], "planned");
+    let stability = |id: &str| {
+        let param = json
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["id"] == id)
+            .unwrap();
+        param["stability"].as_str().unwrap().to_owned()
+    };
+    assert_eq!(stability("lp.algorithm"), "experimental");
+    assert_eq!(stability("lp.ipm.method"), "experimental");
+    assert_eq!(stability("lp.presolve"), "planned");
 }
 
 #[test]

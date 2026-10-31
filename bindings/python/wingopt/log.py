@@ -32,6 +32,7 @@ class Termination(enum.Enum):
     TIME_LIMIT = "time_limit"
     INTERRUPTED = "interrupted"
     SOLUTION_LIMIT = "solution_limit"
+    ITERATION_LIMIT = "iteration_limit"
     FAILED = "failed"
 
 
@@ -85,6 +86,8 @@ class RunInfo:
     verify_secs: float
     verified_solutions: int
     invalid_solutions: int
+    # 実際に使ったパラメータ(ID → 値の表示)。auto はエンジンが選んだものに置き換わる
+    params: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass

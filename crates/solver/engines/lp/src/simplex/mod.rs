@@ -4,16 +4,15 @@
 //! 最小化する。1 反復は「単体乗数 → 入る変数 → 比の検定 → 更新」。工夫(規則の切り替え・再分解など)は
 //! 入れていない最も単純な形。関連:`pricing.rs`、`ratio.rs`、`basis.rs`。
 
-use std::time::Instant;
+mod basis;
+mod pricing;
+mod ratio;
 
-use wingopt_ir::Termination;
-use wingopt_solver_api::StopToken;
-
-use crate::basis::Basis;
-use crate::pricing;
-use crate::ratio::{self, Step};
+use crate::run::{Limits, Outcome, Run};
 use crate::standard_form::StandardForm;
 use crate::tolerance::{PRIMAL_FEASIBILITY, iteration_cap};
+use basis::Basis;
+use ratio::Step;
 
 /// 変数の状態。非基底変数は上下限のどちらか(自由変数は 0)に置く。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -26,31 +25,6 @@ pub(crate) enum VarState {
     AtUpper,
     /// 上下限の無い非基底変数(値は 0)。
     Free,
-}
-
-/// 反復の結末。
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) enum Outcome {
-    Optimal,
-    Infeasible,
-    Unbounded,
-    /// 時間制限・中断で止まった。
-    Stopped(Termination),
-    /// 数値的な問題などで続けられない。
-    Failed(String),
-}
-
-/// 反復を止める条件。
-pub(crate) struct Limits<'a> {
-    pub(crate) deadline: Option<Instant>,
-    pub(crate) stop: &'a StopToken,
-}
-
-/// 反復の結果。`x` は全変数(構造変数とスラック)の最後の値。
-pub(crate) struct Run {
-    pub(crate) outcome: Outcome,
-    pub(crate) x: Vec<f64>,
-    pub(crate) iterations: u64,
 }
 
 /// 標準形を解く。段階が切り替わるたびに `on_phase(名前, 反復回数)` を呼ぶ。
@@ -71,24 +45,16 @@ pub(crate) fn solve(
     let cap = iteration_cap(sf.rows, n_all);
     let mut iterations = 0u64;
     let mut in_phase2 = false;
-    on_phase("phase1", 0);
+    on_phase("simplex.phase1", 0);
     let outcome = loop {
-        if limits.stop.is_stopped() {
-            break Outcome::Stopped(Termination::Interrupted);
-        }
-        if limits.deadline.is_some_and(|d| Instant::now() >= d) {
-            break Outcome::Stopped(Termination::TimeLimit);
-        }
-        if iterations >= cap {
-            break Outcome::Failed(
-                "反復回数が安全上限に達しました(数値的な問題の可能性)".to_owned(),
-            );
+        if let Some(stop) = limits.check(iterations, cap) {
+            break stop;
         }
 
         let phase1 = infeasibility(sf, &basis, &x) > PRIMAL_FEASIBILITY;
         if !phase1 && !in_phase2 {
             in_phase2 = true;
-            on_phase("phase2", iterations);
+            on_phase("simplex.phase2", iterations);
         }
         let cost = if phase1 {
             phase1_cost(sf, &basis, &x)

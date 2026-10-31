@@ -41,5 +41,6 @@ flowchart LR
 | `tests/toy.py` | toy 問題(生産計画 LP)の定式化 |
 | `tests/test_model.py` | モデル構築とファイル入出力のテスト |
 | `tests/test_solve.py` | 求解・Config 検証・検証モード・`@log_refiner` のテスト |
+| `examples/lp_compare.py` | LP の全アルゴリズムを同じ問題で解いて比べる表(`just lp-compare`) |
 
-使い方:`just py-dev`(開発インストール)、`just py-test`、`just py-lint`、`just py-build`(`target/wheels` に wheel を出力)。
+使い方:`just py-dev`(開発インストール)、`just py-test`、`just py-lint`、`just py-build`(`target/wheels` に wheel を出力)、`just lp-compare`(アルゴリズムの比較表)。

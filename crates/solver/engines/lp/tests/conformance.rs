@@ -1,0 +1,375 @@
+//! 共通の問題集:手計算できる LP を、全アルゴリズム(単体法・アフィンスケーリング法・パス追跡法)で解いて確かめる。
+//!
+//! 最適な問題は目的値と解を、実行不能・非有界は方式ごとの判定を確かめる(パス追跡法は判定しないので「最適と言わない」
+//! ことだけを確かめる)。LP は IR の表へ直接追加して作る。関連:`src/solver.rs`、`src/simplex/`、`src/ipm/`。
+
+use std::collections::BTreeMap;
+use std::time::Duration;
+
+use wingopt_ir::{
+    EventKind, Model, ObjectiveLevel, Sense, Status, TermId, Termination, VarId, VarKind,
+};
+use wingopt_solver_api::{
+    NullObserver, ParamRegistry, ParamValue, RecordingObserver, SolveOptions, SolveOutcome,
+    SolverFactory, StopToken,
+};
+use wingopt_solver_lp::LpFactory;
+
+const INF: f64 = f64::INFINITY;
+/// 内点法の解は境界の近くの内点なので、比べる誤差は検証器の既定(1e-6)に合わせる。
+const TOL: f64 = 1e-6;
+
+/// 制約 1 行:(項, 下限, 上限)。
+type Row<'a> = (&'a [(u32, f64)], f64, f64);
+
+/// 全アルゴリズム:(名前, パラメータ)。
+const VARIANTS: [(&str, &[(&str, &str)]); 3] = [
+    ("simplex", &[("lp.algorithm", "simplex")]),
+    (
+        "affine_scaling",
+        &[("lp.algorithm", "ipm"), ("lp.ipm.method", "affine_scaling")],
+    ),
+    (
+        "path_following",
+        &[("lp.algorithm", "ipm"), ("lp.ipm.method", "path_following")],
+    ),
+];
+
+fn options(params: &[(&str, &str)]) -> SolveOptions {
+    let raw: BTreeMap<String, ParamValue> = params
+        .iter()
+        .map(|&(k, v)| (k.to_owned(), ParamValue::Enum(v.to_owned().into())))
+        .collect();
+    let params = ParamRegistry::new(LpFactory.params())
+        .unwrap()
+        .validate(&raw)
+        .unwrap();
+    SolveOptions {
+        params,
+        ..SolveOptions::default()
+    }
+}
+
+fn solve_with(model: &Model, options: SolveOptions, stop: &StopToken) -> SolveOutcome {
+    let mut solver = LpFactory.create(options).unwrap();
+    solver.solve(model, &mut NullObserver, stop)
+}
+
+/// 変数の上下限・制約・目的の項と向きから LP を作る。
+fn lp(bounds: &[(f64, f64)], rows: &[Row<'_>], objective: &[(u32, f64)], sense: Sense) -> Model {
+    let mut m = Model::default();
+    for &(lb, ub) in bounds {
+        m.vars.push(VarKind::Continuous, lb, ub).unwrap();
+    }
+    let g = m.groups.push("rows").unwrap();
+    for &(terms, lo, up) in rows {
+        let terms = terms.iter().map(|&(v, a)| (VarId(v), a));
+        m.linear.push(g, terms, 0.0, lo, up).unwrap();
+    }
+    let terms = objective.iter().map(|&(v, a)| (VarId(v), a));
+    m.objective.terms.push("obj", terms, 0.0).unwrap();
+    m.objective.levels.push(ObjectiveLevel {
+        weights: vec![(TermId(0), 1.0)],
+    });
+    m.objective.sense = sense;
+    m
+}
+
+/// 期待する結果。
+enum Expect {
+    /// 最適値と、(一意なら)解。
+    Optimal(f64, Option<Vec<f64>>),
+    Infeasible,
+    Unbounded,
+}
+
+/// 問題集:(名前, モデル, 期待)。最適になる問題と、判定の問題を合わせたもの。
+fn cases() -> Vec<(&'static str, Model, Expect)> {
+    let mut all = optimal_cases();
+    all.extend(detection_cases());
+    all
+}
+
+/// 最適になる問題。
+fn optimal_cases() -> Vec<(&'static str, Model, Expect)> {
+    let pos = (0.0, INF);
+    let beale_rows: &[Row<'_>] = &[
+        (&[(0, 0.25), (1, -8.0), (2, -1.0), (3, 9.0)], -INF, 0.0),
+        (&[(0, 0.5), (1, -12.0), (2, -0.5), (3, 3.0)], -INF, 0.0),
+        (&[(2, 1.0)], -INF, 1.0),
+    ];
+    let beale_obj = [(0, -0.75), (1, 20.0), (2, -0.5), (3, 6.0)];
+    let mut inactive = lp(
+        &[(0.0, 5.0)],
+        &[(&[(0, 1.0)], -INF, 1.0)],
+        &[(0, 1.0)],
+        Sense::Maximize,
+    );
+    inactive.groups.active[0] = false;
+    inactive.objective.terms.constant[0] = 10.0;
+    vec![
+        (
+            // max 3x + 5y  s.t. x <= 4, 2y <= 12, 3x + 2y <= 18  → (2, 6)、36
+            "classic_max",
+            lp(
+                &[pos; 2],
+                &[
+                    (&[(0, 1.0)], -INF, 4.0),
+                    (&[(1, 2.0)], -INF, 12.0),
+                    (&[(0, 3.0), (1, 2.0)], -INF, 18.0),
+                ],
+                &[(0, 3.0), (1, 5.0)],
+                Sense::Maximize,
+            ),
+            Expect::Optimal(36.0, Some(vec![2.0, 6.0])),
+        ),
+        (
+            // min x + y  s.t. x + 2y >= 4, 3x + y >= 6  → (1.6, 1.2)、2.8
+            "phase_one_min",
+            lp(
+                &[pos; 2],
+                &[
+                    (&[(0, 1.0), (1, 2.0)], 4.0, INF),
+                    (&[(0, 3.0), (1, 1.0)], 6.0, INF),
+                ],
+                &[(0, 1.0), (1, 1.0)],
+                Sense::Minimize,
+            ),
+            Expect::Optimal(2.8, Some(vec![1.6, 1.2])),
+        ),
+        (
+            // min y  s.t. x + y = 5、x ∈ [0, 10]、y は自由  → (10, -5)
+            "equality_free",
+            lp(
+                &[(0.0, 10.0), (-INF, INF)],
+                &[(&[(0, 1.0), (1, 1.0)], 5.0, 5.0)],
+                &[(1, 1.0)],
+                Sense::Minimize,
+            ),
+            Expect::Optimal(-5.0, Some(vec![10.0, -5.0])),
+        ),
+        (
+            // max x + 2y  s.t. 1 <= x + y <= 2、x, y ∈ [0, 1.5]  → (0.5, 1.5)、3.5
+            "ranged_row",
+            lp(
+                &[(0.0, 1.5); 2],
+                &[(&[(0, 1.0), (1, 1.0)], 1.0, 2.0)],
+                &[(0, 1.0), (1, 2.0)],
+                Sense::Maximize,
+            ),
+            Expect::Optimal(3.5, Some(vec![0.5, 1.5])),
+        ),
+        (
+            "upper_bound_only",
+            lp(&[(-INF, 3.0)], &[], &[(0, -1.0)], Sense::Minimize),
+            Expect::Optimal(-3.0, Some(vec![3.0])),
+        ),
+        (
+            "bounds_only",
+            lp(
+                &[(1.0, 2.0); 2],
+                &[],
+                &[(0, 1.0), (1, 1.0)],
+                Sense::Maximize,
+            ),
+            Expect::Optimal(4.0, Some(vec![2.0, 2.0])),
+        ),
+        (
+            "beale_degenerate",
+            lp(&[pos; 4], beale_rows, &beale_obj, Sense::Minimize),
+            Expect::Optimal(-1.25, None),
+        ),
+        (
+            "inactive_group_and_constant",
+            inactive,
+            Expect::Optimal(15.0, Some(vec![5.0])),
+        ),
+    ]
+}
+
+/// 判定の問題:実行不能・非有界。
+fn detection_cases() -> Vec<(&'static str, Model, Expect)> {
+    let pos = (0.0, INF);
+    vec![
+        (
+            "infeasible",
+            lp(
+                &[pos; 2],
+                &[
+                    (&[(0, 1.0), (1, 1.0)], -INF, 1.0),
+                    (&[(0, 1.0), (1, 1.0)], 3.0, INF),
+                ],
+                &[(0, 1.0)],
+                Sense::Minimize,
+            ),
+            Expect::Infeasible,
+        ),
+        (
+            "unbounded",
+            lp(
+                &[pos; 2],
+                &[(&[(0, 1.0), (1, -1.0)], -INF, 1.0)],
+                &[(0, 1.0)],
+                Sense::Maximize,
+            ),
+            Expect::Unbounded,
+        ),
+    ]
+}
+
+/// 解が上下限と有効な制約を満たすかを確かめる。
+fn assert_feasible(model: &Model, x: &[f64], label: &str) {
+    for (j, &v) in x.iter().enumerate() {
+        assert!(
+            v >= model.vars.lb[j] - TOL && v <= model.vars.ub[j] + TOL,
+            "{label}: x{j}={v}"
+        );
+    }
+    for i in 0..model.linear.len() {
+        let row = model.linear.row(i);
+        if model.groups.active[row.group.index()] {
+            let ax = model.linear.rows.evaluate(i, x);
+            assert!(
+                ax >= row.lower - TOL && ax <= row.upper + TOL,
+                "{label}: row {i} = {ax}"
+            );
+        }
+    }
+}
+
+#[test]
+fn every_algorithm_solves_the_case_set() {
+    for (variant, params) in VARIANTS {
+        for (name, model, expect) in cases() {
+            let label = format!("{variant}/{name}");
+            let out = solve_with(&model, options(params), &StopToken::default());
+            match expect {
+                Expect::Optimal(value, x) => {
+                    assert_eq!(out.status, Status::Optimal, "{label}: {out:?}");
+                    let got = out.levels[0].value.unwrap();
+                    assert!(
+                        (got - value).abs() <= TOL * (1.0 + value.abs()),
+                        "{label}: {got} != {value}"
+                    );
+                    let values = out.solution.unwrap().values;
+                    assert_feasible(&model, &values, &label);
+                    if let Some(x) = x {
+                        let close = values.iter().zip(&x).all(|(a, b)| (a - b).abs() <= 1e-5);
+                        assert!(close, "{label}: {values:?} != {x:?}");
+                    }
+                }
+                // パス追跡法は実行不能・非有界を判定しない(発散か反復の上限で止まる)。最適と言わないことだけを確かめる
+                _ if variant == "path_following" => {
+                    assert_ne!(out.status, Status::Optimal, "{label}");
+                    assert!(out.solution.is_none(), "{label}");
+                }
+                Expect::Infeasible => {
+                    assert_eq!(out.status, Status::Infeasible, "{label}: {out:?}");
+                }
+                Expect::Unbounded => assert_eq!(out.status, Status::Unbounded, "{label}: {out:?}"),
+            }
+        }
+    }
+}
+
+#[test]
+fn feasibility_problem_without_objective_returns_a_feasible_point() {
+    for (variant, params) in VARIANTS {
+        let mut m = lp(
+            &[(0.0, 2.0); 2],
+            &[(&[(0, 1.0), (1, 1.0)], 3.0, 3.0)],
+            &[],
+            Sense::Minimize,
+        );
+        m.objective.levels.clear();
+        let out = solve_with(&m, options(params), &StopToken::default());
+        assert_eq!(out.status, Status::Optimal, "{variant}");
+        assert_eq!(out.levels, vec![]);
+        assert_feasible(&m, &out.solution.unwrap().values, variant);
+    }
+}
+
+#[test]
+fn multiple_levels_are_reported_as_error() {
+    let mut m = lp(&[(0.0, 1.0)], &[], &[(0, 1.0)], Sense::Minimize);
+    m.objective.levels.push(m.objective.levels[0].clone());
+    let out = solve_with(&m, options(&[]), &StopToken::default());
+    assert_eq!(out.status, Status::Error);
+}
+
+#[test]
+fn stop_token_and_time_limit_stop_every_algorithm() {
+    let m = lp(
+        &[(0.0, INF)],
+        &[(&[(0, 1.0)], 1.0, INF)],
+        &[(0, 1.0)],
+        Sense::Minimize,
+    );
+    for (variant, params) in VARIANTS {
+        let stop = StopToken::default();
+        stop.stop();
+        let out = solve_with(&m, options(params), &stop);
+        assert_eq!(
+            (out.status, out.termination),
+            (Status::NotFound, Termination::Interrupted),
+            "{variant}"
+        );
+
+        let timed = SolveOptions {
+            time_limit: Some(Duration::ZERO),
+            ..options(params)
+        };
+        let out = solve_with(&m, timed, &StopToken::default());
+        assert_eq!(out.termination, Termination::TimeLimit, "{variant}");
+    }
+}
+
+#[test]
+fn events_name_the_algorithm_and_auto_is_resolved() {
+    let rows: &[Row<'_>] = &[(&[(0, 1.0), (1, 1.0)], 2.0, INF)];
+    let m = lp(
+        &[(0.0, INF); 2],
+        rows,
+        &[(0, 1.0), (1, 2.0)],
+        Sense::Minimize,
+    );
+    let expected_first = [
+        "simplex.phase1",
+        "ipm.affine_scaling.phase1",
+        "ipm.path_following",
+    ];
+    for ((variant, params), first) in VARIANTS.into_iter().zip(expected_first) {
+        let mut solver = LpFactory.create(options(params)).unwrap();
+        let mut observer = RecordingObserver::default();
+        let out = solver.solve(&m, &mut observer, &StopToken::default());
+        assert_eq!(out.status, Status::Optimal, "{variant}");
+        assert!(
+            matches!(&observer.events[0].kind, EventKind::Phase { name } if name == first),
+            "{variant}"
+        );
+        assert!(matches!(
+            observer.events.last().map(|e| &e.kind),
+            Some(EventKind::Incumbent { .. })
+        ));
+        assert_eq!(out.stats.work, observer.events.last().unwrap().work);
+    }
+    // 既定(auto)は単体法を選び、その選択を resolved で返す
+    let out = solve_with(&m, options(&[]), &StopToken::default());
+    let resolved: Vec<_> = out
+        .resolved
+        .iter()
+        .map(|(k, v)| (*k, v.to_string()))
+        .collect();
+    assert_eq!(resolved, [("lp.algorithm", "simplex".to_owned())]);
+    let out = solve_with(
+        &m,
+        options(&[("lp.algorithm", "ipm")]),
+        &StopToken::default(),
+    );
+    let resolved: Vec<_> = out
+        .resolved
+        .iter()
+        .map(|(k, v)| (*k, v.to_string()))
+        .collect();
+    assert_eq!(resolved, [("lp.ipm.method", "path_following".to_owned())]);
+}

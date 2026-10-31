@@ -135,3 +135,8 @@ slides: node-deps
 [working-directory: 'docs/slides']
 node-deps:
     npm ci --no-audit --no-fund
+
+# LP の全アルゴリズムを同じ問題で解き、状態・目的値・反復回数・時間を表で比べる(引数は --seeds / --sizes)
+[working-directory: 'bindings/python']
+lp-compare *args: py-dev
+    uv run --locked python examples/lp_compare.py {{ args }}

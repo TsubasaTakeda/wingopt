@@ -70,6 +70,20 @@ impl ParamValues {
         self.values.get(id)
     }
 
+    /// 全パラメータ(ID 順)。
+    pub fn iter(&self) -> impl Iterator<Item = (&'static str, &ParamValue)> + '_ {
+        self.values.iter().map(|(&id, v)| (id, v))
+    }
+
+    /// Enum パラメータの値。型が違うか未登録なら `None`。
+    #[must_use]
+    pub fn choice(&self, id: &str) -> Option<&str> {
+        match self.get(id)? {
+            ParamValue::Enum(v) => Some(v.as_ref()),
+            _ => None,
+        }
+    }
+
     /// Feature パラメータの値。型が違うか未登録なら `None`。
     #[must_use]
     pub fn feature(&self, id: &str) -> Option<bool> {

@@ -6,12 +6,13 @@ use wingopt_solver_api::{ParamRegistry, SolveOptions, SolverFactory, Stability};
 use wingopt_solver_lp::{LpFactory, PARAMS};
 
 #[test]
-fn factory_declares_presolve_param() {
+fn factory_declares_algorithm_params() {
     let factory = LpFactory;
     assert_eq!(factory.id(), "wingopt.lp");
     let ids: Vec<_> = factory.params().iter().map(|p| p.id).collect();
-    assert_eq!(ids, ["lp.presolve"]);
-    assert_eq!(PARAMS[0].stability, Stability::Planned);
+    assert_eq!(ids, ["lp.algorithm", "lp.ipm.method", "lp.presolve"]);
+    assert_eq!(PARAMS[0].stability, Stability::Experimental);
+    assert_eq!(PARAMS[2].stability, Stability::Planned);
     assert!(ParamRegistry::new(factory.params()).is_ok());
 }
 

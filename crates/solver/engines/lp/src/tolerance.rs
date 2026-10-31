@@ -14,3 +14,20 @@ pub(crate) const PIVOT: f64 = 1e-9;
 pub(crate) fn iteration_cap(rows: usize, vars: usize) -> u64 {
     100 * (rows + vars) as u64 + 10_000
 }
+
+/// 内点法の収束判定に使う相対誤差(主・双対の残差と双対ギャップ)。
+pub(crate) const IPM_TOLERANCE: f64 = 1e-9;
+/// アフィンスケーリング法の歩幅:境界までの距離に掛ける割合(1 未満で内点に留まる)。
+pub(crate) const AFFINE_STEP_FRACTION: f64 = 0.9;
+/// パス追跡法の歩幅:境界までの距離に掛ける割合。
+pub(crate) const PATH_STEP_FRACTION: f64 = 0.99;
+/// パス追跡法の中心化の係数 σ(固定)。0 に近いほど目的へ、1 に近いほど中心パスへ向かう。
+pub(crate) const PATH_CENTERING: f64 = 0.1;
+/// 内点法の反復回数の上限。
+pub(crate) const IPM_ITERATION_CAP: u64 = 5_000;
+/// 値がこれを超えたら発散とみなす(実行不能か非有界の可能性)。
+pub(crate) const IPM_DIVERGENCE: f64 = 1e12;
+/// Cholesky 分解の対角がこれ以下なら、その向きを捨てる(とても大きな値に置き換える)。
+pub(crate) const CHOLESKY_TINY_PIVOT: f64 = 1e-30;
+/// 小さな対角を置き換える大きな値。
+pub(crate) const CHOLESKY_HUGE_PIVOT: f64 = 1e64;

@@ -6,7 +6,7 @@
 
 use std::cmp::Ordering;
 
-use crate::pricing::Entering;
+use super::pricing::Entering;
 use crate::simplex::VarState;
 use crate::standard_form::StandardForm;
 use crate::tolerance::{PIVOT, PRIMAL_FEASIBILITY};

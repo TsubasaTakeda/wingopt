@@ -1,0 +1,81 @@
+//! 内点法:標準形を `M z = b, z ≥ 0` の形に変換し、選んだ方式で解いて標準形の値に戻す。
+//!
+//! 方式はアフィンスケーリング法(`affine.rs`、ベース)と主双対パス追跡法(`path.rs`)。どちらも正規方程式
+//! `M D Mᵀ Δy = r` を密な Cholesky 分解(`cholesky.rs`)で解く。関連:`form.rs`、`../run.rs`。
+
+mod affine;
+mod cholesky;
+mod form;
+mod path;
+
+use form::IpmForm;
+
+use crate::run::{Limits, Run};
+use crate::standard_form::StandardForm;
+
+/// 内点法の方式。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Method {
+    /// 主問題のアフィンスケーリング法(2 段階)。
+    AffineScaling,
+    /// 主双対パス追跡法(中心化の係数は固定)。
+    PathFollowing,
+}
+
+/// 標準形を内点法で解く。段階が切り替わるたびに `on_phase(名前, 反復回数)` を呼ぶ。
+pub(crate) fn solve(
+    sf: &StandardForm,
+    method: Method,
+    limits: &Limits<'_>,
+    on_phase: impl FnMut(&str, u64),
+) -> Run {
+    let form = IpmForm::from_standard(sf);
+    let (outcome, z, iterations) = match method {
+        Method::AffineScaling => affine::solve(&form, limits, on_phase),
+        Method::PathFollowing => path::solve(&form, limits, on_phase),
+    };
+    Run {
+        outcome,
+        x: form.recover(&z),
+        iterations,
+    }
+}
+
+/// 最大値ノルム。
+fn norm_inf(v: &[f64]) -> f64 {
+    v.iter().fold(0.0, |m, x| m.max(x.abs()))
+}
+
+/// 平均(空なら 0)。
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "要素数は 2^52 を大きく下回る(密な正規方程式を作れる規模)"
+)]
+fn mean(v: &[f64]) -> f64 {
+    if v.is_empty() {
+        0.0
+    } else {
+        v.iter().sum::<f64>() / v.len() as f64
+    }
+}
+
+/// 内積。
+fn dot(a: &[f64], b: &[f64]) -> f64 {
+    a.iter().zip(b).map(|(x, y)| x * y).sum()
+}
+
+/// `x + α dx ≥ 0` を保つ最大の α(`dx` に負の成分が無ければ +∞)。
+fn max_step(x: &[f64], dx: &[f64]) -> f64 {
+    x.iter()
+        .zip(dx)
+        .filter(|(_, d)| **d < 0.0)
+        .map(|(x, d)| x / -d)
+        .fold(f64::INFINITY, f64::min)
+}
+
+/// `v ← v + α d`。
+fn axpy(v: &mut [f64], alpha: f64, d: &[f64]) {
+    for (x, dx) in v.iter_mut().zip(d) {
+        *x += alpha * dx;
+    }
+}
