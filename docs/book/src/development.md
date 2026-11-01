@@ -24,6 +24,7 @@
 | `gen-docs` / `docs-build` / `docs-serve` / `docs-check` | ドキュメント |
 | `slides` | スライドの PDF 化 |
 | `lp-compare` | LP の全アルゴリズムを同じ問題で解いて比べる表 |
+| `mip-compare` | MIP の全手法(ノードの選び方)を同じ問題で解いて比べる表 |
 
 ## パラメータの追加手順
 

@@ -46,5 +46,8 @@ flowchart LR
 | `tests/test_expr.py` | 配列の式と制約のテスト(連鎖比較・行列の制約での求解を含む) |
 | `examples/lp_compare.py` | LP の全アルゴリズムを同じ問題で解いて比べる表(`just lp-compare`) |
 | `examples/lp_problems.py` | `lp-compare` の例題(輸送問題・生産計画・栄養計画。数式を docstring に書く) |
+| `examples/mip_compare.py` | MIP の全手法を同じ問題で解いて比べる表(`just mip-compare`) |
+| `examples/mip_problems.py` | `mip-compare` の例題(ナップサック・施設配置・固定費付き生産計画。数式を docstring に書く) |
+| `examples/compare_table.py` | 比較表の書式(列の幅を揃えた Markdown の表) |
 
-使い方:`just py-dev`(開発インストール)、`just py-test`、`just py-lint`、`just py-build`(`target/wheels` に wheel を出力)、`just lp-compare`(アルゴリズムの比較表)。
+使い方:`just py-dev`(開発インストール)、`just py-test`、`just py-lint`、`just py-build`(`target/wheels` に wheel を出力)、`just lp-compare`・`just mip-compare`(手法の比較表)。

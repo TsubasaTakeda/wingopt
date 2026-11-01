@@ -140,3 +140,8 @@ node-deps:
 [working-directory: 'bindings/python']
 lp-compare *args: py-dev
     uv run --locked python examples/lp_compare.py {{ args }}
+
+# MIP の全手法(ノードの選び方)を同じ問題で解き、目的値・限界・ギャップ・作業量・時間を表で比べる(引数は --problems / --sizes / --seeds / --time-limit)
+[working-directory: 'bindings/python']
+mip-compare *args: py-dev
+    uv run --locked python examples/mip_compare.py {{ args }}
