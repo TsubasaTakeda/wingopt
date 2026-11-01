@@ -43,3 +43,7 @@ CLAUDE.local.md
 *~
 .DS_Store
 Thumbs.db
+
+# ===== wingopt-bench とのやり取り =====
+# 課題の受け渡し用。両方の側で上書きする作業用のファイルなので、コミットしない(決まりはファイル先頭)
+/docs/issues.md

@@ -9,3 +9,4 @@
 | `book/` | mdBook(`just docs-build` で `target/docs/book` に出力) |
 | `slides/` | Marp のスライドとドキュメント検査のスクリプト |
 | `adr/` | 設計判断記録 |
+| `issues.md` | wingopt-bench とのやり取り(課題と返答)。両方の側で上書きする作業用のファイルで、コミットしない |
