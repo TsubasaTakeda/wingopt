@@ -133,7 +133,7 @@ $$
 M\, \Delta z = r_p,\qquad M^\top \Delta y + \Delta s = r_d,\qquad S\, \Delta z + Z\, \Delta s = r_c
 $$
 
-3 行目から $\Delta z = S^{-1}(r_c - Z \Delta s)$、2 行目から $\Delta s = r_d - M^\top \Delta y$。これを 1 つ目の式に代入し、$D = Z S^{-1}$ と置くと、**正規方程式**が得られます。
+3 つ目の式から $\Delta z = S^{-1}(r_c - Z \Delta s)$、2 つ目の式から $\Delta s = r_d - M^\top \Delta y$。これを 1 つ目の式に代入し、$D = Z S^{-1}$ と置くと、**正規方程式**が得られます。
 
 $$
 (M D M^\top)\,\Delta y = r_p + M\,(D r_d - S^{-1} r_c)
