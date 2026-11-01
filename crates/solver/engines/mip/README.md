@@ -1,6 +1,6 @@
 # wingopt-solver-mip
 
-MIP エンジンです。整数・0-1 変数を含む線形の問題を、分枝限定法で解きます。次に調べるノードは `mip.node_selection` で深さ優先(ベース)と最良優先(発展形、既定)から選べます。各ノードの LP 緩和は wingopt-solver-lp の `solve_lp` を IR を経由せずに呼んで、最初から解き直します(ADR 0011)。ID は `wingopt.mip`。
+MIP エンジンです。整数・0-1 変数を含む線形の問題を、分枝限定法で解きます。次に調べるノードは `mip.node_selection` で深さ優先(ベース)・最良優先・hybrid(発展形、既定)から選べます。各ノードの LP 緩和は wingopt-solver-lp の `solve_lp` を IR を経由せずに呼んで、最初から解き直します(ADR 0011)。ID は `wingopt.mip`。
 
 - 依存してよい先:wingopt-ir、wingopt-solver-api、wingopt-solver-lp(LP 緩和のため)。
 - 依存してはいけない先:他のエンジン・modeler・formats・verify・apps・bindings。
@@ -8,7 +8,7 @@ MIP エンジンです。整数・0-1 変数を含む線形の問題を、分枝
 ```mermaid
 flowchart LR
     model["Model"] --> data["LpData::from_model<br/>(根で 1 回)"]
-    data --> search["branch.rs<br/>深さ優先 / 最良優先の探索"]
+    data --> search["branch.rs<br/>深さ優先 / 最良優先 / hybrid"]
     search -- "ノードの上下限" --> lp["wingopt-solver-lp<br/>solve_lp"]
     lp -- "緩和の解と値" --> search
     search --> solver["solver.rs<br/>SolveOutcome・イベント"]

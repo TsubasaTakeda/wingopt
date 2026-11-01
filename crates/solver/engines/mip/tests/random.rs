@@ -1,14 +1,15 @@
 //! 全列挙との突き合わせ:シード付きで生成した小さな整数計画(変数は 0〜3 の整数)を分枝限定法で解き、
 //! すべての整数点を調べた最適値と一致することを確かめる(ノードの選び方の全段で)。正解を手で持てない問題で、
-//! 枝刈りの誤りを見つけるためのテスト。あわせて、選び方を変えると作業量が変わることを確かめる(効果テスト)。
+//! 枝刈りの誤りを見つけるためのテスト。あわせて、選び方を変えると作業量と最初の暫定解までのノード数が
+//! 変わることを確かめる(効果テスト)。
 //!
 //! 乱数生成器は依存を増やさないよう xorshift を自作する。関連:`conformance.rs`(手計算の問題集)。
 
 use std::collections::BTreeMap;
 
-use wingopt_ir::{Model, ObjectiveLevel, Sense, Status, TermId, VarId, VarKind};
+use wingopt_ir::{EventKind, Model, ObjectiveLevel, Sense, Status, TermId, VarId, VarKind};
 use wingopt_solver_api::{
-    NullObserver, ParamRegistry, ParamValue, SolveOptions, SolverFactory, StopToken,
+    ParamRegistry, ParamValue, RecordingObserver, SolveOptions, SolverFactory, StopToken,
 };
 use wingopt_solver_mip::MipFactory;
 
@@ -93,8 +94,8 @@ fn enumerate(p: &Problem) -> f64 {
     }
 }
 
-/// `mip.node_selection = rule` で解き、(最適値, LP の反復回数の合計) を返す。
-fn solve(model: &Model, rule: &str, label: &str) -> (f64, u64) {
+/// `mip.node_selection = rule` の設定。
+fn options(rule: &str) -> SolveOptions {
     let raw = BTreeMap::from([(
         "mip.node_selection".to_owned(),
         ParamValue::Enum(rule.to_owned().into()),
@@ -103,35 +104,56 @@ fn solve(model: &Model, rule: &str, label: &str) -> (f64, u64) {
         .unwrap()
         .validate(&raw)
         .unwrap();
-    let options = SolveOptions {
+    SolveOptions {
         params,
         ..SolveOptions::default()
-    };
-    let mut solver = MipFactory.create(options).unwrap();
-    let out = solver.solve(model, &mut NullObserver, &StopToken::default());
+    }
+}
+
+/// `mip.node_selection = rule` で解き、(最適値, LP の反復回数の合計, 最初の暫定解までのノード数) を返す。
+fn solve(model: &Model, rule: &str, label: &str) -> (f64, u64, u64) {
+    let mut solver = MipFactory.create(options(rule)).unwrap();
+    let mut observer = RecordingObserver::default();
+    let out = solver.solve(model, &mut observer, &StopToken::default());
     assert_eq!(out.status, Status::Optimal, "{label}: {out:?}");
-    (out.levels[0].value.unwrap(), out.stats.work)
+    let first = observer
+        .events
+        .iter()
+        .find(|e| matches!(e.kind, EventKind::Incumbent { .. }))
+        .and_then(|e| e.nodes)
+        .unwrap();
+    (out.levels[0].value.unwrap(), out.stats.work, first)
 }
 
 #[test]
 fn every_node_selection_matches_enumeration() {
-    let mut work = [0u64; 2];
+    let (mut work, mut first) = ([0u64; 3], [0u64; 3]);
     for seed in 1..=40u64 {
         let rows = 1 + usize::try_from(seed % 4).unwrap();
         let cols = 2 + usize::try_from(seed % 4).unwrap();
         let problem = random_problem(seed, rows, cols);
         let expected = enumerate(&problem);
         let model = to_model(&problem);
-        for (k, rule) in ["depth_first", "best_first"].into_iter().enumerate() {
+        for (k, rule) in ["depth_first", "best_first", "hybrid"]
+            .into_iter()
+            .enumerate()
+        {
             let label = format!("seed {seed}/{rule}");
-            let (got, iterations) = solve(&model, rule, &label);
+            let (got, iterations, nodes) = solve(&model, rule, &label);
             assert!(
                 (got - expected).abs() <= TOL,
                 "{label}: {got} != {expected}"
             );
             work[k] += iterations;
+            first[k] += nodes;
         }
     }
     // 効果テスト:選び方で調べるノードの順序が変わり、LP の反復回数の合計が変わる
     assert_ne!(work[0], work[1], "{work:?}");
+    // hybrid は暫定解が出るまで深さ優先なので、最良優先より早い(少ないノード数で)最初の暫定解を得る
+    assert!(first[2] < first[1], "最初の暫定解までのノード数 {first:?}");
+    assert_eq!(
+        first[2], first[0],
+        "暫定解が出るまでは深さ優先と同じ順に調べる"
+    );
 }

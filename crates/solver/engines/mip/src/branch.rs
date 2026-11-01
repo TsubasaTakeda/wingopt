@@ -1,7 +1,7 @@
 //! 分枝限定法の探索 [`search`]:各ノードの LP 緩和を `solve_lp` で最初から解き直す。
 //!
-//! 次に調べるノードは [`NodeSelection`] で選ぶ:深さ優先(最後に作ったノード、ベース)と最良優先(下界が最小の
-//! ノード、発展形)。ノードは変数の上下限だけを持つ。緩和の解で最初に整数でない整数変数 `x_j = v` を選び、`x_j ≤ ⌊v⌋`(先に探す)と
+//! 次に調べるノードは [`NodeSelection`] で選ぶ:深さ優先(最後に作ったノード、ベース)・最良優先(下界が最小の
+//! ノード)・hybrid(暫定解が出るまで深さ優先、その後は最良優先)。ノードは変数の上下限だけを持つ。緩和の解で最初に整数でない整数変数 `x_j = v` を選び、`x_j ≤ ⌊v⌋`(先に探す)と
 //! `x_j ≥ ⌈v⌉` の 2 つに分ける。緩和の値が暫定値以上のノードは枝刈りする。値はすべて最小化の向きで扱う。
 //! 説明と数式は `docs/book/src/techniques/mip/branch-and-bound.md`。関連:`solver.rs`、`tolerance.rs`。
 
@@ -81,7 +81,7 @@ pub(crate) fn search(
     // まだ調べていないノード
     let mut open = vec![root];
     let mut first = true;
-    while let Some(node) = next(&mut open, rule) {
+    while let Some(node) = next(&mut open, rule, result.incumbent.is_some()) {
         if let Some(termination) = stopped(stop, deadline) {
             result.open_bound = open_bound(&open, &node);
             result.end = End::Stopped(termination);
@@ -172,16 +172,20 @@ fn root_node(data: &LpData, integer: &[bool]) -> Option<Node> {
 }
 
 /// 次に調べるノードを取り出す。深さ優先は最後に積んだもの、最良優先は下界が最小のもの(同点は後に積んだ方)。
-fn next(open: &mut Vec<Node>, rule: NodeSelection) -> Option<Node> {
-    match rule {
-        NodeSelection::DepthFirst => open.pop(),
-        NodeSelection::BestFirst => {
-            let best = (0..open.len())
-                .rev()
-                .min_by(|&a, &b| open[a].bound.total_cmp(&open[b].bound))?;
-            Some(open.remove(best))
-        }
+/// hybrid は暫定解が無い(`has_incumbent` が false の)間は深さ優先、ある間は最良優先。
+fn next(open: &mut Vec<Node>, rule: NodeSelection, has_incumbent: bool) -> Option<Node> {
+    let best_first = match rule {
+        NodeSelection::DepthFirst => false,
+        NodeSelection::BestFirst => true,
+        NodeSelection::Hybrid => has_incumbent,
+    };
+    if !best_first {
+        return open.pop();
     }
+    let best = (0..open.len())
+        .rev()
+        .min_by(|&a, &b| open[a].bound.total_cmp(&open[b].bound))?;
+    Some(open.remove(best))
 }
 
 /// 残ったノード(`open` と調べかけの `node`)の下界の最小。根が残っていれば下界は無い(`None`)。

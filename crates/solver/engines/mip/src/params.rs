@@ -8,18 +8,19 @@ use std::borrow::Cow;
 
 use wingopt_solver_api::{ParamKind, ParamSpec, ParamValue, ParamValues, Stability};
 
-/// ノードの選び方の選択(`auto` は最良優先)。
+/// ノードの選び方の選択(`auto` は hybrid)。
 pub(crate) const NODE_SELECTION: &str = "mip.node_selection";
 
 /// MIP エンジンのパラメータ。
 pub static PARAMS: [ParamSpec; 1] = [ParamSpec {
     id: NODE_SELECTION,
     kind: ParamKind::Enum {
-        choices: &["auto", "depth_first", "best_first"],
+        choices: &["auto", "depth_first", "best_first", "hybrid"],
     },
     default: ParamValue::Enum(Cow::Borrowed("auto")),
-    summary: "分枝限定法で次に調べるノードの選び方(auto は best_first)",
-    doc: "depth_first は最後に作ったノード(ベース)、best_first は LP 緩和の下界が最小のノード(発展形)。",
+    summary: "分枝限定法で次に調べるノードの選び方(auto は hybrid)",
+    doc: "depth_first は最後に作ったノード(ベース)、best_first は LP 緩和の下界が最小のノード、hybrid は暫定解が\
+          見つかるまで depth_first、見つかった後は best_first(発展形)。",
     since: "0.0.0",
     stability: Stability::Experimental,
 }];
@@ -31,6 +32,8 @@ pub(crate) enum NodeSelection {
     DepthFirst,
     /// 下界が最小のノード(最良優先)。同点は後に作った方。
     BestFirst,
+    /// 暫定解が見つかるまで深さ優先、見つかった後は最良優先。
+    Hybrid,
 }
 
 /// 解釈済みの設定。
@@ -46,12 +49,10 @@ impl MipConfig {
         let node_selection = match params.choice(NODE_SELECTION) {
             Some("depth_first") => NodeSelection::DepthFirst,
             Some("best_first") => NodeSelection::BestFirst,
+            Some("hybrid") => NodeSelection::Hybrid,
             _ => {
-                resolved.push((
-                    NODE_SELECTION,
-                    ParamValue::Enum(Cow::Borrowed("best_first")),
-                ));
-                NodeSelection::BestFirst
+                resolved.push((NODE_SELECTION, ParamValue::Enum(Cow::Borrowed("hybrid"))));
+                NodeSelection::Hybrid
             }
         };
         (Self { node_selection }, resolved)

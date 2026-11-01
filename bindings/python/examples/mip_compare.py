@@ -21,6 +21,7 @@ from wingopt import Config, NativeBackend
 VARIANTS: list[tuple[str, dict[str, bool | int | float | str]]] = [
     ("depth_first", {"mip.node_selection": "depth_first"}),
     ("best_first", {"mip.node_selection": "best_first"}),
+    ("hybrid", {"mip.node_selection": "hybrid"}),
 ]
 
 HEADER = [

@@ -44,7 +44,7 @@ fn mip(vars: &[Var], rows: &[Row<'_>], objective: &[(u32, f64)], sense: Sense) -
 }
 
 /// ノードの選び方の全段(ベース → 発展形)。
-const RULES: [&str; 2] = ["depth_first", "best_first"];
+const RULES: [&str; 3] = ["depth_first", "best_first", "hybrid"];
 
 /// `mip.node_selection = rule` の設定。
 fn options(rule: &str) -> SolveOptions {
@@ -271,7 +271,7 @@ fn factory_declares_integer_capabilities_and_node_selection() {
     assert_eq!(MipFactory.id(), "wingopt.mip");
     let ids: Vec<_> = MipFactory.params().iter().map(|p| p.id).collect();
     assert_eq!(ids, ["mip.node_selection"]);
-    // 既定(auto)は最良優先を選び、その選択を resolved で返す
+    // 既定(auto)は hybrid を選び、その選択を resolved で返す
     let m = mip(&[BIN], &[], &[(0, 1.0)], Sense::Maximize);
     let out = solve(&m, SolveOptions::default(), &StopToken::default());
     let resolved: Vec<_> = out
@@ -279,7 +279,7 @@ fn factory_declares_integer_capabilities_and_node_selection() {
         .iter()
         .map(|(k, v)| (*k, v.to_string()))
         .collect();
-    assert_eq!(resolved, [("mip.node_selection", "best_first".to_owned())]);
+    assert_eq!(resolved, [("mip.node_selection", "hybrid".to_owned())]);
     let caps = MipFactory
         .create(SolveOptions::default())
         .unwrap()
