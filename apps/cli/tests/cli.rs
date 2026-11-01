@@ -151,7 +151,7 @@ fn params_markdown_lists_registered_params() {
     };
     assert_eq!(stability("lp.algorithm"), "experimental");
     assert_eq!(stability("lp.ipm.method"), "experimental");
-    assert_eq!(stability("lp.pricing"), "experimental");
+    assert_eq!(stability("lp.simplex.pricing"), "experimental");
     assert_eq!(stability("lp.presolve"), "experimental");
     assert_eq!(stability("mip.node_selection"), "experimental");
 }

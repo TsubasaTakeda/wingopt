@@ -14,7 +14,7 @@ pub use crate::simplex::Pricing;
 /// アルゴリズムの選択(`auto` は単体法)。
 pub(crate) const ALGORITHM: &str = "lp.algorithm";
 /// 単体法の pricing の選択(`auto` は dantzig)。
-pub(crate) const PRICING: &str = "lp.pricing";
+pub(crate) const SIMPLEX_PRICING: &str = "lp.simplex.pricing";
 /// presolve の on / off。
 pub(crate) const PRESOLVE: &str = "lp.presolve";
 /// 内点法の方式の選択(`auto` は Mehrotra 法)。
@@ -46,7 +46,7 @@ pub static PARAMS: [ParamSpec; 4] = [
         stability: Stability::Experimental,
     },
     ParamSpec {
-        id: PRICING,
+        id: SIMPLEX_PRICING,
         kind: ParamKind::Enum {
             choices: &["auto", "bland", "dantzig"],
         },
@@ -123,7 +123,7 @@ impl LpConfig {
                 "path_following" => IpmMethod::PathFollowing,
                 _ => IpmMethod::Mehrotra,
             }),
-            _ => LpAlgorithm::Simplex(match resolve(PRICING, "dantzig") {
+            _ => LpAlgorithm::Simplex(match resolve(SIMPLEX_PRICING, "dantzig") {
                 "bland" => Pricing::Bland,
                 _ => Pricing::Dantzig,
             }),

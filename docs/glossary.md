@@ -51,7 +51,7 @@ wingopt のドキュメント・コード・図で使う用語の正本です。
 | ノード | 分枝限定法の探索木の部分問題。変数の上下限で表す | `branch.rs` の `Node` | 子問題、サブ問題 |
 | 最良優先・深さ優先 | 分枝限定法で次に調べるノードを、下界が最小のものにするか、最後に作ったものにするか | `mip.node_selection` | 幅優先(別の規則) |
 | 枝刈り(限定) | 緩和が実行不能か、下界が暫定値以上のノードを調べずに捨てること | `pruned` | カット(カットは切除平面を指す) |
-| Pricing | 単体法で入る変数を選ぶ規則(Bland・Dantzig など) | `lp.pricing`、`simplex/pricing.rs` | 価格付け |
+| Pricing | 単体法で入る変数を選ぶ規則(Bland・Dantzig など) | `lp.simplex.pricing`、`simplex/pricing.rs` | 価格付け |
 | 予測子・修正子法 | 中心化しない方向で中心化の強さを決め、2 次の補正項を足して進む内点法(Mehrotra 法) | `lp.ipm.method = mehrotra`、`ipm/mehrotra.rs` | 予測修正法 |
 
 <!-- ANCHOR_END: body -->

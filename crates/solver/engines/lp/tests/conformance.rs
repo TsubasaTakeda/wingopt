@@ -26,11 +26,14 @@ type Row<'a> = (&'a [(u32, f64)], f64, f64);
 const VARIANTS: [(&str, &[(&str, &str)]); 5] = [
     (
         "bland",
-        &[("lp.algorithm", "simplex"), ("lp.pricing", "bland")],
+        &[("lp.algorithm", "simplex"), ("lp.simplex.pricing", "bland")],
     ),
     (
         "dantzig",
-        &[("lp.algorithm", "simplex"), ("lp.pricing", "dantzig")],
+        &[
+            ("lp.algorithm", "simplex"),
+            ("lp.simplex.pricing", "dantzig"),
+        ],
     ),
     (
         "affine_scaling",
@@ -390,7 +393,7 @@ fn events_name_the_algorithm_and_auto_is_resolved() {
         resolved,
         [
             ("lp.algorithm", "simplex".to_owned()),
-            ("lp.pricing", "dantzig".to_owned())
+            ("lp.simplex.pricing", "dantzig".to_owned())
         ]
     );
     let out = solve_with(

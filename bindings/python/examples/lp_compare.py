@@ -18,8 +18,8 @@ from lp_problems import PROBLEMS
 from wingopt import Config, NativeBackend
 
 VARIANTS: list[tuple[str, dict[str, bool | int | float | str]]] = [
-    ("simplex.bland", {"lp.algorithm": "simplex", "lp.pricing": "bland"}),
-    ("simplex.dantzig", {"lp.algorithm": "simplex", "lp.pricing": "dantzig"}),
+    ("simplex.bland", {"lp.algorithm": "simplex", "lp.simplex.pricing": "bland"}),
+    ("simplex.dantzig", {"lp.algorithm": "simplex", "lp.simplex.pricing": "dantzig"}),
     ("ipm.affine_scaling", {"lp.algorithm": "ipm", "lp.ipm.method": "affine_scaling"}),
     ("ipm.path_following", {"lp.algorithm": "ipm", "lp.ipm.method": "path_following"}),
     ("ipm.mehrotra", {"lp.algorithm": "ipm", "lp.ipm.method": "mehrotra"}),

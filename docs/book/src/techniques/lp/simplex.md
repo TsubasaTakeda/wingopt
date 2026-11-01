@@ -108,7 +108,7 @@ $w$ は区分線形なので、現在の点での傾きを費用にします:下
 
 ## 入る変数・出る変数の選び方(pricing)
 
-<!-- wingopt:param lp.pricing -->
+<!-- wingopt:param lp.simplex.pricing -->
 
 改善する非基底変数が複数あるとき、どれを選ぶかを **pricing** と呼びます。改善する変数の集合を次のように置きます。
 
@@ -116,9 +116,9 @@ $$
 \mathcal{J} = \{\, j \in \mathcal{N} : (\bar x_j = l_j,\ d_j < -\delta) \ \text{または}\ (\bar x_j = u_j,\ d_j > \delta) \ \text{または}\ (\bar x_j \text{ が自由},\ \lvert d_j \rvert > \delta) \,\}
 $$
 
-($\delta$ = `DUAL_FEASIBILITY` = $10^{-9}$。固定変数 $l_j = u_j$ は除く。)$\mathcal{J} = \emptyset$ なら最適です。`lp.pricing` で、$\mathcal{J}$ からの選び方を切り替えます。
+($\delta$ = `DUAL_FEASIBILITY` = $10^{-9}$。固定変数 $l_j = u_j$ は除く。)$\mathcal{J} = \emptyset$ なら最適です。`lp.simplex.pricing` で、$\mathcal{J}$ からの選び方を切り替えます。
 
-| `lp.pricing` | 段 | 入る変数 $q$ | 性質 |
+| `lp.simplex.pricing` | 段 | 入る変数 $q$ | 性質 |
 | --- | --- | --- | --- |
 | `bland` | ベース | $q = \min \mathcal{J}$ | 巡回しない。改善の大きさを見ないので反復が多い |
 | `dantzig` | 発展形(`auto` の既定) | $q = \arg\max_{j \in \mathcal{J}} \lvert d_j \rvert$(同点は添字の小さい方) | 1 単位動かしたときの改善が最大。反復が少ないが、巡回しうる |
@@ -176,7 +176,7 @@ $$
 
 | 予定のパラメータ | 選択肢 | 内容 |
 | --- | --- | --- |
-| `lp.pricing` に `steepest_edge` | — | 辺の長さで正規化した $\lvert d_j \rvert / \lVert (B^{-1} a_j, e_j) \rVert$ で選び、尺度に依存しなくする |
-| `lp.ratio_test` | `auto`・`textbook`・`harris` | 出る変数の選び方。許容誤差の範囲で枢軸の大きいものを選び、数値を安定させる |
-| `lp.refactor_interval` | 整数 | 基底逆行列を作り直す間隔。積形式の更新で溜まる誤差を捨てる |
+| `lp.simplex.pricing` に `steepest_edge` | — | 辺の長さで正規化した $\lvert d_j \rvert / \lVert (B^{-1} a_j, e_j) \rVert$ で選び、尺度に依存しなくする |
+| `lp.simplex.ratio_test` | `auto`・`textbook`・`harris` | 出る変数の選び方。許容誤差の範囲で枢軸の大きいものを選び、数値を安定させる |
+| `lp.simplex.refactor_interval` | 整数 | 基底逆行列を作り直す間隔。積形式の更新で溜まる誤差を捨てる |
 | `lp.simplex.method` | `auto`・`primal`・`dual` | 主単体法か双対単体法か |

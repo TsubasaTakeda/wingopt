@@ -12,7 +12,12 @@ fn factory_declares_algorithm_and_presolve_params() {
     let ids: Vec<_> = factory.params().iter().map(|p| p.id).collect();
     assert_eq!(
         ids,
-        ["lp.algorithm", "lp.ipm.method", "lp.pricing", "lp.presolve"]
+        [
+            "lp.algorithm",
+            "lp.ipm.method",
+            "lp.simplex.pricing",
+            "lp.presolve"
+        ]
     );
     assert_eq!(PARAMS[0].stability, Stability::Experimental);
     assert_eq!(PARAMS[2].stability, Stability::Experimental);

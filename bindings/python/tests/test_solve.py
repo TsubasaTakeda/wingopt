@@ -117,7 +117,7 @@ def test_log_refiner_is_found_through_inheritance() -> None:
     ("params", "algorithm", "method", "pricing"),
     [
         ({}, "simplex", "auto", "dantzig"),
-        ({"lp.pricing": "bland"}, "simplex", "auto", "bland"),
+        ({"lp.simplex.pricing": "bland"}, "simplex", "auto", "bland"),
         ({"lp.algorithm": "ipm"}, "ipm", "mehrotra", "auto"),
         (
             {"lp.algorithm": "ipm", "lp.ipm.method": "path_following"},
@@ -142,7 +142,7 @@ def test_every_algorithm_solves_the_toy_and_records_its_choice(
     # auto はエンジンが実際に選んだものに置き換わって記録される
     assert log.run_info.params["lp.algorithm"] == algorithm
     assert log.run_info.params["lp.ipm.method"] == method
-    assert log.run_info.params["lp.pricing"] == pricing
+    assert log.run_info.params["lp.simplex.pricing"] == pricing
 
 
 def test_mip_engine_solves_a_knapsack_that_lp_rejects() -> None:

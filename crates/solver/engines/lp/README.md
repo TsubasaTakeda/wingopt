@@ -1,6 +1,6 @@
 # wingopt-solver-lp
 
-LP エンジンです。単体法(上下限付き変数の改訂単体法)と内点法(アフィンスケーリング法・主双対パス追跡法・Mehrotra の予測子・修正子法)を、パラメータ `lp.algorithm`・`lp.pricing`・`lp.ipm.method` で切り替えて解きます。どれも工夫を入れない最も単純な形から始め、ベースと発展形を比べられるようにしています。ID は `wingopt.lp`。
+LP エンジンです。単体法(上下限付き変数の改訂単体法)と内点法(アフィンスケーリング法・主双対パス追跡法・Mehrotra の予測子・修正子法)を、パラメータ `lp.algorithm`・`lp.simplex.pricing`・`lp.ipm.method` で切り替えて解きます。どれも工夫を入れない最も単純な形から始め、ベースと発展形を比べられるようにしています。ID は `wingopt.lp`。
 
 - 依存してよい先:wingopt-ir、wingopt-solver-api。
 - 依存してはいけない先:他のエンジン・modeler・formats・verify・apps・bindings。

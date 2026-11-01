@@ -129,11 +129,14 @@ fn all_algorithms_agree_on_random_feasible_lps() {
     let variants: [(&str, &[(&str, &str)]); 5] = [
         (
             "bland",
-            &[("lp.algorithm", "simplex"), ("lp.pricing", "bland")],
+            &[("lp.algorithm", "simplex"), ("lp.simplex.pricing", "bland")],
         ),
         (
             "dantzig",
-            &[("lp.algorithm", "simplex"), ("lp.pricing", "dantzig")],
+            &[
+                ("lp.algorithm", "simplex"),
+                ("lp.simplex.pricing", "dantzig"),
+            ],
         ),
         (
             "affine_scaling",

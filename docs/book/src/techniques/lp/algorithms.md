@@ -6,7 +6,7 @@
 flowchart LR
     auto["lp.algorithm = auto"] --> simplex["simplex<br/>(auto の既定)"]
     auto -. 指定 .-> ipm["ipm"]
-    simplex --> pricing{"lp.pricing"}
+    simplex --> pricing{"lp.simplex.pricing"}
     pricing --> bland["bland<br/>(ベース)"]
     pricing --> dantzig["dantzig<br/>(発展形、auto の既定)"]
     ipm --> method{"lp.ipm.method"}
@@ -17,7 +17,7 @@ flowchart LR
 
 <!-- wingopt:param lp.algorithm -->
 
-この図の読み方:`lp.algorithm` でアルゴリズムを、`lp.pricing` で単体法の入る変数の選び方を、`lp.ipm.method` で内点法の方式を選びます。いずれも `auto` のときは「auto の既定」と書いたものが使われます。
+この図の読み方:`lp.algorithm` でアルゴリズムを、`lp.simplex.pricing` で単体法の入る変数の選び方を、`lp.ipm.method` で内点法の方式を選びます。いずれも `auto` のときは「auto の既定」と書いたものが使われます。
 
 | アルゴリズム | 段 | 解説 |
 | --- | --- | --- |
@@ -33,10 +33,10 @@ flowchart LR
 | 使い方 | 指定 |
 | --- | --- |
 | CLI | `wingopt solve model.wopt --param lp.algorithm=ipm --param lp.ipm.method=affine_scaling` |
-| CLI(単体法の規則) | `wingopt solve model.wopt --param lp.pricing=bland` |
+| CLI(単体法の規則) | `wingopt solve model.wopt --param lp.simplex.pricing=bland` |
 | Python | `wingopt.solve(f, data, config=Config(params={"lp.algorithm": "ipm"}))` |
 
-実際に使った値は、CLI の JSON と Python の `Log.run_info.params` に入ります。`auto` は選ばれたもの(例:`lp.algorithm = simplex`、`lp.pricing = dantzig`)に置き換わります。
+実際に使った値は、CLI の JSON と Python の `Log.run_info.params` に入ります。`auto` は選ばれたもの(例:`lp.algorithm = simplex`、`lp.simplex.pricing = dantzig`)に置き換わります。
 
 ## 正しく動くかの確かめ方
 
