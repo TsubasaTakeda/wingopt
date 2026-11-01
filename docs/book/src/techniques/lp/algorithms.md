@@ -4,29 +4,32 @@
 
 ```mermaid
 flowchart LR
-    auto["lp.algorithm = auto"] --> simplex["simplex<br/>(auto の既定)"]
-    auto -. 指定 .-> ipm["ipm"]
-    simplex --> pricing{"lp.simplex.pricing"}
-    pricing --> bland["bland<br/>(ベース)"]
-    pricing --> dantzig["dantzig<br/>(発展形、auto の既定)"]
-    ipm --> method{"lp.ipm.method"}
-    method --> affine["affine_scaling<br/>(ベース)"]
-    method --> path["path_following<br/>(発展形)"]
-    path -. 発展 .-> mehrotra["mehrotra<br/>(発展形、auto の既定)"]
+    data["LP"] --> pre["presolve<br/>lp.presolve・.redundant_rows・.forcing_rows"]
+    pre --> scale["尺度の調整<br/>lp.scaling"]
+    scale --> alg{"lp.algorithm"}
+    alg -- "simplex(auto)" --> sx["単体法<br/>lp.simplex.pricing<br/>lp.simplex.reduced_costs"]
+    alg -- ipm --> ipm["内点法<br/>lp.ipm.method<br/>lp.ipm.starting_point"]
+    sx --> back["尺度を戻す → postsolve"]
+    ipm --> back
 ```
 
 <!-- wingopt:param lp.algorithm -->
 
-この図の読み方:`lp.algorithm` でアルゴリズムを、`lp.simplex.pricing` で単体法の入る変数の選び方を、`lp.ipm.method` で内点法の方式を選びます。いずれも `auto` のときは「auto の既定」と書いたものが使われます。
+この図の読み方:LP は「presolve → 尺度の調整 → アルゴリズム → 戻し」の順に流れます。箱の中のパラメータが、その段の工夫の選択です。どの工夫も、ベース(工夫なし)と発展形を 1 つずつ切り替えられます。`auto` のときは下の表の「auto の既定」が使われます。
 
-| アルゴリズム | 段 | 解説 |
-| --- | --- | --- |
-| presolve(4 つの規則) | ベース | [LP:presolve](presolve.md) |
-| 単体法:Bland の規則 | ベース | [LP:単体法](simplex.md) |
-| 単体法:Dantzig の規則(退化が続くと Bland) | 発展形 | [LP:単体法](simplex.md) |
-| 内点法:アフィンスケーリング法 | ベース | [LP:内点法](ipm.md) |
-| 内点法:主双対パス追跡法 | 発展形 | [LP:内点法](ipm.md) |
-| 内点法:Mehrotra の予測子・修正子法 | 発展形 | [LP:内点法](ipm.md) |
+| 段 | パラメータ | ベース | 発展形(太字が auto の既定) | 解説 |
+| --- | --- | --- | --- | --- |
+| presolve | `lp.presolve` | off | **on**(4 つの基本の規則) | [LP:presolve](presolve.md) |
+| presolve | `lp.presolve.redundant_rows` | off | **on**(冗長な行を消す) | [LP:presolve](presolve.md) |
+| presolve | `lp.presolve.forcing_rows` | off | **on**(強制される行の変数を固定) | [LP:presolve](presolve.md) |
+| 尺度の調整 | `lp.scaling` | `off` | **`geometric`**・`equilibration` | [LP:尺度の調整](scaling.md) |
+| アルゴリズム | `lp.algorithm` | — | **`simplex`**・`ipm` | 下の各ページ |
+| 単体法 | `lp.simplex.pricing` | `bland` | `dantzig`・**`partial`**・`devex` | [LP:単体法](simplex.md) |
+| 単体法 | `lp.simplex.reduced_costs` | **`recompute`** | `update` | [LP:単体法](simplex.md) |
+| 内点法 | `lp.ipm.method` | `affine_scaling` | `path_following`・**`mehrotra`** | [LP:内点法](ipm.md) |
+| 内点法 | `lp.ipm.starting_point` | `ones` | **`mehrotra`** | [LP:内点法](ipm.md) |
+
+`auto` の既定は `just lp-compare` の実測で決めています。被約費用の更新(`update`)は単独では少し速くなりますが、既定の部分 pricing と組み合わせると遅くなるので、既定は `recompute` です(理由は [LP:単体法](simplex.md) の「被約費用の求め方」)。
 
 ## 選び方
 
@@ -34,16 +37,18 @@ flowchart LR
 | --- | --- |
 | CLI | `wingopt solve model.wopt --param lp.algorithm=ipm --param lp.ipm.method=affine_scaling` |
 | CLI(単体法の規則) | `wingopt solve model.wopt --param lp.simplex.pricing=bland` |
+| CLI(工夫を切る) | `wingopt solve model.wopt --param lp.scaling=off --param lp.presolve.forcing_rows=off` |
 | Python | `wingopt.solve(f, data, config=Config(params={"lp.algorithm": "ipm"}))` |
 
-実際に使った値は、CLI の JSON と Python の `Log.run_info.params` に入ります。`auto` は選ばれたもの(例:`lp.algorithm = simplex`、`lp.simplex.pricing = dantzig`)に置き換わります。
+実際に使った値は、CLI の JSON と Python の `Log.run_info.params` に入ります。`auto` は選ばれたもの(例:`lp.algorithm = simplex`、`lp.simplex.pricing = partial`)に置き換わります。
 
 ## 正しく動くかの確かめ方
 
 | 確かめ方 | 場所 | 内容 |
 | --- | --- | --- |
-| 共通の問題集 | `crates/solver/engines/lp/tests/conformance.rs` | 手計算できる LP(最適・実行不能・非有界・退化・自由変数など)を全方式で解き、最適値と解を確かめる |
-| 方式どうしの突き合わせ | `crates/solver/engines/lp/tests/random.rs` | シード付きで生成した実行可能・有界な LP 30 問を全方式で解き、目的値の一致(相対 1e-5)と実行可能性を確かめる |
-| 比較表 | `just lp-compare` | 例題(輸送問題・生産計画・栄養計画。`bindings/python/examples/lp_problems.py` に数式つき)をシード付きで作って全方式で解き、状態・目的値・反復回数・時間・Bland の規則の単体法との差を表で出す(`--problems`・`--sizes`・`--seeds` で変えられる) |
+| 共通の問題集 | `crates/solver/engines/lp/tests/conformance.rs` | 手計算できる LP(最適・実行不能・非有界・退化・自由変数など)を全方式(ベース + 工夫 1 つの 12 方式 × presolve の有無)で解き、最適値と解を確かめる |
+| 方式どうしの突き合わせ | `crates/solver/engines/lp/tests/random.rs` | シード付きで生成した LP 30 問を全方式で解き、目的値の一致(相対 1e-5)と実行可能性を確かめる。尺度のばらついた LP も解く |
+| 効果テスト | `crates/solver/engines/lp/tests/random.rs`・`conformance.rs` | 工夫を入れると作業量(反復回数)が変わること、被約費用の更新だけは同じ枢軸を選ぶこと、presolve の規則で反復が 0 回になることを確かめる |
+| 比較表 | `just lp-compare` | 例題(輸送問題・生産計画・栄養計画。`bindings/python/examples/lp_problems.py` に数式つき)をシード付きで作って全方式で解き、状態・目的値・反復回数・時間・基準(Bland の単体法)との差を表で出す(`--variants`・`--problems`・`--sizes`・`--seeds` で変えられる) |
 
 テストは `just test` に含まれます。外部ソルバーとの比較は、完全ローカル方針とライセンスを守るため、別リポジトリ(wingopt-bench)で行います。

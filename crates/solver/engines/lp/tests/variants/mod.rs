@@ -1,0 +1,131 @@
+//! テストで共有する方式の一覧と設定の作り方。各方式は「ベース + 工夫 1 つ」で、工夫ごとに確かめられるようにする。
+//!
+//! ベースは単体法なら Bland・被約費用の計算し直し・尺度の調整なし、内点法なら初期点 ones・尺度の調整なし。
+//! 関連:`../conformance.rs`、`../random.rs`。
+
+use std::collections::BTreeMap;
+
+use wingopt_solver_api::{ParamKind, ParamRegistry, ParamValue, SolveOptions, SolverFactory};
+use wingopt_solver_lp::LpFactory;
+
+/// 方式:名前とパラメータ。
+pub struct Variant {
+    pub name: &'static str,
+    pub params: &'static [(&'static str, &'static str)],
+}
+
+/// 単体法のベースの設定に、工夫 `extra` を足したパラメータ(後に書いたものが優先)。
+macro_rules! simplex {
+    ($($k:literal => $v:literal),*) => {
+        &[
+            ("lp.algorithm", "simplex"),
+            ("lp.simplex.pricing", "bland"),
+            ("lp.simplex.reduced_costs", "recompute"),
+            ("lp.scaling", "off"),
+            $(($k, $v)),*
+        ]
+    };
+}
+
+/// 内点法のベースの設定に、方式と工夫を足したパラメータ。
+macro_rules! ipm {
+    ($($k:literal => $v:literal),*) => {
+        &[
+            ("lp.algorithm", "ipm"),
+            ("lp.ipm.starting_point", "ones"),
+            ("lp.scaling", "off"),
+            $(($k, $v)),*
+        ]
+    };
+}
+
+/// 全方式(ベース → 工夫を 1 つ足したもの → 既定の組み合わせ)。
+pub const VARIANTS: [Variant; 12] = [
+    Variant {
+        name: "bland",
+        params: simplex!(),
+    },
+    Variant {
+        name: "dantzig",
+        params: simplex!("lp.simplex.pricing" => "dantzig"),
+    },
+    Variant {
+        name: "partial",
+        params: simplex!("lp.simplex.pricing" => "partial"),
+    },
+    Variant {
+        name: "devex",
+        params: simplex!("lp.simplex.pricing" => "devex"),
+    },
+    Variant {
+        name: "dantzig+update",
+        params: simplex!("lp.simplex.pricing" => "dantzig", "lp.simplex.reduced_costs" => "update"),
+    },
+    Variant {
+        name: "dantzig+geometric",
+        params: simplex!("lp.simplex.pricing" => "dantzig", "lp.scaling" => "geometric"),
+    },
+    Variant {
+        name: "dantzig+equilibration",
+        params: simplex!("lp.simplex.pricing" => "dantzig", "lp.scaling" => "equilibration"),
+    },
+    Variant {
+        name: "affine_scaling",
+        params: ipm!("lp.ipm.method" => "affine_scaling"),
+    },
+    Variant {
+        name: "path_following",
+        params: ipm!("lp.ipm.method" => "path_following"),
+    },
+    Variant {
+        name: "mehrotra",
+        params: ipm!("lp.ipm.method" => "mehrotra"),
+    },
+    Variant {
+        name: "mehrotra+start",
+        params: ipm!("lp.ipm.method" => "mehrotra", "lp.ipm.starting_point" => "mehrotra"),
+    },
+    Variant {
+        name: "default",
+        params: &[],
+    },
+];
+
+/// パラメータの組から設定を作る(同じ ID は後のものが優先)。
+pub fn options(params: &[(&str, &str)]) -> SolveOptions {
+    let raw: BTreeMap<String, ParamValue> = params
+        .iter()
+        .map(|&(k, v)| (k.to_owned(), param_value(k, v)))
+        .collect();
+    let params = ParamRegistry::new(LpFactory.params())
+        .unwrap()
+        .validate(&raw)
+        .unwrap();
+    SolveOptions {
+        params,
+        ..SolveOptions::default()
+    }
+}
+
+/// 文字列のパラメータ値を、宣言の種類に合わせて型付きの値にする(on / off の種類なら `on` / `off` を真偽値に)。
+pub fn param_value(id: &str, text: &str) -> ParamValue {
+    let feature = LpFactory
+        .params()
+        .iter()
+        .any(|p| p.id == id && matches!(p.kind, ParamKind::Feature));
+    if feature {
+        ParamValue::Feature(text == "on")
+    } else {
+        ParamValue::Enum(text.to_owned().into())
+    }
+}
+
+/// `params` に `lp.presolve` を足した組。
+pub fn with_presolve<'a>(
+    params: &[(&'a str, &'a str)],
+    presolve: &'a str,
+) -> Vec<(&'a str, &'a str)> {
+    let mut all = params.to_vec();
+    all.push(("lp.presolve", presolve));
+    all
+}

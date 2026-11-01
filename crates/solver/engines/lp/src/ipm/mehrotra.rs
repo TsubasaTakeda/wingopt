@@ -7,6 +7,7 @@
 use super::form::IpmForm;
 use super::mean;
 use super::primal_dual::Point;
+use super::start::StartingPoint;
 use crate::run::{Limits, LpStatus};
 
 /// 予測子の歩幅を測るときに、境界までの距離に掛ける割合(1 で境界まで)。
@@ -15,10 +16,11 @@ const PREDICTOR_FRACTION: f64 = 1.0;
 /// Mehrotra の予測子・修正子法で解き、(結末, z, 反復回数) を返す。
 pub(super) fn solve(
     form: &IpmForm,
+    start: StartingPoint,
     limits: &Limits<'_>,
     mut on_phase: impl FnMut(&str, u64),
 ) -> (LpStatus, Vec<f64>, u64) {
-    let mut point = Point::initial(form);
+    let mut point = Point::initial(form, start);
     on_phase("ipm.mehrotra", 0);
     let mut iterations = 0;
     loop {

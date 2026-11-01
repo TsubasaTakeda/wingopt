@@ -1,0 +1,144 @@
+//! パラメータを解釈した設定 [`LpConfig`]。`auto` の解決(エンジンが選んだ値)もここで行う。
+//!
+//! 設定は工夫ごとの小さな型(単体法・内点法・presolve・scaling)に分ける。`Default` はエンジンの既定(`auto` を
+//! 解決したもの)と同じで、MIP の LP 緩和もこれを使う。関連:`mod.rs`(宣言)、`../run.rs`(使う側)。
+
+use std::borrow::Cow;
+
+use wingopt_solver_api::{ParamKind, ParamValue, ParamValues};
+
+use super::{
+    ALGORITHM, IPM_METHOD, IPM_STARTING_POINT, PARAMS, PRESOLVE, PRESOLVE_FORCING_ROWS,
+    PRESOLVE_REDUNDANT_ROWS, SCALING, SIMPLEX_PRICING, SIMPLEX_REDUCED_COSTS,
+};
+use crate::ipm::{Method as IpmMethod, StartingPoint};
+use crate::prepare::Scaling;
+use crate::simplex::{Pricing, ReducedCosts};
+
+/// 単体法の設定。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SimplexOptions {
+    /// 入る変数の選び方。
+    pub pricing: Pricing,
+    /// 被約費用の求め方。
+    pub reduced_costs: ReducedCosts,
+}
+
+/// 内点法の設定。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct IpmOptions {
+    /// 方式。
+    pub method: IpmMethod,
+    /// 主双対法の初期点。
+    pub starting_point: StartingPoint,
+}
+
+/// LP のアルゴリズム。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LpAlgorithm {
+    /// 上下限付き変数の改訂単体法。
+    Simplex(SimplexOptions),
+    /// 内点法。
+    Ipm(IpmOptions),
+}
+
+/// presolve の設定。`enabled` が false なら、どの規則も使わない。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PresolveOptions {
+    /// presolve を使うか(基本の 4 つの規則)。
+    pub enabled: bool,
+    /// 冗長な行を消すか。
+    pub redundant_rows: bool,
+    /// 強制される行の変数を固定するか。
+    pub forcing_rows: bool,
+}
+
+/// LP の解き方の設定(パラメータを解釈したもの)。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LpConfig {
+    /// アルゴリズム。
+    pub algorithm: LpAlgorithm,
+    /// presolve。
+    pub presolve: PresolveOptions,
+    /// 係数の尺度の調整。
+    pub scaling: Scaling,
+}
+
+impl Default for LpConfig {
+    fn default() -> Self {
+        Self::from_params(&ParamValues::default()).0
+    }
+}
+
+impl LpConfig {
+    /// 検証済みのパラメータから設定を作り、`auto` をエンジンが選んだ値に置き換えた組を返す。
+    #[must_use]
+    pub fn from_params(params: &ParamValues) -> (Self, Vec<(&'static str, ParamValue)>) {
+        let mut resolved = Vec::new();
+        let mut resolve = |id: &'static str, auto: &'static str| -> &'static str {
+            match params.choice(id) {
+                Some("auto") | None => {
+                    resolved.push((id, ParamValue::Enum(Cow::Borrowed(auto))));
+                    auto
+                }
+                Some(other) => declared_choice(id, other).unwrap_or(auto),
+            }
+        };
+        let algorithm = if resolve(ALGORITHM, "simplex") == "ipm" {
+            LpAlgorithm::Ipm(IpmOptions {
+                method: match resolve(IPM_METHOD, "mehrotra") {
+                    "affine_scaling" => IpmMethod::AffineScaling,
+                    "path_following" => IpmMethod::PathFollowing,
+                    _ => IpmMethod::Mehrotra,
+                },
+                starting_point: match resolve(IPM_STARTING_POINT, "mehrotra") {
+                    "ones" => StartingPoint::Ones,
+                    _ => StartingPoint::Mehrotra,
+                },
+            })
+        } else {
+            LpAlgorithm::Simplex(SimplexOptions {
+                // auto は just lp-compare の実測で決める(docs/book/src/techniques/lp/simplex.md の比較表)
+                pricing: match resolve(SIMPLEX_PRICING, "partial") {
+                    "bland" => Pricing::Bland,
+                    "dantzig" => Pricing::Dantzig,
+                    "devex" => Pricing::Devex,
+                    _ => Pricing::Partial,
+                },
+                reduced_costs: match resolve(SIMPLEX_REDUCED_COSTS, "recompute") {
+                    "update" => ReducedCosts::Update,
+                    _ => ReducedCosts::Recompute,
+                },
+            })
+        };
+        let scaling = match resolve(SCALING, "geometric") {
+            "off" => Scaling::Off,
+            "equilibration" => Scaling::Equilibration,
+            _ => Scaling::Geometric,
+        };
+        let presolve = PresolveOptions {
+            enabled: params.feature(PRESOLVE).unwrap_or(true),
+            redundant_rows: params.feature(PRESOLVE_REDUNDANT_ROWS).unwrap_or(true),
+            forcing_rows: params.feature(PRESOLVE_FORCING_ROWS).unwrap_or(true),
+        };
+        (
+            Self {
+                algorithm,
+                presolve,
+                scaling,
+            },
+            resolved,
+        )
+    }
+}
+
+/// 宣言された選択肢のうち `value` に一致するもの(`&'static str` として返す)。
+fn declared_choice(id: &str, value: &str) -> Option<&'static str> {
+    PARAMS
+        .iter()
+        .find(|p| p.id == id)
+        .and_then(|p| match p.kind {
+            ParamKind::Enum { choices } => choices.iter().copied().find(|c| *c == value),
+            _ => None,
+        })
+}

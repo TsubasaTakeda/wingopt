@@ -1,14 +1,13 @@
 //! アルゴリズムどうしの突き合わせ:シード付きで自動生成した実行可能・有界な LP を全方式で解き、目的値の一致と
 //! 解の実行可能性を確かめる。正解を手で持てない大きめの問題で、方式間の食い違い(バグ)を見つけるためのテスト。
 //!
-//! 乱数生成器は依存を増やさないよう xorshift を自作する。関連:`conformance.rs`(手計算の問題集)。
+//! 乱数生成器は依存を増やさないよう xorshift を自作する。関連:`conformance.rs`(手計算の問題集)、`variants/mod.rs`。
 
-use std::collections::BTreeMap;
+mod variants;
 
+use variants::{VARIANTS, options, with_presolve};
 use wingopt_ir::{GroupId, Model, ObjectiveLevel, Sense, Status, TermId, VarId, VarKind};
-use wingopt_solver_api::{
-    NullObserver, ParamRegistry, ParamValue, SolveOptions, SolverFactory, StopToken,
-};
+use wingopt_solver_api::{NullObserver, SolverFactory, StopToken};
 use wingopt_solver_lp::LpFactory;
 
 const TOL: f64 = 1e-6;
@@ -84,19 +83,46 @@ fn random_lp(seed: u64, rows: usize, cols: usize) -> Model {
     m
 }
 
-fn options(params: &[(&str, &str)]) -> SolveOptions {
-    let raw: BTreeMap<String, ParamValue> = params
-        .iter()
-        .map(|&(k, v)| (k.to_owned(), param_value(v)))
-        .collect();
-    let params = ParamRegistry::new(LpFactory.params())
-        .unwrap()
-        .validate(&raw)
-        .unwrap();
-    SolveOptions {
-        params,
-        ..SolveOptions::default()
+/// 尺度のばらついた LP にする:行 i を `10^{k_i}` 倍、変数 j を `x_j = 10^{e_j} x'_j` と置き換える(k, e は −3〜3)。
+/// 最適値は元の LP と同じ。
+fn badly_scaled(mut m: Model, seed: u64) -> Model {
+    let mut rng = Rng(seed.wrapping_mul(0xD1B5_4A32_D192_ED03) | 1);
+    let mut power = || 10f64.powi(i32::try_from(rng.next() % 7).unwrap() - 3);
+    let column: Vec<f64> = (0..m.vars.len()).map(|_| power()).collect();
+    for i in 0..m.linear.len() {
+        let r = power();
+        let rows = &mut m.linear.rows;
+        for k in rows.start[i]..rows.start[i + 1] {
+            rows.coef[k] *= r * column[rows.var[k].index()];
+        }
+        m.linear.lower[i] *= r;
+        m.linear.upper[i] *= r;
     }
+    for (j, &c) in column.iter().enumerate() {
+        m.vars.lb[j] /= c;
+        m.vars.ub[j] /= c;
+    }
+    let terms = &mut m.objective.terms.rows;
+    for k in 0..terms.coef.len() {
+        terms.coef[k] *= column[terms.var[k].index()];
+    }
+    m
+}
+
+/// 名前の方式の、生成した LP 一式での (LP ごとの最適値, 反復回数の合計)。presolve は切る。
+fn run_set(name: &str, models: &[Model]) -> (Vec<f64>, u64) {
+    let variant = VARIANTS.iter().find(|v| v.name == name).unwrap();
+    let params = with_presolve(variant.params, "off");
+    let mut values = Vec::new();
+    let mut work = 0;
+    for (k, model) in models.iter().enumerate() {
+        let mut solver = LpFactory.create(options(&params)).unwrap();
+        let out = solver.solve(model, &mut NullObserver, &StopToken::default());
+        assert_eq!(out.status, Status::Optimal, "{name}/#{k}: {out:?}");
+        values.push(out.levels[0].value.unwrap());
+        work += out.stats.work;
+    }
+    (values, work)
 }
 
 /// 解いて (目的値, 解) を返す。最適でなければ失敗させる。
@@ -126,42 +152,20 @@ fn assert_feasible(model: &Model, x: &[f64], label: &str) {
 
 #[test]
 fn all_algorithms_agree_on_random_feasible_lps() {
-    let variants: [(&str, &[(&str, &str)]); 5] = [
-        (
-            "bland",
-            &[("lp.algorithm", "simplex"), ("lp.simplex.pricing", "bland")],
-        ),
-        (
-            "dantzig",
-            &[
-                ("lp.algorithm", "simplex"),
-                ("lp.simplex.pricing", "dantzig"),
-            ],
-        ),
-        (
-            "affine_scaling",
-            &[("lp.algorithm", "ipm"), ("lp.ipm.method", "affine_scaling")],
-        ),
-        (
-            "path_following",
-            &[("lp.algorithm", "ipm"), ("lp.ipm.method", "path_following")],
-        ),
-        (
-            "mehrotra",
-            &[("lp.algorithm", "ipm"), ("lp.ipm.method", "mehrotra")],
-        ),
-    ];
     for seed in 1..=30u64 {
         let rows = 1 + usize::try_from(seed % 12).unwrap();
         let cols = 2 + usize::try_from(seed % 9).unwrap();
         let model = random_lp(seed, rows, cols);
-        let reference_params = with_presolve(variants[0].1, "off");
+        let reference_params = with_presolve(VARIANTS[0].params, "off");
         let (reference, x) = optimum(&model, &reference_params, &format!("seed {seed}/bland"));
         assert_feasible(&model, &x, &format!("seed {seed}/bland"));
         // 基準(単体法・presolve なし)と、全方式 × presolve の有無を比べる
-        for ((variant, params), presolve) in variants.iter().flat_map(|v| [(v, "on"), (v, "off")]) {
-            let label = format!("seed {seed} ({rows}x{cols})/{variant}/presolve={presolve}");
-            let (value, x) = optimum(&model, &with_presolve(params, presolve), &label);
+        for (variant, presolve) in VARIANTS.iter().flat_map(|v| [(v, "on"), (v, "off")]) {
+            let label = format!(
+                "seed {seed} ({rows}x{cols})/{}/presolve={presolve}",
+                variant.name
+            );
+            let (value, x) = optimum(&model, &with_presolve(variant.params, presolve), &label);
             assert_feasible(&model, &x, &label);
             let scale = 1.0 + reference.abs();
             assert!(
@@ -172,18 +176,59 @@ fn all_algorithms_agree_on_random_feasible_lps() {
     }
 }
 
-/// 文字列のパラメータ値を型付きの値にする(`on` / `off` は Feature、他は Enum)。
-fn param_value(text: &str) -> ParamValue {
-    match text {
-        "on" => ParamValue::Feature(true),
-        "off" => ParamValue::Feature(false),
-        _ => ParamValue::Enum(text.to_owned().into()),
+#[test]
+fn scaling_solves_badly_scaled_lps() {
+    let variants = ["dantzig+geometric", "dantzig+equilibration", "default"];
+    for seed in 1..=15u64 {
+        let rows = 1 + usize::try_from(seed % 8).unwrap();
+        let cols = 2 + usize::try_from(seed % 6).unwrap();
+        let original = random_lp(seed, rows, cols);
+        let (reference, _) = optimum(&original, &with_presolve(VARIANTS[0].params, "off"), "base");
+        let model = badly_scaled(original, seed);
+        for name in variants {
+            let label = format!("seed {seed} ({rows}x{cols})/{name}");
+            let variant = VARIANTS.iter().find(|v| v.name == name).unwrap();
+            let (value, x) = optimum(&model, &with_presolve(variant.params, "on"), &label);
+            assert_feasible(&model, &x, &label);
+            assert!(
+                (value - reference).abs() <= 1e-5 * (1.0 + reference.abs()),
+                "{label}: {value} != {reference}"
+            );
+        }
     }
 }
 
-/// `params` に `lp.presolve` を足した組。
-fn with_presolve<'a>(params: &[(&'a str, &'a str)], presolve: &'a str) -> Vec<(&'a str, &'a str)> {
-    let mut all = params.to_vec();
-    all.push(("lp.presolve", presolve));
-    all
+/// 効果テスト:各工夫で作業量(反復回数)が変わる。被約費用の更新だけは同じ枢軸を選ぶので、作業量も値も変わらない。
+#[test]
+fn every_speedup_changes_the_work_or_keeps_the_path() {
+    let models: Vec<Model> = (1..=20u64)
+        .map(|seed| random_lp(seed, 6 + usize::try_from(seed % 7).unwrap(), 8))
+        .collect();
+    let scaled: Vec<Model> = models
+        .iter()
+        .zip(1u64..)
+        .map(|(m, seed)| badly_scaled(m.clone(), seed))
+        .collect();
+    let (base, base_work) = run_set("dantzig", &models);
+    for (improved, set) in [
+        ("partial", &models),
+        ("devex", &models),
+        ("dantzig+geometric", &scaled),
+        ("dantzig+equilibration", &scaled),
+    ] {
+        let (_, reference_work) = run_set("dantzig", set);
+        let (_, work) = run_set(improved, set);
+        assert_ne!(work, reference_work, "{improved}: 作業量が変わらない");
+    }
+    let (updated, update_work) = run_set("dantzig+update", &models);
+    assert_eq!(
+        update_work, base_work,
+        "被約費用の更新で枢軸の選び方が変わった"
+    );
+    for (a, b) in updated.iter().zip(&base) {
+        assert!((a - b).abs() <= 1e-7 * (1.0 + b.abs()), "{a} != {b}");
+    }
+    let (_, ones) = run_set("mehrotra", &models);
+    let (_, start) = run_set("mehrotra+start", &models);
+    assert_ne!(ones, start, "初期点で作業量が変わらない");
 }

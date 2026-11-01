@@ -54,6 +54,11 @@ impl Basis {
         y
     }
 
+    /// B⁻¹ の行 `r`(枢軸行 `α_r· = (B⁻¹)_r A` を作るのに使う)。
+    pub(crate) fn inverse_row(&self, r: usize) -> &[f64] {
+        &self.inv[r * self.m..(r + 1) * self.m]
+    }
+
     /// `B⁻¹ b`(密なベクトル `b` を基底で表す)。
     pub(crate) fn solve(&self, b: &[f64]) -> Vec<f64> {
         let m = self.m;

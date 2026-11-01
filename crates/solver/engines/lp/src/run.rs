@@ -1,16 +1,15 @@
-//! LP を解く入口 [`solve_lp`]:presolve(任意)→ 標準形 → 選んだアルゴリズム → postsolve。
+//! LP を解く入口 [`solve_lp`]:前処理(presolve・scaling。どちらも任意)→ 標準形 → 選んだアルゴリズム → 解の戻し。
 //!
 //! IR を経由せずに [`LpData`] を直接解くので、MIP の分枝などからも使える(ADR 0011)。各アルゴリズムに共通の
-//! 結末([`LpStatus`])・止める条件([`Limits`])・反復の結果([`Run`])もここに置く。関連:`params.rs`、`solver.rs`。
+//! 結末([`LpStatus`])・止める条件([`Limits`])・反復の結果([`Run`])もここに置く。関連:`params/`、`prepare/`、`solver.rs`。
 
-use std::borrow::Cow;
 use std::time::Instant;
 
 use wingopt_ir::Termination;
 use wingopt_solver_api::StopToken;
 
 use crate::params::{LpAlgorithm, LpConfig};
-use crate::presolve::{Presolved, presolve};
+use crate::prepare::{Preparation, prepare};
 use crate::standard_form::StandardForm;
 use crate::{LpData, ipm, simplex};
 
@@ -93,23 +92,15 @@ pub fn solve_lp(
         iterations: 0,
         reason,
     };
-    let (target, postsolve) = if config.presolve {
-        on_phase("presolve", 0);
-        match presolve(data) {
-            Presolved::Reduced(reduced, post) => (Cow::Owned(*reduced), Some(post)),
-            Presolved::Infeasible(r) => return finished(LpStatus::Infeasible, Some(r)),
-            Presolved::InfeasibleOrUnbounded(r) => {
-                return finished(LpStatus::InfeasibleOrUnbounded, Some(r));
-            }
-        }
-    } else {
-        (Cow::Borrowed(data), None)
+    let prepared = match prepare(data, config.presolve, config.scaling, &mut on_phase) {
+        Preparation::Ready(prepared) => prepared,
+        Preparation::Decided(status, reason) => return finished(status, Some(reason)),
     };
-    let sf = StandardForm::from_data(&target);
+    let sf = StandardForm::from_data(&prepared.data);
     let limits = Limits { deadline, stop };
     let run = match config.algorithm {
-        LpAlgorithm::Simplex(pricing) => simplex::solve(&sf, pricing, &limits, &mut on_phase),
-        LpAlgorithm::Ipm(method) => ipm::solve(&sf, method, &limits, &mut on_phase),
+        LpAlgorithm::Simplex(options) => simplex::solve(&sf, options, &limits, &mut on_phase),
+        LpAlgorithm::Ipm(options) => ipm::solve(&sf, options, &limits, &mut on_phase),
     };
     if run.outcome != LpStatus::Optimal {
         return LpSolution {
@@ -117,8 +108,7 @@ pub fn solve_lp(
             ..finished(run.outcome, None)
         };
     }
-    let reduced = &run.x[..sf.structurals];
-    let x = postsolve.map_or_else(|| reduced.to_vec(), |p| p.restore(reduced));
+    let x = prepared.restore(&run.x[..sf.structurals]);
     LpSolution {
         status: LpStatus::Optimal,
         objective: Some(data.objective_value(&x)),

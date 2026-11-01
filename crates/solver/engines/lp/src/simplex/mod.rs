@@ -1,20 +1,25 @@
 //! 上下限付き変数の改訂単体法(主単体法・2 段階)の反復。
 //!
 //! 第 1 段階は基底変数の実行不能量の和を最小化し(費用は外れた向きに ±1)、0 になったら第 2 段階で本来の費用を
-//! 最小化する。1 反復は「単体乗数 → 入る変数(規則は `lp.simplex.pricing`)→ 比の検定 → 更新」。再分解などの工夫は
-//! 入れていない最も単純な形。関連:`pricing.rs`、`ratio.rs`、`basis.rs`。
+//! 最小化する。1 反復は「被約費用(`lp.simplex.reduced_costs`)→ 入る変数(`lp.simplex.pricing`)→ 比の検定 → 更新」。
+//! Devex と被約費用の更新は、枢軸行 `α_r·` を共有する。関連:`pricing.rs`、`reduced.rs`、`ratio.rs`、`basis.rs`。
 
 mod basis;
 mod pricing;
+mod ratio;
+mod reduced;
 
 pub use pricing::Pricing;
-mod ratio;
+pub use reduced::ReducedCosts;
 
+use crate::SimplexOptions;
 use crate::run::{Limits, LpStatus, Run};
 use crate::standard_form::StandardForm;
 use crate::tolerance::{DEGENERATE_BEFORE_BLAND, PRIMAL_FEASIBILITY, iteration_cap};
 use basis::Basis;
+use pricing::Pricer;
 use ratio::Step;
+use reduced::Reduced;
 
 /// 変数の状態。非基底変数は上下限のどちらか(自由変数は 0)に置く。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -29,10 +34,10 @@ pub(crate) enum VarState {
     Free,
 }
 
-/// 標準形を、入る変数の規則 `pricing` で解く。段階が切り替わるたびに `on_phase(名前, 反復回数)` を呼ぶ。
+/// 標準形を設定 `options` で解く。段階が切り替わるたびに `on_phase(名前, 反復回数)` を呼ぶ。
 pub(crate) fn solve(
     sf: &StandardForm,
-    pricing: Pricing,
+    options: SimplexOptions,
     limits: &Limits<'_>,
     mut on_phase: impl FnMut(&str, u64),
 ) -> Run {
@@ -44,6 +49,8 @@ pub(crate) fn solve(
     }
     let mut basis = Basis::slack(sf);
     recompute_basic(sf, &basis, &mut x);
+    let mut pricer = Pricer::new(options.pricing, n_all);
+    let mut reduced = Reduced::new(options.reduced_costs, n_all);
 
     let cap = iteration_cap(sf.rows, n_all);
     let (mut iterations, mut degenerate) = (0u64, 0u32);
@@ -64,14 +71,9 @@ pub(crate) fn solve(
         } else {
             sf.cost.clone()
         };
-        let c_basic: Vec<f64> = basis.head.iter().map(|&b| cost[b]).collect();
-        let duals = basis.btran(&c_basic);
-        let rule = if degenerate > DEGENERATE_BEFORE_BLAND {
-            Pricing::Bland
-        } else {
-            pricing
-        };
-        let Some(entering) = pricing::choose(sf, &state, &cost, &duals, rule) else {
+        reduced.prepare(sf, &basis, &cost, phase1);
+        let bland = degenerate > DEGENERATE_BEFORE_BLAND;
+        let Some(entering) = pricer.choose(sf, &state, |j| reduced.get(sf, &cost, j), bland) else {
             break if phase1 {
                 LpStatus::Infeasible
             } else {
@@ -110,9 +112,16 @@ pub(crate) fn solve(
                 leaves_as,
             } => {
                 let leaving = basis.head[row];
+                // 枢軸行は基底を入れ替える前の B⁻¹ で作る
+                let pivot_row = (pricer.needs_pivot_row() || reduced.needs_pivot_row())
+                    .then(|| pivot_row(sf, &basis, row));
                 (state[leaving], x[leaving]) = (leaves_as, value);
                 state[entering_var] = VarState::Basic;
                 basis.replace(row, entering_var, &alpha);
+                if let Some(pivot_row) = pivot_row {
+                    pricer.after_pivot(&state, entering_var, leaving, &pivot_row);
+                    reduced.after_pivot(entering_var, &pivot_row);
+                }
             }
         }
         iterations += 1;
@@ -130,6 +139,12 @@ pub(crate) fn solve(
         x,
         iterations,
     }
+}
+
+/// 枢軸行 `α_r· = (B⁻¹)_r A`(全変数について。基底変数は 0、位置 `r` の基底変数は 1)。
+fn pivot_row(sf: &StandardForm, basis: &Basis, r: usize) -> Vec<f64> {
+    let rho = basis.inverse_row(r);
+    (0..sf.vars()).map(|j| sf.dot_column(j, rho)).collect()
 }
 
 /// 非基底変数の初期状態と値:下限が有限なら下限、なければ上限、どちらも無ければ 0(自由)。

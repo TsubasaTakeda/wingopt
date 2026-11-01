@@ -46,6 +46,11 @@ wingopt のドキュメント・コード・図で使う用語の正本です。
 | 式(Expr) | 形を持つ線形式の配列。演算子で組み立て、比較すると制約になる | `wingopt.Expr`、`ExprArray` | 変数オブジェクト、テンソル |
 | presolve・postsolve | 解き始める前に LP を等価な小さな LP に変換する前処理と、その解を元の変数へ戻す後処理 | `lp.presolve`、`presolve/` | 前処理だけ(第 1 段階と混同しない) |
 
+| 尺度の調整(scaling) | 行と列に正の倍率を掛けて、係数の大きさを 1 の近くにそろえる前処理 | `lp.scaling`、`prepare/scaling.rs` | 正規化(別の意味で使う) |
+| 部分 pricing | 列を区間に分け、改善する変数が見つかった区間の中だけで入る変数を選ぶ規則 | `lp.simplex.pricing = partial` | 部分価格付け |
+| Devex | 辺の長さを重みで近似し、正規化した被約費用で入る変数を選ぶ規則 | `lp.simplex.pricing = devex` | 近似最急辺(steepest edge と区別する) |
+| 枢軸行 | 基底逆行列の行 r と係数行列の積 $\alpha_{r\cdot} = (B^{-1})_{r\cdot} \bar A$ | `pivot_row` | ピボット行 |
+| 行の取りうる範囲 | 変数の上下限の範囲で、行の値が取りうる最小と最大 $[L_i, U_i]$ | `activity` | 活動範囲 |
 | 分枝限定法 | 整数条件を外した LP を解き、整数でない変数で問題を 2 つに分け、限界で調べなくてよい部分を捨てる MIP のアルゴリズム | `wingopt.mip`、`branch.rs` | 分岐限定法(漢字を揃える)、全探索 |
 | LP 緩和 | MIP の整数条件を外した LP。その最適値は部分問題の下界(最小化) | `branch.rs` の `relaxation` | 連続緩和(同じ意味だが表記を揃える) |
 | ノード | 分枝限定法の探索木の部分問題。変数の上下限で表す | `branch.rs` の `Node` | 子問題、サブ問題 |

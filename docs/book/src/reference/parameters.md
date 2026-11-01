@@ -10,8 +10,13 @@
 | --- | --- | --- | --- | --- | --- | --- |
 | `lp.algorithm` | enum | `auto` | `auto \| simplex \| ipm` | experimental | 0.0.0 | LP のアルゴリズム(auto は simplex) |
 | `lp.ipm.method` | enum | `auto` | `auto \| affine_scaling \| path_following \| mehrotra` | experimental | 0.0.0 | 内点法の方式(auto は mehrotra) |
-| `lp.simplex.pricing` | enum | `auto` | `auto \| bland \| dantzig` | experimental | 0.0.0 | 単体法の入る変数の選び方(auto は dantzig) |
+| `lp.ipm.starting_point` | enum | `auto` | `auto \| ones \| mehrotra` | experimental | 0.0.0 | 主双対内点法の初期点(auto は mehrotra) |
+| `lp.simplex.pricing` | enum | `auto` | `auto \| bland \| dantzig \| partial \| devex` | experimental | 0.0.0 | 単体法の入る変数の選び方(auto は partial) |
+| `lp.simplex.reduced_costs` | enum | `auto` | `auto \| recompute \| update` | experimental | 0.0.0 | 単体法の被約費用の求め方(auto は recompute) |
+| `lp.scaling` | enum | `auto` | `auto \| off \| geometric \| equilibration` | experimental | 0.0.0 | 係数の尺度の調整(auto は geometric) |
 | `lp.presolve` | feature | `on` | `on \| off` | experimental | 0.0.0 | 求解の前に presolve でモデルを縮小する(固定変数・空の行・単一要素の行・空の列) |
+| `lp.presolve.redundant_rows` | feature | `on` | `on \| off` | experimental | 0.0.0 | presolve で冗長な行(変数の上下限から常に満たされる行)を消す |
+| `lp.presolve.forcing_rows` | feature | `on` | `on \| off` | experimental | 0.0.0 | presolve で強制される行(上下限ぎりぎりでしか満たせない行)の変数を固定する |
 
 ## wingopt.mip
 

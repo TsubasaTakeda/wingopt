@@ -152,6 +152,15 @@ fn params_markdown_lists_registered_params() {
     assert_eq!(stability("lp.algorithm"), "experimental");
     assert_eq!(stability("lp.ipm.method"), "experimental");
     assert_eq!(stability("lp.simplex.pricing"), "experimental");
+    for id in [
+        "lp.ipm.starting_point",
+        "lp.simplex.reduced_costs",
+        "lp.scaling",
+        "lp.presolve.redundant_rows",
+        "lp.presolve.forcing_rows",
+    ] {
+        assert_eq!(stability(id), "experimental", "{id}");
+    }
     assert_eq!(stability("lp.presolve"), "experimental");
     assert_eq!(stability("mip.node_selection"), "experimental");
 }

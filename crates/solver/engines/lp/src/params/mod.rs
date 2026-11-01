@@ -1,0 +1,130 @@
+//! LP エンジンのパラメータの宣言([`PARAMS`])。パラメータの唯一の情報源。
+//!
+//! 工夫は 1 つずつパラメータにし、ベース(工夫なし)と発展形を切り替えて比べられるようにする。選択肢を持つものは
+//! `auto`(エンジンが選ぶ)を既定にする。値の解釈は `config.rs` の [`LpConfig::from_params`]。
+//! 追加の手順は skill: add-parameter。解説ページは `docs/book/src/techniques/lp/`。
+
+mod config;
+
+use std::borrow::Cow;
+
+pub use config::{IpmOptions, LpAlgorithm, LpConfig, PresolveOptions, SimplexOptions};
+use wingopt_solver_api::{ParamKind, ParamSpec, ParamValue, Stability};
+
+/// アルゴリズムの選択(`auto` は単体法)。
+pub(crate) const ALGORITHM: &str = "lp.algorithm";
+/// 単体法の pricing の選択。
+pub(crate) const SIMPLEX_PRICING: &str = "lp.simplex.pricing";
+/// 単体法の被約費用の求め方。
+pub(crate) const SIMPLEX_REDUCED_COSTS: &str = "lp.simplex.reduced_costs";
+/// 内点法の方式の選択。
+pub(crate) const IPM_METHOD: &str = "lp.ipm.method";
+/// 主双対内点法の初期点。
+pub(crate) const IPM_STARTING_POINT: &str = "lp.ipm.starting_point";
+/// 係数の尺度の調整。
+pub(crate) const SCALING: &str = "lp.scaling";
+/// presolve の on / off。
+pub(crate) const PRESOLVE: &str = "lp.presolve";
+/// presolve の規則:冗長な行の削除。
+pub(crate) const PRESOLVE_REDUNDANT_ROWS: &str = "lp.presolve.redundant_rows";
+/// presolve の規則:強制される行による変数の固定。
+pub(crate) const PRESOLVE_FORCING_ROWS: &str = "lp.presolve.forcing_rows";
+
+/// 列挙型のパラメータを宣言する(既定は `auto`、experimental)。
+const fn choice(
+    id: &'static str,
+    choices: &'static [&'static str],
+    summary: &'static str,
+    doc: &'static str,
+) -> ParamSpec {
+    ParamSpec {
+        id,
+        kind: ParamKind::Enum { choices },
+        default: ParamValue::Enum(Cow::Borrowed("auto")),
+        summary,
+        doc,
+        since: "0.0.0",
+        stability: Stability::Experimental,
+    }
+}
+
+/// on / off のパラメータを宣言する(experimental)。
+const fn feature(
+    id: &'static str,
+    default: bool,
+    summary: &'static str,
+    doc: &'static str,
+) -> ParamSpec {
+    ParamSpec {
+        id,
+        kind: ParamKind::Feature,
+        default: ParamValue::Feature(default),
+        summary,
+        doc,
+        since: "0.0.0",
+        stability: Stability::Experimental,
+    }
+}
+
+/// LP エンジンのパラメータ。
+pub static PARAMS: [ParamSpec; 9] = [
+    choice(
+        ALGORITHM,
+        &["auto", "simplex", "ipm"],
+        "LP のアルゴリズム(auto は simplex)",
+        "simplex は上下限付き変数の改訂単体法、ipm は内点法(方式は lp.ipm.method)。",
+    ),
+    choice(
+        IPM_METHOD,
+        &["auto", "affine_scaling", "path_following", "mehrotra"],
+        "内点法の方式(auto は mehrotra)",
+        "affine_scaling は主問題だけのアフィンスケーリング法(ベース)、path_following は σ 固定の主双対パス追跡法、\
+         mehrotra は Mehrotra の予測子・修正子法。",
+    ),
+    choice(
+        IPM_STARTING_POINT,
+        &["auto", "ones", "mehrotra"],
+        "主双対内点法の初期点(auto は mehrotra)",
+        "ones は z = s = 1、y = 0(ベース)、mehrotra は最小ノルムの解を正の側へずらした点。affine_scaling には効かない。",
+    ),
+    choice(
+        SIMPLEX_PRICING,
+        &["auto", "bland", "dantzig", "partial", "devex"],
+        "単体法の入る変数の選び方(auto は partial)",
+        "bland は添字最小(ベース、巡回しない)、dantzig は被約費用が最大、partial は列を区間に分けて区間ごとに dantzig、\
+         devex は辺の長さの近似で正規化した被約費用が最大。どれも退化が続くと一時的に bland。",
+    ),
+    choice(
+        SIMPLEX_REDUCED_COSTS,
+        &["auto", "recompute", "update"],
+        "単体法の被約費用の求め方(auto は recompute)",
+        "recompute は毎反復で単体乗数から計算し直す(ベース)、update は枢軸行で前の値を更新する(第 2 段階のみ。\
+         一定の反復ごとに計算し直す)。",
+    ),
+    choice(
+        SCALING,
+        &["auto", "off", "geometric", "equilibration"],
+        "係数の尺度の調整(auto は geometric)",
+        "off は調整なし(ベース)、geometric は行と列を係数の幾何平均で割る(数回繰り返す)、equilibration は行と列を\
+         最大の係数で割る。倍率は 2 のべきに丸める。",
+    ),
+    feature(
+        PRESOLVE,
+        true,
+        "求解の前に presolve でモデルを縮小する(固定変数・空の行・単一要素の行・空の列)",
+        "等価な変換で変数と行を減らしてから解き、解を元の変数へ戻す。on / off は手動で選ぶ。",
+    ),
+    feature(
+        PRESOLVE_REDUNDANT_ROWS,
+        true,
+        "presolve で冗長な行(変数の上下限から常に満たされる行)を消す",
+        "行の取りうる値の範囲が行の上下限に収まるなら、その行は解に影響しないので消す。lp.presolve が off なら効かない。",
+    ),
+    feature(
+        PRESOLVE_FORCING_ROWS,
+        true,
+        "presolve で強制される行(上下限ぎりぎりでしか満たせない行)の変数を固定する",
+        "行の取りうる値の最大(最小)が行の下限(上限)に等しいなら、全変数をその値を作る上下限に固定する。\
+         lp.presolve が off なら効かない。",
+    ),
+];

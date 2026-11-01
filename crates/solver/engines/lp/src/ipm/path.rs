@@ -6,16 +6,18 @@
 
 use super::form::IpmForm;
 use super::primal_dual::Point;
+use super::start::StartingPoint;
 use crate::run::{Limits, LpStatus};
 use crate::tolerance::PATH_CENTERING;
 
 /// 主双対パス追跡法で解き、(結末, z, 反復回数) を返す。
 pub(super) fn solve(
     form: &IpmForm,
+    start: StartingPoint,
     limits: &Limits<'_>,
     mut on_phase: impl FnMut(&str, u64),
 ) -> (LpStatus, Vec<f64>, u64) {
-    let mut point = Point::initial(form);
+    let mut point = Point::initial(form, start);
     on_phase("ipm.path_following", 0);
     let mut iterations = 0;
     loop {

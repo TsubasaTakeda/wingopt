@@ -1,7 +1,7 @@
 //! postsolve:縮小した LP の解から、元の LP の変数の値を戻す([`Postsolve`])。
 //!
 //! presolve は変数を固定するか上下限を締めるだけなので、固定した値と、残した変数の元の添字を持てば戻せる。
-//! 関連:`mod.rs`。
+//! 関連:`presolve.rs`、`mod.rs`。
 
 /// 元へ戻す情報。
 pub(crate) struct Postsolve {

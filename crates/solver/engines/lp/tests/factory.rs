@@ -1,6 +1,6 @@
 //! ファクトリのテスト:ID・パラメータの宣言・オプションの検証・Capability。
 //!
-//! 関連:`src/factory.rs`、`src/params.rs`、`src/solver.rs`。
+//! 関連:`src/solver.rs`、`src/params/`。
 
 use wingopt_solver_api::{ParamRegistry, SolveOptions, SolverFactory, Stability};
 use wingopt_solver_lp::{LpFactory, PARAMS};
@@ -15,12 +15,20 @@ fn factory_declares_algorithm_and_presolve_params() {
         [
             "lp.algorithm",
             "lp.ipm.method",
+            "lp.ipm.starting_point",
             "lp.simplex.pricing",
-            "lp.presolve"
+            "lp.simplex.reduced_costs",
+            "lp.scaling",
+            "lp.presolve",
+            "lp.presolve.redundant_rows",
+            "lp.presolve.forcing_rows",
         ]
     );
-    assert_eq!(PARAMS[0].stability, Stability::Experimental);
-    assert_eq!(PARAMS[2].stability, Stability::Experimental);
+    assert!(
+        PARAMS
+            .iter()
+            .all(|p| p.stability == Stability::Experimental)
+    );
     assert!(ParamRegistry::new(factory.params()).is_ok());
 }
 

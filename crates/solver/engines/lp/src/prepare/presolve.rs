@@ -1,16 +1,14 @@
-//! presolve:LP を、解が対応する小さな LP に変換する。規則は固定変数・空の行・単一要素の行・空の列の 4 つで、
-//! 変化が無くなるまで繰り返す。
+//! presolve:LP を、解が対応する小さな LP に変換する。基本の規則は固定変数・空の行・単一要素の行・空の列の 4 つで、
+//! 選べる規則として冗長な行・強制される行(行の取りうる値の範囲を使う)がある。変化が無くなるまで繰り返す。
 //!
 //! どの規則も等価な変換で、縮小した LP の最適解から元の最適解を `postsolve.rs` で戻せる。実行不能・非有界は
-//! その場で判定する。説明と数式は `docs/book/src/techniques/lp/presolve.md`。関連:`../problem.rs`。
+//! その場で判定する。説明と数式は `docs/book/src/techniques/lp/presolve.md`。関連:`mod.rs`、`../problem.rs`。
 
-mod postsolve;
-
-pub(crate) use postsolve::Postsolve;
 use wingopt_ir::{SparseRows, VarId};
 
-use crate::LpData;
+use super::postsolve::Postsolve;
 use crate::tolerance::PRESOLVE_TOLERANCE;
+use crate::{LpData, PresolveOptions};
 
 /// presolve の結果。
 pub(crate) enum Presolved {
@@ -28,6 +26,8 @@ struct Work {
     upper: Vec<f64>,
     row_lower: Vec<f64>,
     row_upper: Vec<f64>,
+    /// 費用(固定した変数の分を定数項へ移すため)。
+    cost: Vec<f64>,
     constant: f64,
     /// 固定した変数の値(固定していなければ `None`)。
     fixed: Vec<Option<f64>>,
@@ -36,8 +36,8 @@ struct Work {
     columns: Vec<Vec<(usize, f64)>>,
 }
 
-/// LP を縮小する。
-pub(crate) fn presolve(data: &LpData) -> Presolved {
+/// LP を縮小する。`options` の選べる規則(冗長な行・強制される行)も使う。
+pub(crate) fn presolve(data: &LpData, options: PresolveOptions) -> Presolved {
     let (var_count, row_count) = (data.vars(), data.rows_len());
     let mut columns = vec![Vec::new(); var_count];
     for i in 0..row_count {
@@ -50,6 +50,7 @@ pub(crate) fn presolve(data: &LpData) -> Presolved {
         upper: data.upper.clone(),
         row_lower: data.row_lower.clone(),
         row_upper: data.row_upper.clone(),
+        cost: data.cost.clone(),
         constant: data.constant,
         fixed: vec![None; var_count],
         row_alive: vec![true; row_count],
@@ -59,7 +60,7 @@ pub(crate) fn presolve(data: &LpData) -> Presolved {
         let mut changed = false;
         for j in 0..var_count {
             if state.fixed[j].is_none() && state.upper[j] - state.lower[j] <= PRESOLVE_TOLERANCE {
-                state.fix(j, state.lower[j], &data.cost);
+                state.fix(j, state.lower[j]);
                 changed = true;
             }
         }
@@ -86,7 +87,11 @@ pub(crate) fn presolve(data: &LpData) -> Presolved {
                         return Presolved::Infeasible(reason);
                     }
                 }
-                _ => continue,
+                _ => match state.activity_rules(i, &live, options) {
+                    Ok(true) => {}
+                    Ok(false) => continue,
+                    Err(reason) => return Presolved::Infeasible(reason),
+                },
             }
             state.row_alive[i] = false;
             changed = true;
@@ -113,7 +118,7 @@ pub(crate) fn presolve(data: &LpData) -> Presolved {
                     "変数 {j} はどの制約にも現れず、費用が下がり続けます"
                 ));
             }
-            state.fix(j, value, &data.cost);
+            state.fix(j, value);
             changed = true;
         }
         if !changed {
@@ -125,9 +130,9 @@ pub(crate) fn presolve(data: &LpData) -> Presolved {
 
 impl Work {
     /// 変数 `j` を値 `value` に固定し、行の上下限と目的の定数項へ移す。
-    fn fix(&mut self, j: usize, value: f64, cost: &[f64]) {
+    fn fix(&mut self, j: usize, value: f64) {
         self.fixed[j] = Some(value);
-        self.constant += cost[j] * value;
+        self.constant += self.cost[j] * value;
         for &(i, a) in &self.columns[j] {
             self.row_lower[i] -= a * value;
             self.row_upper[i] -= a * value;
@@ -147,6 +152,56 @@ impl Work {
         self.lower[j] = new_lower;
         self.upper[j] = new_upper.max(new_lower);
         Ok(())
+    }
+
+    /// 行 `i`(項 `live`)の取りうる値の範囲 `[L, U]` を使う規則。行を消したら `Ok(true)`。
+    ///
+    /// 冗長な行:`l_i ≤ L` かつ `U ≤ u_i` なら常に満たされるので消す。強制される行:`U = l_i` なら全変数を
+    /// `U` を作る側の上下限に、`L = u_i` なら `L` を作る側に固定する(`U < l_i` か `L > u_i` なら実行不能)。
+    fn activity_rules(
+        &mut self,
+        i: usize,
+        live: &[(usize, f64)],
+        options: PresolveOptions,
+    ) -> Result<bool, String> {
+        let (low, high) = self.activity(live);
+        let (lo_i, up_i) = (self.row_lower[i], self.row_upper[i]);
+        if options.redundant_rows
+            && low >= lo_i - PRESOLVE_TOLERANCE
+            && high <= up_i + PRESOLVE_TOLERANCE
+        {
+            return Ok(true);
+        }
+        if !options.forcing_rows {
+            return Ok(false);
+        }
+        if high < lo_i - PRESOLVE_TOLERANCE || low > up_i + PRESOLVE_TOLERANCE {
+            return Err(format!("行 {i} は変数の上下限の範囲では満たせません"));
+        }
+        // 最大で下限ぎりぎり(at_max)か、最小で上限ぎりぎり(!at_max)なら、各変数の値が決まる
+        let at_max = high.is_finite() && high <= lo_i + PRESOLVE_TOLERANCE;
+        let at_min = low.is_finite() && low >= up_i - PRESOLVE_TOLERANCE;
+        if !at_max && !at_min {
+            return Ok(false);
+        }
+        for &(j, a) in live {
+            let upper_side = (a > 0.0) == at_max;
+            let value = if upper_side {
+                self.upper[j]
+            } else {
+                self.lower[j]
+            };
+            self.fix(j, value);
+        }
+        Ok(true)
+    }
+
+    /// 項 `live` の行が、変数の上下限の範囲で取りうる値の (最小 L, 最大 U)。±∞ を含みうる。
+    fn activity(&self, live: &[(usize, f64)]) -> (f64, f64) {
+        live.iter().fold((0.0, 0.0), |(low, high), &(j, a)| {
+            let (at_lower, at_upper) = (a * self.lower[j], a * self.upper[j]);
+            (low + at_lower.min(at_upper), high + at_lower.max(at_upper))
+        })
     }
 
     /// 残った変数と行で縮小した LP を作る。

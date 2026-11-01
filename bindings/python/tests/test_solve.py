@@ -116,7 +116,7 @@ def test_log_refiner_is_found_through_inheritance() -> None:
 @pytest.mark.parametrize(
     ("params", "algorithm", "method", "pricing"),
     [
-        ({}, "simplex", "auto", "dantzig"),
+        ({}, "simplex", "auto", "partial"),
         ({"lp.simplex.pricing": "bland"}, "simplex", "auto", "bland"),
         ({"lp.algorithm": "ipm"}, "ipm", "mehrotra", "auto"),
         (

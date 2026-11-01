@@ -1,17 +1,19 @@
-//! 共通の問題集:手計算できる LP を、全アルゴリズム(単体法・アフィンスケーリング法・パス追跡法)で解いて確かめる。
+//! 共通の問題集:手計算できる LP を、全方式(アルゴリズム × 高速化の工夫。`variants/mod.rs`)で解いて確かめる。
 //!
-//! 最適な問題は目的値と解を、実行不能・非有界は方式ごとの判定を確かめる(パス追跡法は判定しないので「最適と言わない」
+//! 最適な問題は目的値と解を、実行不能・非有界は方式ごとの判定を確かめる(主双対法は判定しないので「最適と言わない」
 //! ことだけを確かめる)。LP は IR の表へ直接追加して作る。関連:`src/solver.rs`、`src/simplex/`、`src/ipm/`。
 
-use std::collections::BTreeMap;
+mod variants;
+
 use std::time::Duration;
+
+use variants::{VARIANTS, options, with_presolve};
 
 use wingopt_ir::{
     EventKind, Model, ObjectiveLevel, Sense, Status, TermId, Termination, VarId, VarKind,
 };
 use wingopt_solver_api::{
-    NullObserver, ParamRegistry, ParamValue, RecordingObserver, SolveOptions, SolveOutcome,
-    SolverFactory, StopToken,
+    NullObserver, RecordingObserver, SolveOptions, SolveOutcome, SolverFactory, StopToken,
 };
 use wingopt_solver_lp::LpFactory;
 
@@ -22,45 +24,26 @@ const TOL: f64 = 1e-6;
 /// 制約 1 行:(項, 下限, 上限)。
 type Row<'a> = (&'a [(u32, f64)], f64, f64);
 
-/// 全アルゴリズム:(名前, パラメータ)。
-const VARIANTS: [(&str, &[(&str, &str)]); 5] = [
-    (
-        "bland",
-        &[("lp.algorithm", "simplex"), ("lp.simplex.pricing", "bland")],
-    ),
-    (
-        "dantzig",
-        &[
-            ("lp.algorithm", "simplex"),
-            ("lp.simplex.pricing", "dantzig"),
-        ],
-    ),
-    (
-        "affine_scaling",
-        &[("lp.algorithm", "ipm"), ("lp.ipm.method", "affine_scaling")],
-    ),
-    (
-        "path_following",
-        &[("lp.algorithm", "ipm"), ("lp.ipm.method", "path_following")],
-    ),
-    (
-        "mehrotra",
-        &[("lp.algorithm", "ipm"), ("lp.ipm.method", "mehrotra")],
-    ),
-];
+/// 方式のパラメータの値(無ければ `None`。後に書いたものが優先)。
+fn param<'a>(params: &[(&str, &'a str)], id: &str) -> Option<&'a str> {
+    params.iter().rev().find(|(k, _)| *k == id).map(|(_, v)| *v)
+}
 
-fn options(params: &[(&str, &str)]) -> SolveOptions {
-    let raw: BTreeMap<String, ParamValue> = params
-        .iter()
-        .map(|&(k, v)| (k.to_owned(), param_value(v)))
-        .collect();
-    let params = ParamRegistry::new(LpFactory.params())
-        .unwrap()
-        .validate(&raw)
-        .unwrap();
-    SolveOptions {
-        params,
-        ..SolveOptions::default()
+/// 実行不能・非有界を判定できる方式か(主双対法は判定しない)。
+fn detects(params: &[(&str, &str)]) -> bool {
+    !matches!(
+        param(params, "lp.ipm.method"),
+        Some("path_following" | "mehrotra")
+    )
+}
+
+/// presolve を切ったとき、最初に通知される段の名前。
+fn first_phase(params: &[(&str, &str)]) -> &'static str {
+    match param(params, "lp.ipm.method") {
+        Some("affine_scaling") => "ipm.affine_scaling.phase1",
+        Some("path_following") => "ipm.path_following",
+        Some("mehrotra") => "ipm.mehrotra",
+        _ => "simplex.phase1",
     }
 }
 
@@ -253,10 +236,10 @@ fn assert_feasible(model: &Model, x: &[f64], label: &str) {
 
 #[test]
 fn every_algorithm_solves_the_case_set() {
-    for ((variant, params), presolve) in VARIANTS.iter().flat_map(|v| [(v, "on"), (v, "off")]) {
+    for (variant, presolve) in VARIANTS.iter().flat_map(|v| [(v, "on"), (v, "off")]) {
         for (name, model, expect) in cases() {
-            let label = format!("{variant}/presolve={presolve}/{name}");
-            let all = with_presolve(params, presolve);
+            let label = format!("{}/presolve={presolve}/{name}", variant.name);
+            let all = with_presolve(variant.params, presolve);
             let out = solve_with(&model, options(&all), &StopToken::default());
             match expect {
                 Expect::Optimal(value, x) => {
@@ -274,7 +257,7 @@ fn every_algorithm_solves_the_case_set() {
                     }
                 }
                 // 主双対法は実行不能・非有界を判定しない(発散か反復の上限で止まる)。最適と言わないことだけを確かめる
-                _ if matches!(*variant, "path_following" | "mehrotra") => {
+                _ if !detects(variant.params) => {
                     assert_ne!(out.status, Status::Optimal, "{label}");
                     assert!(out.solution.is_none(), "{label}");
                 }
@@ -296,7 +279,8 @@ fn every_algorithm_solves_the_case_set() {
 
 #[test]
 fn feasibility_problem_without_objective_returns_a_feasible_point() {
-    for (variant, params) in VARIANTS {
+    for variant in &VARIANTS {
+        let (variant, params) = (variant.name, variant.params);
         let mut m = lp(
             &[(0.0, 2.0); 2],
             &[(&[(0, 1.0), (1, 1.0)], 3.0, 3.0)],
@@ -327,7 +311,8 @@ fn stop_token_and_time_limit_stop_every_algorithm() {
         &[(0, 1.0)],
         Sense::Minimize,
     );
-    for (variant, params) in VARIANTS {
+    for variant in &VARIANTS {
+        let (variant, params) = (variant.name, variant.params);
         // presolve を切る(この問題は presolve だけで解き終えるため、反復の中の中断の判定に届かない)
         let params = &with_presolve(params, "off");
         let stop = StopToken::default();
@@ -357,14 +342,9 @@ fn events_name_the_algorithm_and_auto_is_resolved() {
         &[(0, 1.0), (1, 2.0)],
         Sense::Minimize,
     );
-    let expected_first = [
-        "simplex.phase1",
-        "simplex.phase1",
-        "ipm.affine_scaling.phase1",
-        "ipm.path_following",
-        "ipm.mehrotra",
-    ];
-    for ((variant, params), first) in VARIANTS.into_iter().zip(expected_first) {
+    for variant in &VARIANTS {
+        let (first, params) = (first_phase(variant.params), variant.params);
+        let variant = variant.name;
         // presolve を切ると、最初のイベントがアルゴリズムの段になる
         let mut solver = LpFactory
             .create(options(&with_presolve(params, "off")))
@@ -393,7 +373,9 @@ fn events_name_the_algorithm_and_auto_is_resolved() {
         resolved,
         [
             ("lp.algorithm", "simplex".to_owned()),
-            ("lp.simplex.pricing", "dantzig".to_owned())
+            ("lp.simplex.pricing", "partial".to_owned()),
+            ("lp.simplex.reduced_costs", "recompute".to_owned()),
+            ("lp.scaling", "geometric".to_owned()),
         ]
     );
     let out = solve_with(
@@ -406,23 +388,14 @@ fn events_name_the_algorithm_and_auto_is_resolved() {
         .iter()
         .map(|(k, v)| (*k, v.to_string()))
         .collect();
-    assert_eq!(resolved, [("lp.ipm.method", "mehrotra".to_owned())]);
-}
-
-/// 文字列のパラメータ値を型付きの値にする(`on` / `off` は Feature、他は Enum)。
-fn param_value(text: &str) -> ParamValue {
-    match text {
-        "on" => ParamValue::Feature(true),
-        "off" => ParamValue::Feature(false),
-        _ => ParamValue::Enum(text.to_owned().into()),
-    }
-}
-
-/// `params` に `lp.presolve` を足した組。
-fn with_presolve<'a>(params: &[(&'a str, &'a str)], presolve: &'a str) -> Vec<(&'a str, &'a str)> {
-    let mut all = params.to_vec();
-    all.push(("lp.presolve", presolve));
-    all
+    assert_eq!(
+        resolved,
+        [
+            ("lp.ipm.method", "mehrotra".to_owned()),
+            ("lp.ipm.starting_point", "mehrotra".to_owned()),
+            ("lp.scaling", "geometric".to_owned()),
+        ]
+    );
 }
 
 #[test]
@@ -435,7 +408,8 @@ fn presolve_reduces_the_problem_and_can_be_turned_off() {
         &[(0, -1.0), (1, 1.0)],
         Sense::Minimize,
     );
-    for (variant, params) in VARIANTS {
+    for variant in &VARIANTS {
+        let (variant, params) = (variant.name, variant.params);
         let on = solve_with(
             &m,
             options(&with_presolve(params, "on")),
@@ -472,6 +446,58 @@ fn presolve_reduces_the_problem_and_can_be_turned_off() {
     );
     fixed.vars.ub[0] = 1.0;
     let out = solve_with(&fixed, options(&[]), &StopToken::default());
+    assert_eq!(out.status, Status::Infeasible);
+    assert!(out.reason.is_some());
+}
+
+#[test]
+fn activity_presolve_rules_remove_and_force_rows() {
+    // 冗長な行:x, y ∈ [0, 1] なら x + y ≤ 5 は常に満たされる。消すと残りは空の列になり、反復なしで解ける
+    let redundant = lp(
+        &[(0.0, 1.0); 2],
+        &[(&[(0, 1.0), (1, 1.0)], -INF, 5.0)],
+        &[(0, -1.0), (1, 2.0)],
+        Sense::Minimize,
+    );
+    // 強制される行:x, y ∈ [0, 1] で x + y ≥ 2 なら x = y = 1 しかない
+    let forcing = lp(
+        &[(0.0, 1.0); 2],
+        &[(&[(0, 1.0), (1, 1.0)], 2.0, INF)],
+        &[(0, 1.0), (1, 1.0)],
+        Sense::Minimize,
+    );
+    let base = VARIANTS[0].params;
+    for (name, model, rule, value) in [
+        ("redundant", &redundant, "lp.presolve.redundant_rows", -1.0),
+        ("forcing", &forcing, "lp.presolve.forcing_rows", 2.0),
+    ] {
+        let mut params = with_presolve(base, "on");
+        params.push(("lp.presolve.redundant_rows", "off"));
+        params.push(("lp.presolve.forcing_rows", "off"));
+        let off = solve_with(model, options(&params), &StopToken::default());
+        params.push((rule, "on"));
+        let on = solve_with(model, options(&params), &StopToken::default());
+        for out in [&on, &off] {
+            assert_eq!(out.status, Status::Optimal, "{name}");
+            assert!(
+                (out.levels[0].value.unwrap() - value).abs() <= TOL,
+                "{name}"
+            );
+        }
+        assert_eq!(
+            on.stats.work, 0,
+            "{name}: 規則を使うと presolve だけで解き終える"
+        );
+        assert!(off.stats.work > 0, "{name}: 規則なしでは反復が要る");
+    }
+    // 強制される行で実行不能が分かる:x, y ∈ [0, 1] で x + y ≥ 3
+    let infeasible = lp(
+        &[(0.0, 1.0); 2],
+        &[(&[(0, 1.0), (1, 1.0)], 3.0, INF)],
+        &[(0, 1.0)],
+        Sense::Minimize,
+    );
+    let out = solve_with(&infeasible, options(&[]), &StopToken::default());
     assert_eq!(out.status, Status::Infeasible);
     assert!(out.reason.is_some());
 }

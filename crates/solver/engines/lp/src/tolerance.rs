@@ -37,3 +37,10 @@ pub(crate) const PRESOLVE_TOLERANCE: f64 = 1e-9;
 
 /// Dantzig の規則で、進まない(退化した)枢軸がこれだけ続いたら Bland の規則に切り替える。
 pub(crate) const DEGENERATE_BEFORE_BLAND: u32 = 50;
+
+/// 部分 pricing で列を分ける区間の数。
+pub(crate) const PARTIAL_PRICING_SEGMENTS: usize = 8;
+/// 被約費用を更新する方式で、単体乗数から計算し直す間隔(反復回数)。
+pub(crate) const REDUCED_COST_REFRESH: u64 = 100;
+/// 幾何平均による尺度の調整を繰り返す回数。
+pub(crate) const GEOMETRIC_SCALING_PASSES: usize = 4;

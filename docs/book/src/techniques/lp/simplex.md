@@ -121,7 +121,9 @@ $$
 | `lp.simplex.pricing` | 段 | 入る変数 $q$ | 性質 |
 | --- | --- | --- | --- |
 | `bland` | ベース | $q = \min \mathcal{J}$ | 巡回しない。改善の大きさを見ないので反復が多い |
-| `dantzig` | 発展形(`auto` の既定) | $q = \arg\max_{j \in \mathcal{J}} \lvert d_j \rvert$(同点は添字の小さい方) | 1 単位動かしたときの改善が最大。反復が少ないが、巡回しうる |
+| `dantzig` | 発展形 | $q = \arg\max_{j \in \mathcal{J}} \lvert d_j \rvert$(同点は添字の小さい方) | 1 単位動かしたときの改善が最大。反復が少ないが、巡回しうる |
+| `partial` | 発展形(`auto` の既定) | 区間 $\mathcal{S}_k$ ごとに $\arg\max_{j \in \mathcal{J} \cap \mathcal{S}_k} \lvert d_j \rvert$ | 被約費用を一部の列でしか計算しないので、1 反復が速い |
+| `devex` | 発展形 | $q = \arg\max_{j \in \mathcal{J}} d_j^2 / w_j$ | 辺の長さの近似で正規化する。反復が少ないが、重みの更新の分 1 反復が重い |
 
 出る変数はどちらも同じで、比の検定で最小の比が同点なら添字が最小のもの(入る変数の上下限の入れ替えとも同点なら、入れ替えを優先)です。
 
@@ -146,6 +148,75 @@ $$
 
 **有限回で終わることの説明**:切り替えた後の退化した枢軸の列は Bland の規則だけで作られるので、巡回しません。基底の数は有限なので、この列はいずれ「退化しない枢軸」か「終了」で終わります。退化しない枢軸では目的値(第 1 段階では $w$)が真に下がるので、それより前の基底には戻りません。基底の数は有限なので、全体も有限回で終わります。
 
+### 部分 pricing(発展形)
+
+Dantzig の規則は、毎反復で全ての非基底変数の被約費用 $d_j = c_j - y^\top a_j$ を計算します。その計算量は係数の非ゼロ要素の数 $\mathrm{nnz}(A)$ に比例し、列の数 $n$ が行の数 $m$ より大きいと、1 反復の大部分を占めます。
+
+部分 pricing は、全変数の添字を $K$ 個の区間 $\mathcal{S}_0, \dots, \mathcal{S}_{K-1}$ に分けます($K$ = `PARTIAL_PRICING_SEGMENTS` = 8)。前回の続きの区間 $\mathcal{S}_k$ から調べ、改善する変数がある最初の区間の中で Dantzig の規則を使います。
+
+$$
+q = \arg\max_{j \in \mathcal{J} \cap \mathcal{S}_k} \lvert d_j \rvert,\qquad
+k = \min\{\, k' \ge k_0 \ (\mathrm{mod}\ K) : \mathcal{J} \cap \mathcal{S}_{k'} \ne \emptyset \,\}
+$$
+
+次の反復は、区間 $\mathcal{S}_{k+1}$ から調べます。$\mathcal{J} = \emptyset$ と言えるのは全区間を調べたときだけなので、最適性の判定は変わりません。1 反復で計算する被約費用は平均でおよそ $1/K$ になります。選ぶ変数が Dantzig と違うので反復回数も変わりますが、`just lp-compare` の例題では、反復回数もかえって少なくなりました(下の比較)。
+
+### Devex(発展形)
+
+Dantzig の規則の弱点は、尺度に依存することでした(変数を $k$ 倍すると $d_j$ も $k$ 倍)。本来比べたいのは、非基底変数 $j$ を動かしたときの頂点の間の辺の向き $\eta_j = (-B^{-1} a_j,\ e_j)$ に沿った、**単位長さあたり**の改善 $\lvert d_j \rvert / \lVert \eta_j \rVert$ です(最急辺の規則)。$\lVert \eta_j \rVert$ を毎反復で正確に計算するのは重いので、Devex はこれを重み $w_j \approx \lVert \eta_j \rVert^2$ で近似します。
+
+$$
+q = \arg\max_{j \in \mathcal{J}} \frac{d_j^2}{w_j}
+$$
+
+重みは最初は全て 1 で(その時点の非基底変数を基準の枠組みとする)、枢軸のたびに、枢軸行 $\alpha_{r\cdot} = (B^{-1})_{r\cdot} \bar A$ を使って次のように更新します($q$ が入り、位置 $r$ の変数 $p$ が出る)。
+
+$$
+w_j \leftarrow \max\!\left(w_j,\ \left(\frac{\alpha_{rj}}{\alpha_{rq}}\right)^{\!2} w_q\right)\quad (j \in \mathcal{N},\ j \ne q),\qquad
+w_p \leftarrow \max\!\left(\frac{w_q}{\alpha_{rq}^2},\ 1\right)
+$$
+
+これは、正確な辺の長さの更新式 $\lVert \eta_j' \rVert^2 = \lVert \eta_j \rVert^2 - 2 \frac{\alpha_{rj}}{\alpha_{rq}} \eta_j^\top \eta_q + \left(\frac{\alpha_{rj}}{\alpha_{rq}}\right)^2 \lVert \eta_q \rVert^2$ のうち、内積の項を捨てて大きい方を取る近似です。枢軸行の計算は $O(\mathrm{nnz}(A) + m)$ です。
+
+## 被約費用の求め方
+
+<!-- wingopt:param lp.simplex.reduced_costs -->
+
+| `lp.simplex.reduced_costs` | 段 | 1 反復の主な仕事 |
+| --- | --- | --- |
+| `recompute` | ベース(`auto` の既定) | 単体乗数 $y^\top = c_B^\top B^{-1}$($O(m^2)$)と、必要な $d_j = c_j - y^\top a_j$ |
+| `update` | 発展形 | 枢軸行 $\alpha_{r\cdot}$($O(\mathrm{nnz}(A) + m)$)と、$d$ の更新($O(n)$) |
+
+**更新の式**:枢軸の後の単体乗数は $y'^\top = y^\top + \theta\, (B^{-1})_{r\cdot}$($\theta = d_q / \alpha_{rq}$)なので、被約費用は次のように更新できます。
+
+$$
+d_j' = c_j - y'^\top a_j = d_j - \theta\, \alpha_{rj}\qquad (\text{全ての } j)
+$$
+
+入る変数は $d_q' = 0$ になり、出る変数 $p$ は $\alpha_{rp} = 1$ なので $d_p' = -\theta$ です。基底変数は $\alpha_{rj} = 0$ なので 0 のままです。
+
+- 第 1 段階では費用(外れた向きの ±1)が反復ごとに変わるので、更新せず計算し直します。
+- 更新を続けると丸め誤差が溜まるので、`REDUCED_COST_REFRESH` = 100 反復ごとに計算し直します。
+- 更新しても選ぶ変数は(丸め誤差を除いて)同じなので、反復回数は変わらず、1 反復の時間だけが変わります(効果テストで確かめています)。
+- 部分 pricing と組み合わせると、部分 pricing の「一部の列しか計算しない」利点が消えます(更新は全列について行う)。そのため `auto` は `recompute` です。
+
+## 工夫の比較
+
+`just lp-compare --sizes 10x15,20x30,40x60 --seeds 2` の、大きさごとの合計(例題 3 種 × シード 2。各行はベース(Bland・`recompute`・尺度の調整なし)に工夫を 1 つ足したもの)。
+
+| 方式 | 40×60 の反復回数 | 40×60 の時間 [ms] | 20×30 の時間 [ms] |
+| --- | --- | --- | --- |
+| Bland(ベース) | 12488 | 3166 | 220 |
+| Dantzig | 3378 | 1570 | 131 |
+| 部分 pricing | 2199 | **399** | **39** |
+| Devex | 3120 | 2341 | 179 |
+| Dantzig + 被約費用の更新 | 3378 | 1548 | 113 |
+| Dantzig + 尺度の調整(幾何平均) | 3428 | 1549 | 132 |
+
+- 部分 pricing は 1 反復の pricing の仕事が約 $1/8$ になり、時間は Dantzig の約 4 分の 1 でした。
+- Devex は反復回数を約 8% 減らしますが、枢軸行と重みの更新の分だけ 1 反復が重く、この大きさでは遅くなりました(行が多く退化の多い問題で効きやすい)。
+- 尺度の調整は、係数の大きさが揃った例題では効果がありません(尺度のばらついた問題での頑健さのための工夫。[LP:尺度の調整](scaling.md))。
+
 ## 終了と結果
 
 | 終わり方 | 判定 | ステータス |
@@ -159,7 +230,7 @@ $$
 
 ## 計算量
 
-1 反復あたり、単体乗数($B^{-1}$ との積)と基底逆行列の更新が $O(m^2)$、被約費用の計算が非ゼロ要素の数に比例します。反復回数は実用上は行の数の数倍程度ですが、最悪の場合は指数的になる例が知られています(Klee–Minty)。
+1 反復あたり、単体乗数($B^{-1}$ との積)と基底逆行列の更新が $O(m^2)$、被約費用の計算が非ゼロ要素の数 $\mathrm{nnz}(A)$ に比例します(部分 pricing ではその約 $1/K$、Devex と被約費用の更新では枢軸行の $O(\mathrm{nnz}(A) + m)$ が加わる)。反復回数は実用上は行の数の数倍程度ですが、最悪の場合は指数的になる例が知られています(Klee–Minty)。
 
 ## 実装との対応
 
@@ -167,16 +238,17 @@ $$
 | --- | --- | --- |
 | 標準形 | `standard_form.rs` | — |
 | 反復と 2 段階 | `simplex/mod.rs` | 実行不能の判定 `PRIMAL_FEASIBILITY` = 1e-9 |
-| 被約費用と入る変数 | `simplex/pricing.rs` | 改善の判定 `DUAL_FEASIBILITY` = 1e-9 |
+| 入る変数(Bland・Dantzig・部分・Devex) | `simplex/pricing.rs` | 改善の判定 `DUAL_FEASIBILITY` = 1e-9、区間の数 `PARTIAL_PRICING_SEGMENTS` = 8 |
+| 被約費用(計算し直す・更新する) | `simplex/reduced.rs` | 計算し直す間隔 `REDUCED_COST_REFRESH` = 100 |
 | 退化が続いたときの Bland への切り替え | `simplex/mod.rs` | `DEGENERATE_BEFORE_BLAND` = 50 |
 | 比の検定 | `simplex/ratio.rs` | 枢軸の下限 `PIVOT` = 1e-9 |
-| 基底逆行列 | `simplex/basis.rs` | — |
+| 基底逆行列と枢軸行 | `simplex/basis.rs`・`simplex/mod.rs` | — |
 
 ## 今後の工夫(選べる形で追加する予定)
 
 | 予定のパラメータ | 選択肢 | 内容 |
 | --- | --- | --- |
-| `lp.simplex.pricing` に `steepest_edge` | — | 辺の長さで正規化した $\lvert d_j \rvert / \lVert (B^{-1} a_j, e_j) \rVert$ で選び、尺度に依存しなくする |
+| `lp.simplex.pricing` に `steepest_edge` | — | Devex の近似をやめ、辺の長さ $\lVert \eta_j \rVert$ を正確に更新する(内積の項のために $B^{-1}$ との積がもう 1 回要る) |
 | `lp.simplex.ratio_test` | `auto`・`textbook`・`harris` | 出る変数の選び方。許容誤差の範囲で枢軸の大きいものを選び、数値を安定させる |
 | `lp.simplex.refactor_interval` | 整数 | 基底逆行列を作り直す間隔。積形式の更新で溜まる誤差を捨てる |
 | `lp.simplex.method` | `auto`・`primal`・`dual` | 主単体法か双対単体法か |

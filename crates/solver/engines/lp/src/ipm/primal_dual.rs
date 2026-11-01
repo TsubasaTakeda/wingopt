@@ -5,6 +5,7 @@
 //! (パス追跡法は `path.rs`、Mehrotra 法は `mehrotra.rs`)。説明と数式は `docs/book/src/techniques/lp/ipm.md`。
 
 use super::form::IpmForm;
+use super::start::{self, StartingPoint};
 use super::{axpy, cholesky, dot, max_step, mean, norm_inf};
 use crate::run::{Limits, LpStatus};
 use crate::tolerance::{IPM_DIVERGENCE, IPM_ITERATION_CAP, IPM_TOLERANCE, PATH_STEP_FRACTION};
@@ -42,12 +43,13 @@ pub(super) struct Factor {
 }
 
 impl Point {
-    /// 初期点 z = 1、s = 1、y = 0(主・双対とも実行不能でよい)。
-    pub(super) fn initial(form: &IpmForm) -> Self {
+    /// 初期点(主・双対とも実行不能でよい)。選び方は `start.rs`。
+    pub(super) fn initial(form: &IpmForm, rule: StartingPoint) -> Self {
+        let (primal, dual, dual_slack) = start::initial(form, rule);
         Self {
-            primal: vec![1.0; form.cols()],
-            dual: vec![0.0; form.rows],
-            dual_slack: vec![1.0; form.cols()],
+            primal,
+            dual,
+            dual_slack,
         }
     }
 

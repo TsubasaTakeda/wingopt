@@ -14,6 +14,7 @@
   - [LP:単体法](techniques/lp/simplex.md)
   - [LP:内点法](techniques/lp/ipm.md)
   - [LP:presolve](techniques/lp/presolve.md)
+  - [LP:尺度の調整](techniques/lp/scaling.md)
   - [MIP:分枝限定法](techniques/mip/branch-and-bound.md)
 - [リファレンス](reference/README.md)
   - [パラメータ一覧](reference/parameters.md)

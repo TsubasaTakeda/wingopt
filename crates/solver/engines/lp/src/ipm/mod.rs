@@ -1,7 +1,7 @@
 //! 内点法:標準形を `M z = b, z ≥ 0` の形に変換し、選んだ方式で解いて標準形の値に戻す。
 //!
 //! 方式はアフィンスケーリング法(`affine.rs`、ベース)・主双対パス追跡法(`path.rs`)・Mehrotra の予測子・修正子法
-//! (`mehrotra.rs`。主双対の部品は `primal_dual.rs`)。どれも正規方程式
+//! (`mehrotra.rs`。主双対の部品は `primal_dual.rs`、初期点は `start.rs`)。どれも正規方程式
 //! `M D Mᵀ Δy = r` を密な Cholesky 分解(`cholesky.rs`)で解く。関連:`form.rs`、`../run.rs`。
 
 mod affine;
@@ -10,9 +10,12 @@ mod form;
 mod mehrotra;
 mod path;
 mod primal_dual;
+mod start;
 
 use form::IpmForm;
+pub use start::StartingPoint;
 
+use crate::IpmOptions;
 use crate::run::{Limits, Run};
 use crate::standard_form::StandardForm;
 
@@ -30,15 +33,16 @@ pub enum Method {
 /// 標準形を内点法で解く。段階が切り替わるたびに `on_phase(名前, 反復回数)` を呼ぶ。
 pub(crate) fn solve(
     sf: &StandardForm,
-    method: Method,
+    options: IpmOptions,
     limits: &Limits<'_>,
     on_phase: impl FnMut(&str, u64),
 ) -> Run {
     let form = IpmForm::from_standard(sf);
-    let (outcome, z, iterations) = match method {
+    let start = options.starting_point;
+    let (outcome, z, iterations) = match options.method {
         Method::AffineScaling => affine::solve(&form, limits, on_phase),
-        Method::PathFollowing => path::solve(&form, limits, on_phase),
-        Method::Mehrotra => mehrotra::solve(&form, limits, on_phase),
+        Method::PathFollowing => path::solve(&form, start, limits, on_phase),
+        Method::Mehrotra => mehrotra::solve(&form, start, limits, on_phase),
     };
     Run {
         outcome,

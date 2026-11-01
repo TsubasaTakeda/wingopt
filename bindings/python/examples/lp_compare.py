@@ -1,7 +1,7 @@
-"""LP の全アルゴリズム(単体法・内点法の各方式)を同じ問題で解き、結果を表で比べる(just lp-compare)。
+"""LP の全方式(アルゴリズム × 高速化の工夫)を同じ問題で解き、結果を表で比べる(just lp-compare)。
 
 意味の分かる例題(輸送問題・生産計画・栄養計画。lp_problems.py)をシード付きで作り、各方式の状態・目的値・
-反復回数・求解時間と、先頭の方式(Bland の規則の単体法)との目的値の差を出す。
+反復回数・求解時間と、先頭の方式との目的値の差を出す。各方式はベースに工夫を 1 つ足したもの。
 ベースと発展形の比較の入口で、外部ソルバーとの比較は別リポジトリ(wingopt-bench)で行う。
 関連:lp_problems.py、compare_table.py、../wingopt/backend.py。
 """
@@ -17,12 +17,44 @@ from lp_problems import PROBLEMS
 
 from wingopt import Config, NativeBackend
 
-VARIANTS: list[tuple[str, dict[str, bool | int | float | str]]] = [
-    ("simplex.bland", {"lp.algorithm": "simplex", "lp.simplex.pricing": "bland"}),
-    ("simplex.dantzig", {"lp.algorithm": "simplex", "lp.simplex.pricing": "dantzig"}),
-    ("ipm.affine_scaling", {"lp.algorithm": "ipm", "lp.ipm.method": "affine_scaling"}),
-    ("ipm.path_following", {"lp.algorithm": "ipm", "lp.ipm.method": "path_following"}),
-    ("ipm.mehrotra", {"lp.algorithm": "ipm", "lp.ipm.method": "mehrotra"}),
+Params = dict[str, bool | int | float | str]
+
+# ベース(工夫なし)。各方式は、ここに工夫を 1 つ足したもの
+SIMPLEX: Params = {
+    "lp.algorithm": "simplex",
+    "lp.simplex.pricing": "bland",
+    "lp.simplex.reduced_costs": "recompute",
+    "lp.scaling": "off",
+}
+IPM: Params = {"lp.algorithm": "ipm", "lp.ipm.starting_point": "ones", "lp.scaling": "off"}
+
+VARIANTS: list[tuple[str, Params]] = [
+    ("simplex.bland", SIMPLEX),
+    ("simplex.dantzig", {**SIMPLEX, "lp.simplex.pricing": "dantzig"}),
+    ("simplex.partial", {**SIMPLEX, "lp.simplex.pricing": "partial"}),
+    ("simplex.devex", {**SIMPLEX, "lp.simplex.pricing": "devex"}),
+    (
+        "simplex.dantzig+update",
+        {**SIMPLEX, "lp.simplex.pricing": "dantzig", "lp.simplex.reduced_costs": "update"},
+    ),
+    (
+        "simplex.dantzig+geometric",
+        {**SIMPLEX, "lp.simplex.pricing": "dantzig", "lp.scaling": "geometric"},
+    ),
+    (
+        "simplex.dantzig+equilibration",
+        {**SIMPLEX, "lp.simplex.pricing": "dantzig", "lp.scaling": "equilibration"},
+    ),
+    ("simplex.default", {"lp.algorithm": "simplex"}),
+    ("ipm.affine_scaling", {**IPM, "lp.ipm.method": "affine_scaling"}),
+    ("ipm.path_following", {**IPM, "lp.ipm.method": "path_following"}),
+    ("ipm.mehrotra", {**IPM, "lp.ipm.method": "mehrotra"}),
+    (
+        "ipm.mehrotra+start",
+        {**IPM, "lp.ipm.method": "mehrotra", "lp.ipm.starting_point": "mehrotra"},
+    ),
+    ("ipm.mehrotra+geometric", {**IPM, "lp.ipm.method": "mehrotra", "lp.scaling": "geometric"}),
+    ("ipm.default", {"lp.algorithm": "ipm"}),
 ]
 
 
@@ -59,7 +91,14 @@ def main() -> None:
     parser.add_argument(
         "--presolve", choices=["on", "off", "both"], default="on", help="presolve の有無"
     )
+    parser.add_argument(
+        "--variants",
+        default="",
+        help="方式の名前に含まれる文字列で絞る(カンマ区切り。例 simplex,mehrotra)。空なら全方式",
+    )
     args = parser.parse_args()
+    keys = [k for k in args.variants.split(",") if k]
+    variants = [(n, p) for n, p in VARIANTS if not keys or any(k in n for k in keys)]
     backend = NativeBackend("wingopt.lp")
     rows: list[list[str]] = []
     cases = product(args.problems.split(","), args.sizes.split(","), range(1, args.seeds + 1))
@@ -69,7 +108,7 @@ def main() -> None:
         name = f"{problem} {m}x{n}#{seed}"
         reference: float | None = None
         settings = ["on", "off"] if args.presolve == "both" else [args.presolve]
-        for (variant, params), presolve in product(VARIANTS, settings):
+        for (variant, params), presolve in product(variants, settings):
             config = Config(params={**params, "lp.presolve": presolve == "on"}, verify="final")
             raw = backend.solve(ir, config)
             value = (raw.get("levels") or [{}])[0].get("value")
