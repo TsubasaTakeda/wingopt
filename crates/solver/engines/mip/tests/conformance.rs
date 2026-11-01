@@ -3,13 +3,15 @@
 //! あわせて、暫定解のイベント(目的値が単調に良くなる)・中断・時間制限・Capability を確かめる。
 //! MIP は IR の表へ直接追加して作る。関連:`src/branch.rs`、`random.rs`(全列挙との突き合わせ)。
 
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 use wingopt_ir::{
     EventKind, Model, ObjectiveLevel, Sense, Status, TermId, Termination, VarId, VarKind,
 };
 use wingopt_solver_api::{
-    NullObserver, RecordingObserver, SolveOptions, SolveOutcome, SolverFactory, StopToken,
+    NullObserver, ParamRegistry, ParamValue, RecordingObserver, SolveOptions, SolveOutcome,
+    SolverFactory, StopToken,
 };
 use wingopt_solver_mip::MipFactory;
 
@@ -41,6 +43,25 @@ fn mip(vars: &[Var], rows: &[Row<'_>], objective: &[(u32, f64)], sense: Sense) -
     m
 }
 
+/// ノードの選び方の全段(ベース → 発展形)。
+const RULES: [&str; 2] = ["depth_first", "best_first"];
+
+/// `mip.node_selection = rule` の設定。
+fn options(rule: &str) -> SolveOptions {
+    let raw = BTreeMap::from([(
+        "mip.node_selection".to_owned(),
+        ParamValue::Enum(rule.to_owned().into()),
+    )]);
+    let params = ParamRegistry::new(MipFactory.params())
+        .unwrap()
+        .validate(&raw)
+        .unwrap();
+    SolveOptions {
+        params,
+        ..SolveOptions::default()
+    }
+}
+
 fn solve(model: &Model, options: SolveOptions, stop: &StopToken) -> SolveOutcome {
     let mut solver = MipFactory.create(options).unwrap();
     solver.capabilities().check(model).unwrap();
@@ -48,7 +69,19 @@ fn solve(model: &Model, options: SolveOptions, stop: &StopToken) -> SolveOutcome
 }
 
 fn assert_optimal(model: &Model, value: f64, x: Option<&[f64]>, label: &str) {
-    let out = solve(model, SolveOptions::default(), &StopToken::default());
+    for rule in RULES {
+        assert_optimal_with(model, value, x, &format!("{label}/{rule}"), options(rule));
+    }
+}
+
+fn assert_optimal_with(
+    model: &Model,
+    value: f64,
+    x: Option<&[f64]>,
+    label: &str,
+    options: SolveOptions,
+) {
+    let out = solve(model, options, &StopToken::default());
     assert_eq!(out.status, Status::Optimal, "{label}: {out:?}");
     let level = out.levels[0];
     assert!(
@@ -140,30 +173,32 @@ fn mixed_integer_and_negative_bounds() {
 
 #[test]
 fn infeasible_and_unbounded_are_detected() {
-    // 2x = 1 を満たす整数は無い(緩和は実行可能)
-    let m = mip(
-        &[(VarKind::Integer, 0.0, 10.0)],
-        &[(&[(0, 2.0)], 1.0, 1.0)],
-        &[(0, 1.0)],
-        Sense::Minimize,
-    );
-    let out = solve(&m, SolveOptions::default(), &StopToken::default());
-    assert_eq!((out.status, out.solution), (Status::Infeasible, None));
+    for rule in RULES {
+        // 2x = 1 を満たす整数は無い(緩和は実行可能)
+        let m = mip(
+            &[(VarKind::Integer, 0.0, 10.0)],
+            &[(&[(0, 2.0)], 1.0, 1.0)],
+            &[(0, 1.0)],
+            Sense::Minimize,
+        );
+        let out = solve(&m, options(rule), &StopToken::default());
+        assert_eq!((out.status, out.solution), (Status::Infeasible, None));
 
-    // 上下限の間に整数が無い
-    let m = mip(
-        &[(VarKind::Integer, 0.2, 0.8)],
-        &[],
-        &[(0, 1.0)],
-        Sense::Minimize,
-    );
-    let out = solve(&m, SolveOptions::default(), &StopToken::default());
-    assert_eq!(out.status, Status::Infeasible);
+        // 上下限の間に整数が無い
+        let m = mip(
+            &[(VarKind::Integer, 0.2, 0.8)],
+            &[],
+            &[(0, 1.0)],
+            Sense::Minimize,
+        );
+        let out = solve(&m, options(rule), &StopToken::default());
+        assert_eq!(out.status, Status::Infeasible);
 
-    // 緩和が非有界
-    let m = mip(&[INT], &[], &[(0, 1.0)], Sense::Maximize);
-    let out = solve(&m, SolveOptions::default(), &StopToken::default());
-    assert_eq!(out.status, Status::InfeasibleOrUnbounded);
+        // 緩和が非有界
+        let m = mip(&[INT], &[], &[(0, 1.0)], Sense::Maximize);
+        let out = solve(&m, options(rule), &StopToken::default());
+        assert_eq!(out.status, Status::InfeasibleOrUnbounded);
+    }
 }
 
 #[test]
@@ -224,9 +259,19 @@ fn stop_token_and_time_limit_stop_the_search() {
 }
 
 #[test]
-fn factory_declares_integer_capabilities_and_no_params() {
+fn factory_declares_integer_capabilities_and_node_selection() {
     assert_eq!(MipFactory.id(), "wingopt.mip");
-    assert_eq!(MipFactory.params().len(), 0);
+    let ids: Vec<_> = MipFactory.params().iter().map(|p| p.id).collect();
+    assert_eq!(ids, ["mip.node_selection"]);
+    // 既定(auto)は最良優先を選び、その選択を resolved で返す
+    let m = mip(&[BIN], &[], &[(0, 1.0)], Sense::Maximize);
+    let out = solve(&m, SolveOptions::default(), &StopToken::default());
+    let resolved: Vec<_> = out
+        .resolved
+        .iter()
+        .map(|(k, v)| (*k, v.to_string()))
+        .collect();
+    assert_eq!(resolved, [("mip.node_selection", "best_first".to_owned())]);
     let caps = MipFactory
         .create(SolveOptions::default())
         .unwrap()

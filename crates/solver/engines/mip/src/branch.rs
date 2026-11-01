@@ -1,6 +1,7 @@
-//! 分枝限定法の探索 [`search`]:深さ優先で、各ノードの LP 緩和を `solve_lp` で最初から解き直す(ベース)。
+//! 分枝限定法の探索 [`search`]:各ノードの LP 緩和を `solve_lp` で最初から解き直す。
 //!
-//! ノードは変数の上下限だけを持つ。緩和の解で最初に整数でない整数変数 `x_j = v` を選び、`x_j ≤ ⌊v⌋`(先に探す)と
+//! 次に調べるノードは [`NodeSelection`] で選ぶ:深さ優先(最後に作ったノード、ベース)と最良優先(下界が最小の
+//! ノード、発展形)。ノードは変数の上下限だけを持つ。緩和の解で最初に整数でない整数変数 `x_j = v` を選び、`x_j ≤ ⌊v⌋`(先に探す)と
 //! `x_j ≥ ⌈v⌉` の 2 つに分ける。緩和の値が暫定値以上のノードは枝刈りする。値はすべて最小化の向きで扱う。
 //! 説明と数式は `docs/book/src/techniques/mip/branch-and-bound.md`。関連:`solver.rs`、`tolerance.rs`。
 
@@ -10,6 +11,7 @@ use wingopt_ir::Termination;
 use wingopt_solver_api::StopToken;
 use wingopt_solver_lp::{LpConfig, LpData, LpStatus, solve_lp};
 
+use crate::params::NodeSelection;
 use crate::tolerance::{INTEGRALITY, PRUNE};
 
 /// 探索の終わり方。
@@ -56,6 +58,7 @@ struct Node {
 pub(crate) fn search(
     data: &LpData,
     integer: &[bool],
+    rule: NodeSelection,
     stop: &StopToken,
     deadline: Option<Instant>,
     mut on_incumbent: impl FnMut(&Incumbent, u64),
@@ -71,11 +74,12 @@ pub(crate) fn search(
     let Some(root) = root_node(data, integer) else {
         return result;
     };
-    let mut stack = vec![root];
+    // まだ調べていないノード
+    let mut open = vec![root];
     let mut first = true;
-    while let Some(node) = stack.pop() {
+    while let Some(node) = next(&mut open, rule) {
         if let Some(termination) = stopped(stop, deadline) {
-            result.open_bound = open_bound(&stack, &node);
+            result.open_bound = open_bound(&open, &node);
             result.end = End::Stopped(termination);
             return result;
         }
@@ -100,7 +104,7 @@ pub(crate) fn search(
                 return result;
             }
             LpStatus::Stopped(termination) => {
-                result.open_bound = open_bound(&stack, &node);
+                result.open_bound = open_bound(&open, &node);
                 result.end = End::Stopped(termination);
                 return result;
             }
@@ -124,7 +128,7 @@ pub(crate) fn search(
             }
             Some(j) => {
                 let v = lp.x[j];
-                // 後に積んだ方を先に探すので、x_j ≤ ⌊v⌋ を後に積む
+                // 後に積んだ方を先に探す(最良優先でも下界が同じなら後の方)ので、x_j ≤ ⌊v⌋ を後に積む
                 let mut up = Node {
                     lower: node.lower.clone(),
                     upper: node.upper.clone(),
@@ -136,8 +140,8 @@ pub(crate) fn search(
                     ..node
                 };
                 down.upper[j] = v.floor();
-                stack.push(up);
-                stack.push(down);
+                open.push(up);
+                open.push(down);
             }
         }
     }
@@ -162,10 +166,23 @@ fn root_node(data: &LpData, integer: &[bool]) -> Option<Node> {
     })
 }
 
-/// 残ったノード(`stack` と調べかけの `node`)の下界の最小。根が残っていれば下界は無い(`None`)。
-fn open_bound(stack: &[Node], node: &Node) -> Option<f64> {
-    let open = stack.iter().chain([node]).map(|n| n.bound);
-    open.reduce(f64::min).filter(|b| b.is_finite())
+/// 次に調べるノードを取り出す。深さ優先は最後に積んだもの、最良優先は下界が最小のもの(同点は後に積んだ方)。
+fn next(open: &mut Vec<Node>, rule: NodeSelection) -> Option<Node> {
+    match rule {
+        NodeSelection::DepthFirst => open.pop(),
+        NodeSelection::BestFirst => {
+            let best = (0..open.len())
+                .rev()
+                .min_by(|&a, &b| open[a].bound.total_cmp(&open[b].bound))?;
+            Some(open.remove(best))
+        }
+    }
+}
+
+/// 残ったノード(`open` と調べかけの `node`)の下界の最小。根が残っていれば下界は無い(`None`)。
+fn open_bound(open: &[Node], node: &Node) -> Option<f64> {
+    let bounds = open.iter().chain([node]).map(|n| n.bound);
+    bounds.reduce(f64::min).filter(|b| b.is_finite())
 }
 
 /// 中断・時間制限を確かめる。

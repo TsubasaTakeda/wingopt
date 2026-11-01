@@ -17,3 +17,4 @@
 
 | ID | 型 | 既定値 | 範囲 | 安定性 | 追加版 | 説明 |
 | --- | --- | --- | --- | --- | --- | --- |
+| `mip.node_selection` | enum | `auto` | `auto \| depth_first \| best_first` | experimental | 0.0.0 | 分枝限定法で次に調べるノードの選び方(auto は best_first) |

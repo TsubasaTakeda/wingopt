@@ -1,7 +1,7 @@
 //! MIP エンジンのファクトリ([`MipFactory`]、ID `wingopt.mip`)とソルバー。
 //!
 //! IR を `LpData` と整数変数の印にし、`branch.rs` の探索で解いて結果を `SolveOutcome` にする。探索の開始を `Phase`、
-//! 暫定解の更新を `Incumbent` イベントで通知する。パラメータはまだ無い(選べる工夫を足すときに導入する)。関連:`branch.rs`。
+//! 暫定解の更新を `Incumbent` イベントで通知する。パラメータは `params.rs`。関連:`branch.rs`。
 
 use std::time::Instant;
 
@@ -13,6 +13,7 @@ use wingopt_solver_api::{
 use wingopt_solver_lp::LpData;
 
 use crate::branch::{End, search};
+use crate::params::{MipConfig, PARAMS};
 
 /// MIP エンジンのファクトリ。
 #[derive(Debug, Clone, Copy, Default)]
@@ -24,7 +25,7 @@ impl SolverFactory for MipFactory {
     }
 
     fn params(&self) -> &'static [ParamSpec] {
-        &[]
+        &PARAMS
     }
 
     fn create(&self, options: SolveOptions) -> Result<Box<dyn Solver>, ConfigError> {
@@ -67,6 +68,7 @@ impl Solver for MipSolver {
             .iter()
             .map(|k| matches!(k, VarKind::Integer | VarKind::Binary))
             .collect();
+        let (config, resolved) = MipConfig::from_params(&self.options.params);
         let has_objective = !model.objective.levels.is_empty();
         // 元の向きの値:sense_sign · (最小化の向きの値)
         let original = |v: f64| data.sense_sign * v;
@@ -88,15 +90,22 @@ impl Solver for MipSolver {
         let name = "mip.branch_and_bound".to_owned();
         observer.on_event(&event(0, EventKind::Phase { name }));
         let deadline = self.options.time_limit.map(|d| start + d);
-        let found = search(&data, &integer, stop, deadline, |inc, work| {
-            let kind = EventKind::Incumbent {
-                solution: Solution {
-                    values: inc.x.clone(),
-                },
-                levels: level(Some(inc.value), None),
-            };
-            observer.on_event(&event(work, kind));
-        });
+        let found = search(
+            &data,
+            &integer,
+            config.node_selection,
+            stop,
+            deadline,
+            |inc, work| {
+                let kind = EventKind::Incumbent {
+                    solution: Solution {
+                        values: inc.x.clone(),
+                    },
+                    levels: level(Some(inc.value), None),
+                };
+                observer.on_event(&event(work, kind));
+            },
+        );
         let value = found.incumbent.as_ref().map(|inc| inc.value);
         let (status, termination, bound, reason) = match found.end {
             End::Completed if value.is_some() => {
@@ -138,7 +147,7 @@ impl Solver for MipSolver {
                 work: found.iterations,
             },
             reason,
-            resolved: Vec::new(),
+            resolved,
         }
     }
 }

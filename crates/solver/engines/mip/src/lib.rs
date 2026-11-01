@@ -5,7 +5,9 @@
 //! 説明と数式は `docs/book/src/techniques/mip/branch-and-bound.md`。関連:`solver.rs`、`branch.rs`。
 
 mod branch;
+mod params;
 mod solver;
 mod tolerance;
 
+pub use params::PARAMS;
 pub use solver::MipFactory;

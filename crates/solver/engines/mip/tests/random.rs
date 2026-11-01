@@ -1,10 +1,15 @@
 //! 全列挙との突き合わせ:シード付きで生成した小さな整数計画(変数は 0〜3 の整数)を分枝限定法で解き、
-//! すべての整数点を調べた最適値と一致することを確かめる。正解を手で持てない問題で、枝刈りの誤りを見つけるためのテスト。
+//! すべての整数点を調べた最適値と一致することを確かめる(ノードの選び方の全段で)。正解を手で持てない問題で、
+//! 枝刈りの誤りを見つけるためのテスト。あわせて、選び方を変えると作業量が変わることを確かめる(効果テスト)。
 //!
 //! 乱数生成器は依存を増やさないよう xorshift を自作する。関連:`conformance.rs`(手計算の問題集)。
 
+use std::collections::BTreeMap;
+
 use wingopt_ir::{Model, ObjectiveLevel, Sense, Status, TermId, VarId, VarKind};
-use wingopt_solver_api::{NullObserver, SolveOptions, SolverFactory, StopToken};
+use wingopt_solver_api::{
+    NullObserver, ParamRegistry, ParamValue, SolveOptions, SolverFactory, StopToken,
+};
 use wingopt_solver_mip::MipFactory;
 
 const TOL: f64 = 1e-6;
@@ -88,21 +93,45 @@ fn enumerate(p: &Problem) -> f64 {
     }
 }
 
+/// `mip.node_selection = rule` で解き、(最適値, LP の反復回数の合計) を返す。
+fn solve(model: &Model, rule: &str, label: &str) -> (f64, u64) {
+    let raw = BTreeMap::from([(
+        "mip.node_selection".to_owned(),
+        ParamValue::Enum(rule.to_owned().into()),
+    )]);
+    let params = ParamRegistry::new(MipFactory.params())
+        .unwrap()
+        .validate(&raw)
+        .unwrap();
+    let options = SolveOptions {
+        params,
+        ..SolveOptions::default()
+    };
+    let mut solver = MipFactory.create(options).unwrap();
+    let out = solver.solve(model, &mut NullObserver, &StopToken::default());
+    assert_eq!(out.status, Status::Optimal, "{label}: {out:?}");
+    (out.levels[0].value.unwrap(), out.stats.work)
+}
+
 #[test]
-fn branch_and_bound_matches_enumeration() {
+fn every_node_selection_matches_enumeration() {
+    let mut work = [0u64; 2];
     for seed in 1..=40u64 {
         let rows = 1 + usize::try_from(seed % 4).unwrap();
         let cols = 2 + usize::try_from(seed % 4).unwrap();
         let problem = random_problem(seed, rows, cols);
         let expected = enumerate(&problem);
         let model = to_model(&problem);
-        let mut solver = MipFactory.create(SolveOptions::default()).unwrap();
-        let out = solver.solve(&model, &mut NullObserver, &StopToken::default());
-        assert_eq!(out.status, Status::Optimal, "seed {seed}: {out:?}");
-        let got = out.levels[0].value.unwrap();
-        assert!(
-            (got - expected).abs() <= TOL,
-            "seed {seed}: {got} != {expected}"
-        );
+        for (k, rule) in ["depth_first", "best_first"].into_iter().enumerate() {
+            let label = format!("seed {seed}/{rule}");
+            let (got, iterations) = solve(&model, rule, &label);
+            assert!(
+                (got - expected).abs() <= TOL,
+                "{label}: {got} != {expected}"
+            );
+            work[k] += iterations;
+        }
     }
+    // 効果テスト:選び方で調べるノードの順序が変わり、LP の反復回数の合計が変わる
+    assert_ne!(work[0], work[1], "{work:?}");
 }

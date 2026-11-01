@@ -8,4 +8,4 @@
 | [LP:単体法](lp/simplex.md) | 上下限付き変数の改訂単体法(2 段階、Bland・Dantzig の規則) |
 | [LP:内点法](lp/ipm.md) | アフィンスケーリング法(ベース)・主双対パス追跡法・Mehrotra の予測子・修正子法 |
 | [LP:presolve](lp/presolve.md) | 前処理(固定変数・空の行・単一要素の行・空の列)と postsolve |
-| [MIP:分枝限定法](mip/branch-and-bound.md) | 深さ優先の分枝限定法(LP 緩和・分枝・限定・正しさと有限性) |
+| [MIP:分枝限定法](mip/branch-and-bound.md) | 分枝限定法(LP 緩和・分枝・限定・正しさと有限性)とノードの選び方(深さ優先・最良優先) |
