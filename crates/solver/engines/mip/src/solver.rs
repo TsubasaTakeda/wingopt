@@ -1,7 +1,8 @@
 //! MIP エンジンのファクトリ([`MipFactory`]、ID `wingopt.mip`)とソルバー。
 //!
 //! IR を `LpData` と整数変数の印にし、`branch.rs` の探索で解いて結果を `SolveOutcome` にする。探索の開始を `Phase`、
-//! 暫定解の更新を `Incumbent` イベントで通知する。パラメータは `params.rs`。関連:`branch.rs`。
+//! 暫定解の更新を `Incumbent` イベントで通知する。最適で終われば、LP と同じ基準で暫定解の違反を測って
+//! `optimal` か `optimal_inexact` を決める(ADR 0017)。パラメータは `params.rs`。関連:`branch.rs`。
 
 use std::time::Instant;
 
@@ -12,7 +13,7 @@ use wingopt_solver_api::{
 };
 use wingopt_solver_lp::LpData;
 
-use crate::branch::{End, search};
+use crate::branch::{End, Search, search};
 use crate::params::{MipConfig, PARAMS};
 
 /// MIP エンジンのファクトリ。
@@ -108,32 +109,7 @@ impl Solver for MipSolver {
             },
         );
         let value = found.incumbent.as_ref().map(|inc| inc.value);
-        let (status, termination, bound, reason) = match found.end {
-            End::Completed if value.is_some() => {
-                (Status::Optimal, Termination::Completed, value, None)
-            }
-            End::Completed => (Status::Infeasible, Termination::Completed, None, None),
-            End::InfeasibleOrUnbounded => (
-                Status::InfeasibleOrUnbounded,
-                Termination::Completed,
-                None,
-                None,
-            ),
-            End::Stopped(termination) => {
-                let status = if value.is_some() {
-                    Status::Feasible
-                } else {
-                    Status::NotFound
-                };
-                // 残ったノードの下界と暫定値の小さい方が、全体の下界
-                let bound = match (found.open_bound, value) {
-                    (Some(b), Some(v)) => Some(b.min(v)),
-                    (b, _) => b,
-                };
-                (status, termination, bound, None)
-            }
-            End::Failed(reason) => (Status::Error, Termination::Failed, None, Some(reason)),
-        };
+        let (status, termination, bound, reason) = conclusion(&found, &data);
         let levels = if value.is_some() || bound.is_some() {
             level(value, bound)
         } else {
@@ -151,5 +127,57 @@ impl Solver for MipSolver {
             reason,
             resolved,
         }
+    }
+}
+
+/// 探索の結果から (ステータス, 終了理由, 限界, 理由) を決める。最適で終わったときは、LP と同じく元の問題で
+/// 暫定解の違反を測る(LP 緩和の微小な違反や整数への丸めが残りうる)。
+fn conclusion(found: &Search, data: &LpData) -> (Status, Termination, Option<f64>, Option<String>) {
+    let value = found.incumbent.as_ref().map(|inc| inc.value);
+    match &found.end {
+        // LP と同じく、最適と申告する前に元の問題で違反を測る(LP 緩和の微小な違反や整数への丸めが残りうる)
+        End::Completed if let Some(inc) = &found.incumbent => {
+            let violation = data.infeasibility(&inc.x);
+            if violation.is_negligible() {
+                (Status::Optimal, Termination::Completed, value, None)
+            } else if violation.is_rounding_level() {
+                let reason = format!("{}(丸め誤差程度)", violation.describe());
+                (
+                    Status::OptimalInexact,
+                    Termination::Completed,
+                    value,
+                    Some(reason),
+                )
+            } else {
+                let reason = format!("暫定解が許容を超えて違反します:{}", violation.describe());
+                (Status::Error, Termination::Failed, None, Some(reason))
+            }
+        }
+        End::Completed => (Status::Infeasible, Termination::Completed, None, None),
+        End::InfeasibleOrUnbounded => (
+            Status::InfeasibleOrUnbounded,
+            Termination::Completed,
+            None,
+            None,
+        ),
+        End::Stopped(termination) => {
+            let status = if value.is_some() {
+                Status::Feasible
+            } else {
+                Status::NotFound
+            };
+            // 残ったノードの下界と暫定値の小さい方が、全体の下界
+            let bound = match (found.open_bound, value) {
+                (Some(b), Some(v)) => Some(b.min(v)),
+                (b, _) => b,
+            };
+            (status, *termination, bound, None)
+        }
+        End::Failed(reason) => (
+            Status::Error,
+            Termination::Failed,
+            None,
+            Some(reason.clone()),
+        ),
     }
 }

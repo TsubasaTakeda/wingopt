@@ -13,7 +13,7 @@ use crate::params::{LpAlgorithm, LpConfig};
 use crate::prepare::{Preparation, prepare};
 use crate::simplex::{Basis, LpBasis, VarState};
 use crate::standard_form::StandardForm;
-use crate::tolerance::{INEXACT_FEASIBILITY, OPTIMAL_FEASIBILITY};
+use crate::tolerance::INEXACT_FEASIBILITY;
 use crate::{LpData, ipm, simplex};
 
 /// 解いた結末。
@@ -164,18 +164,15 @@ pub fn solve_lp_from(
     // 最適と申告する前に、元の問題で上下限と制約を確かめる(どのアルゴリズムでも、検証を通らない解を黙って
     // 最適と言わない)。丸め誤差程度の違反なら OptimalInexact、それを超えればエラー(ADR 0016・0017)
     let violation = data.infeasibility(&x);
-    let (status, reason) = if violation.absolute <= OPTIMAL_FEASIBILITY {
+    let (status, reason) = if violation.is_negligible() {
         (LpStatus::Optimal, None)
-    } else if violation.relative <= INEXACT_FEASIBILITY {
-        let reason = format!(
-            "解が上下限か制約を最大 {:.1e}(相対 {:.1e})破ります(丸め誤差程度)",
-            violation.absolute, violation.relative
-        );
+    } else if violation.is_rounding_level() {
+        let reason = format!("{}(丸め誤差程度)", violation.describe());
         (LpStatus::OptimalInexact, Some(reason))
     } else {
         let reason = format!(
-            "解が上下限か制約を相対 {:.1e} 破るため、最適とは申告しません(許容は相対 {INEXACT_FEASIBILITY:.0e})",
-            violation.relative
+            "{}。最適とは申告しません(許容は相対 {INEXACT_FEASIBILITY:.0e})",
+            violation.describe()
         );
         return LpSolution {
             iterations: run.iterations,

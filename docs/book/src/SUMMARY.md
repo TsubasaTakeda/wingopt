@@ -13,6 +13,7 @@
   - [LP:アルゴリズムの選び方と比べ方](techniques/lp/algorithms.md)
   - [LP:単体法](techniques/lp/simplex.md)
   - [LP:内点法](techniques/lp/ipm.md)
+  - [LP:内点法の初期点](techniques/lp/ipm-starting-point.md)
   - [LP:正規方程式の解き方](techniques/lp/normal-equations.md)
   - [LP:presolve](techniques/lp/presolve.md)
   - [LP:尺度の調整](techniques/lp/scaling.md)

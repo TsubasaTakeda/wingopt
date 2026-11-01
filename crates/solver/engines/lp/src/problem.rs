@@ -5,6 +5,8 @@
 
 use wingopt_ir::{Model, Sense, SparseRows};
 
+use crate::tolerance::{INEXACT_FEASIBILITY, OPTIMAL_FEASIBILITY};
+
 /// 上下限と制約の違反の最大([`LpData::infeasibility`])。
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct Infeasibility {
@@ -12,6 +14,29 @@ pub struct Infeasibility {
     pub absolute: f64,
     /// 違反の量を `1 + |破った側の上下限|` で割った値の最大(相対値)。
     pub relative: f64,
+}
+
+impl Infeasibility {
+    /// 違反が無いとみなせる(最適と申告してよい):絶対値の最大が `OPTIMAL_FEASIBILITY` 以下。
+    #[must_use]
+    pub fn is_negligible(&self) -> bool {
+        self.absolute <= OPTIMAL_FEASIBILITY
+    }
+
+    /// 違反が丸め誤差程度(「最適だが微小な違反あり」と申告してよい):相対値の最大が `INEXACT_FEASIBILITY` 以下。
+    #[must_use]
+    pub fn is_rounding_level(&self) -> bool {
+        self.relative <= INEXACT_FEASIBILITY
+    }
+
+    /// 理由に書く文(例:「解が上下限か制約を最大 9.7e-7(相対 1.2e-8)破ります」)。
+    #[must_use]
+    pub fn describe(&self) -> String {
+        format!(
+            "解が上下限か制約を最大 {:.1e}(相対 {:.1e})破ります",
+            self.absolute, self.relative
+        )
+    }
 }
 
 /// 値 `v` が `[lo, up]` を外れる量の (絶対値, 相対値)。外れていなければ (0, 0)。

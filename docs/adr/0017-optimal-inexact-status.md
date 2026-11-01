@@ -14,7 +14,7 @@ ADR 0016 で、最適と申告する前に元の問題で違反を測り、5e-7 
 | 新しいステータス | IR の `Status` に `OptimalInexact`(JSON・Python では `"optimal_inexact"`)を足す。意味は「最適だが、解が上下限か制約を丸め誤差程度破る」 |
 | 区分 | 絶対値の最大 ≤ 5e-7 なら `optimal`。それを超え、相対値の最大(違反 ÷ (1 + 破った側の上下限の絶対値))≤ 1e-6(`INEXACT_FEASIBILITY`)なら `optimal_inexact`。超えたら `error` |
 | 返すもの | `optimal_inexact` でも解と目的値を返す。違反の最大(絶対値・相対値)を `reason` に書く |
-| MIP | LP 緩和の `OptimalInexact` は最適と同じに扱う(緩和の値と分枝には効かない) |
+| MIP | LP 緩和の `OptimalInexact` は最適と同じに扱う(緩和の値と分枝には効かない)。最適で終われば、暫定解を同じ基準で測って `optimal`・`optimal_inexact`・`error` を決める(判定は `wingopt_solver_lp::Infeasibility` の 1 か所) |
 | IR スキーマ版 | 上げない。`Status` はモデルのファイル(.wopt)に入らず、golden にも影響しない。結果の型の値は足すだけにする方針を互換性表に書く |
 
 | 案 | 採否 | 理由 |

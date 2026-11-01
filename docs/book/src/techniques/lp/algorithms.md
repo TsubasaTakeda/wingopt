@@ -28,7 +28,7 @@ flowchart LR
 | 単体法 | `lp.simplex.pricing` | `bland` | `dantzig`・**`partial`**・`devex`(主単体法の入る変数) | [LP:単体法](simplex.md) |
 | 単体法 | `lp.simplex.reduced_costs` | **`recompute`** | `update` | [LP:単体法](simplex.md) |
 | 内点法 | `lp.ipm.method` | `affine_scaling` | `path_following`・**`mehrotra`** | [LP:内点法](ipm.md) |
-| 内点法 | `lp.ipm.starting_point` | `ones` | **`mehrotra`** | [LP:内点法](ipm.md) |
+| 内点法 | `lp.ipm.starting_point` | `ones` | **`mehrotra`** | [LP:内点法の初期点](ipm-starting-point.md) |
 
 `auto` の既定は `just lp-compare` の実測で決めています。被約費用の更新(`update`)は単独では少し速くなりますが、既定の部分 pricing と組み合わせると遅くなるので、既定は `recompute` です(理由は [LP:単体法](simplex.md) の「被約費用の求め方」)。
 
