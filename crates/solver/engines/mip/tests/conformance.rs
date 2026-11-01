@@ -43,25 +43,49 @@ fn mip(vars: &[Var], rows: &[Row<'_>], objective: &[(u32, f64)], sense: Sense) -
     m
 }
 
-/// 全方式:ノードの選び方の全段 × 子ノードの解き直しの有無。
-const RULES: [(&str, bool); 6] = [
-    ("depth_first", false),
-    ("best_first", false),
-    ("hybrid", false),
-    ("depth_first", true),
-    ("best_first", true),
-    ("hybrid", true),
+/// 方式:(名前, パラメータ)。
+type Variant = (&'static str, &'static [(&'static str, &'static str)]);
+
+/// ベース(深さ優先・最初から解く・添字最小で分枝・丸めなし)のパラメータに、工夫を足した組(後のものが優先)。
+macro_rules! base {
+    ($($k:literal => $v:literal),*) => {
+        &[
+            ("mip.node_selection", "depth_first"),
+            ("mip.warm_start", "off"),
+            ("mip.branching", "first"),
+            ("mip.rounding", "off"),
+            $(($k, $v)),*
+        ]
+    };
+}
+
+/// 全方式:ベース → 工夫を 1 つ足したもの → 既定の組み合わせ。
+const RULES: [Variant; 7] = [
+    ("base", base!()),
+    ("best_first", base!("mip.node_selection" => "best_first")),
+    ("hybrid", base!("mip.node_selection" => "hybrid")),
+    ("warm_start", base!("mip.warm_start" => "on")),
+    (
+        "most_fractional",
+        base!("mip.branching" => "most_fractional"),
+    ),
+    ("rounding", base!("mip.rounding" => "on")),
+    ("default", &[]),
 ];
 
-/// `mip.node_selection = rule`、`mip.warm_start = warm` の設定。
-fn options((rule, warm): (&str, bool)) -> SolveOptions {
-    let raw = BTreeMap::from([
-        (
-            "mip.node_selection".to_owned(),
-            ParamValue::Enum(rule.to_owned().into()),
-        ),
-        ("mip.warm_start".to_owned(), ParamValue::Feature(warm)),
-    ]);
+/// パラメータの組の設定(`on` / `off` は真偽値、他は列挙型の値)。
+fn options((_, params): Variant) -> SolveOptions {
+    let raw: BTreeMap<String, ParamValue> = params
+        .iter()
+        .map(|&(k, v)| {
+            let value = match v {
+                "on" => ParamValue::Feature(true),
+                "off" => ParamValue::Feature(false),
+                _ => ParamValue::Enum(v.to_owned().into()),
+            };
+            (k.to_owned(), value)
+        })
+        .collect();
     let params = ParamRegistry::new(MipFactory.params())
         .unwrap()
         .validate(&raw)
@@ -80,7 +104,7 @@ fn solve(model: &Model, options: SolveOptions, stop: &StopToken) -> SolveOutcome
 
 fn assert_optimal(model: &Model, value: f64, x: Option<&[f64]>, label: &str) {
     for rule in RULES {
-        let name = format!("{label}/{}/warm={}", rule.0, rule.1);
+        let name = format!("{label}/{}", rule.0);
         assert_optimal_with(model, value, x, &name, options(rule));
     }
 }
@@ -281,7 +305,15 @@ fn stop_token_and_time_limit_stop_the_search() {
 fn factory_declares_integer_capabilities_and_node_selection() {
     assert_eq!(MipFactory.id(), "wingopt.mip");
     let ids: Vec<_> = MipFactory.params().iter().map(|p| p.id).collect();
-    assert_eq!(ids, ["mip.node_selection", "mip.warm_start"]);
+    assert_eq!(
+        ids,
+        [
+            "mip.node_selection",
+            "mip.warm_start",
+            "mip.branching",
+            "mip.rounding"
+        ]
+    );
     // 既定(auto)は hybrid を選び、その選択を resolved で返す
     let m = mip(&[BIN], &[], &[(0, 1.0)], Sense::Maximize);
     let out = solve(&m, SolveOptions::default(), &StopToken::default());
@@ -290,7 +322,13 @@ fn factory_declares_integer_capabilities_and_node_selection() {
         .iter()
         .map(|(k, v)| (*k, v.to_string()))
         .collect();
-    assert_eq!(resolved, [("mip.node_selection", "hybrid".to_owned())]);
+    assert_eq!(
+        resolved,
+        [
+            ("mip.node_selection", "hybrid".to_owned()),
+            ("mip.branching", "most_fractional".to_owned())
+        ]
+    );
     let caps = MipFactory
         .create(SolveOptions::default())
         .unwrap()

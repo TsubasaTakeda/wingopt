@@ -1,7 +1,7 @@
 //! 全列挙との突き合わせ:シード付きで生成した小さな整数計画(変数は 0〜3 の整数)を分枝限定法で解き、
 //! すべての整数点を調べた最適値と一致することを確かめる(ノードの選び方の全段で)。正解を手で持てない問題で、
 //! 枝刈りの誤りを見つけるためのテスト。あわせて、選び方を変えると作業量と最初の暫定解までのノード数が
-//! 変わることを確かめる(効果テスト)。
+//! 変わることを確かめる(効果テスト)。工夫(解き直し・分枝変数の選び方・丸め)ごとの効果テストも置く。
 //!
 //! 乱数生成器は依存を増やさないよう xorshift を自作する。関連:`conformance.rs`(手計算の問題集)。
 
@@ -94,15 +94,24 @@ fn enumerate(p: &Problem) -> f64 {
     }
 }
 
-/// `mip.node_selection = rule`、`mip.warm_start = warm` の設定。
-fn options(rule: &str, warm: bool) -> SolveOptions {
-    let raw = BTreeMap::from([
+/// 設定:ノードの選び方 `rule`・解き直し `warm` に加え、`extra` の工夫(分枝変数の選び方・丸め)。工夫を
+/// 指定しなければベース(first・丸めなし)。
+fn options_with(rule: &str, warm: bool, extra: &[(&str, ParamValue)]) -> SolveOptions {
+    let mut raw = BTreeMap::from([
         (
             "mip.node_selection".to_owned(),
             ParamValue::Enum(rule.to_owned().into()),
         ),
         ("mip.warm_start".to_owned(), ParamValue::Feature(warm)),
+        (
+            "mip.branching".to_owned(),
+            ParamValue::Enum("first".to_owned().into()),
+        ),
+        ("mip.rounding".to_owned(), ParamValue::Feature(false)),
     ]);
+    for (k, v) in extra {
+        raw.insert((*k).to_owned(), v.clone());
+    }
     let params = ParamRegistry::new(MipFactory.params())
         .unwrap()
         .validate(&raw)
@@ -115,7 +124,12 @@ fn options(rule: &str, warm: bool) -> SolveOptions {
 
 /// 設定 (`rule`, `warm`) で解き、(最適値, LP の反復回数の合計, 最初の暫定解までのノード数) を返す。
 fn solve(model: &Model, rule: &str, warm: bool, label: &str) -> (f64, u64, u64) {
-    let mut solver = MipFactory.create(options(rule, warm)).unwrap();
+    solve_with(model, options_with(rule, warm, &[]), label)
+}
+
+/// 設定 `options` で解き、(最適値, LP の反復回数の合計, 最初の暫定解までのノード数) を返す。
+fn solve_with(model: &Model, options: SolveOptions, label: &str) -> (f64, u64, u64) {
+    let mut solver = MipFactory.create(options).unwrap();
     let mut observer = RecordingObserver::default();
     let out = solver.solve(model, &mut observer, &StopToken::default());
     assert_eq!(out.status, Status::Optimal, "{label}: {out:?}");
@@ -185,5 +199,46 @@ fn warm_start_matches_enumeration_with_fewer_lp_iterations() {
     assert!(
         from_parent < from_scratch,
         "解き直しで LP の反復が減らない: {from_parent} / {from_scratch}"
+    );
+}
+
+/// 効果テスト:分枝変数の選び方(`most_fractional`)と丸め(`rounding`)も全列挙と一致し、作業量が変わる。丸めは
+/// 最初の暫定解を早める(少ないノード数で見つける)。
+#[test]
+fn branching_and_rounding_match_enumeration_and_change_the_search() {
+    let most = [(
+        "mip.branching",
+        ParamValue::Enum("most_fractional".to_owned().into()),
+    )];
+    let round = [("mip.rounding", ParamValue::Feature(true))];
+    let (mut base, mut fractional, mut rounding) = ((0u64, 0u64), (0u64, 0u64), (0u64, 0u64));
+    for seed in 1..=40u64 {
+        let rows = 1 + usize::try_from(seed % 4).unwrap();
+        let cols = 2 + usize::try_from(seed % 4).unwrap();
+        let problem = random_problem(seed, rows, cols);
+        let expected = enumerate(&problem);
+        let model = to_model(&problem);
+        for (extra, total) in [
+            (&[][..], &mut base),
+            (&most[..], &mut fractional),
+            (&round[..], &mut rounding),
+        ] {
+            let label = format!("seed {seed}/{extra:?}");
+            let options = options_with("depth_first", false, extra);
+            let (got, iterations, first) = solve_with(&model, options, &label);
+            assert!(
+                (got - expected).abs() <= TOL,
+                "{label}: {got} != {expected}"
+            );
+            total.0 += iterations;
+            total.1 += first;
+        }
+    }
+    assert_ne!(fractional.0, base.0, "分枝変数の選び方で作業量が変わらない");
+    assert!(
+        rounding.1 < base.1,
+        "丸めで最初の暫定解が早くならない: {} / {}",
+        rounding.1,
+        base.1
     );
 }

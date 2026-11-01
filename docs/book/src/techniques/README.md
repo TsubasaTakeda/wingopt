@@ -10,4 +10,5 @@
 | [LP:正規方程式の解き方](lp/normal-equations.md) | 内点法の正規方程式の作り方と密な Cholesky 分解(下三角・エンベロープ) |
 | [LP:presolve](lp/presolve.md) | 前処理(固定変数・空の行・単一要素の行・空の列・冗長な行・強制される行)と postsolve |
 | [LP:尺度の調整](lp/scaling.md) | 行と列の倍率で係数の大きさをそろえる(幾何平均・最大値) |
+| [MIP:分枝変数の選び方と丸め](mip/branching-and-rounding.md) | 分枝変数の選び方(添字最小・最も分数的)・丸めのヒューリスティックと、全ての工夫の比較 |
 | [MIP:分枝限定法](mip/branch-and-bound.md) | 分枝限定法(LP 緩和・分枝・限定・正しさと有限性)とノードの選び方(深さ優先・最良優先) |

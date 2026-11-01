@@ -1,7 +1,7 @@
-"""MIP の全手法(ノードの選び方の各段)を同じ問題で解き、結果を表で比べる(just mip-compare)。
+"""MIP の全手法(ベースと工夫ごとの方式)を同じ問題で解き、結果を表で比べる(just mip-compare)。
 
 意味の分かる例題(ナップサック・施設配置・固定費付き生産計画。mip_problems.py)をシード付きで作り、各方式の
-状態・目的値・限界・ギャップ・ノード数・LP 反復回数・時間と、先頭の方式(深さ優先)との差を出す。
+状態・目的値・限界・ギャップ・ノード数・LP 反復回数・時間と、先頭の方式(ベース)との差を出す。
 時間制限(--time-limit)で止まると状態が feasible / not_found になり、限界とギャップで進み具合を
 比べる。
 関連:mip_problems.py、compare_table.py、lp_compare.py。
@@ -18,13 +18,24 @@ from mip_problems import PROBLEMS
 
 from wingopt import Config, NativeBackend
 
-# 各方式はベース(深さ優先・毎回最初から解く)に工夫を足したもの
-VARIANTS: list[tuple[str, dict[str, bool | int | float | str]]] = [
-    ("depth_first", {"mip.node_selection": "depth_first", "mip.warm_start": False}),
-    ("best_first", {"mip.node_selection": "best_first", "mip.warm_start": False}),
-    ("hybrid", {"mip.node_selection": "hybrid", "mip.warm_start": False}),
-    ("depth_first+warm", {"mip.node_selection": "depth_first", "mip.warm_start": True}),
-    ("hybrid+warm", {"mip.node_selection": "hybrid", "mip.warm_start": True}),
+Params = dict[str, bool | int | float | str]
+
+# ベース(深さ優先・最初から解く・添字最小で分枝・丸めなし)。各方式は工夫を 1 つ足したもの
+BASE: Params = {
+    "mip.node_selection": "depth_first",
+    "mip.warm_start": False,
+    "mip.branching": "first",
+    "mip.rounding": False,
+}
+
+VARIANTS: list[tuple[str, Params]] = [
+    ("base", BASE),
+    ("best_first", {**BASE, "mip.node_selection": "best_first"}),
+    ("hybrid", {**BASE, "mip.node_selection": "hybrid"}),
+    ("warm_start", {**BASE, "mip.warm_start": True}),
+    ("most_fractional", {**BASE, "mip.branching": "most_fractional"}),
+    ("rounding", {**BASE, "mip.rounding": True}),
+    ("default", {}),
 ]
 
 HEADER = [

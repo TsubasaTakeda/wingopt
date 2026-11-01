@@ -13,7 +13,8 @@ use wingopt_ir::Termination;
 use wingopt_solver_api::StopToken;
 use wingopt_solver_lp::{LpBasis, LpConfig, LpData, LpStatus, solve_lp_from};
 
-use crate::params::{MipConfig, NodeSelection};
+use crate::heuristic::{round_to_feasible, rounded};
+use crate::params::{Branching, MipConfig, NodeSelection};
 use crate::tolerance::{INTEGRALITY, PRUNE};
 
 /// 探索の終わり方。
@@ -130,7 +131,7 @@ pub(crate) fn search(
         if pruned(value, result.incumbent.as_ref()) {
             continue;
         }
-        match fractional(&lp.x, integer) {
+        match fractional(&lp.x, integer, options.branching) {
             None => {
                 let incumbent = Incumbent {
                     x: rounded(lp.x, integer),
@@ -140,6 +141,17 @@ pub(crate) fn search(
                 result.incumbent = Some(incumbent);
             }
             Some(j) => {
+                // 丸めのヒューリスティック:丸めた点が実行可能で、今の暫定解より良ければ採る
+                if options.rounding
+                    && let Some(x) = round_to_feasible(data, &lp.x, integer)
+                {
+                    let found = min_objective(data, &x);
+                    if !pruned(found, result.incumbent.as_ref()) {
+                        let incumbent = Incumbent { x, value: found };
+                        on_incumbent(&incumbent, result.iterations, result.nodes);
+                        result.incumbent = Some(incumbent);
+                    }
+                }
                 let v = lp.x[j];
                 // 後に積んだ方を先に探す(最良優先でも下界が同じなら後の方)ので、x_j ≤ ⌊v⌋ を後に積む
                 let basis = lp.basis.map(Rc::new);
@@ -227,15 +239,16 @@ fn min_objective(data: &LpData, x: &[f64]) -> f64 {
     data.constant + data.cost.iter().zip(x).map(|(c, v)| c * v).sum::<f64>()
 }
 
-/// 整数でない整数変数のうち、添字が最小のもの。
-fn fractional(x: &[f64], integer: &[bool]) -> Option<usize> {
-    (0..x.len()).find(|&j| integer[j] && (x[j] - x[j].round()).abs() > INTEGRALITY)
-}
-
-/// 整数変数の値を丸める。
-fn rounded(mut x: Vec<f64>, integer: &[bool]) -> Vec<f64> {
-    for (v, _) in x.iter_mut().zip(integer).filter(|(_, is_int)| **is_int) {
-        *v = v.round();
+/// 分枝する変数:整数でない整数変数のうち、`first` は添字が最小のもの、`most_fractional` は分数部分
+/// `min(x − ⌊x⌋, ⌈x⌉ − x)` が最大(0.5 に最も近い)もの(同点は添字の小さい方)。全て整数なら `None`。
+fn fractional(x: &[f64], integer: &[bool], rule: Branching) -> Option<usize> {
+    let distance = |j: usize| (x[j] - x[j].round()).abs();
+    let mut candidates = (0..x.len()).filter(|&j| integer[j] && distance(j) > INTEGRALITY);
+    match rule {
+        Branching::First => candidates.next(),
+        Branching::MostFractional => candidates.fold(None, |best: Option<usize>, j| match best {
+            Some(b) if distance(b) >= distance(j) => Some(b),
+            _ => Some(j),
+        }),
     }
-    x
 }

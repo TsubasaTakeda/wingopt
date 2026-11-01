@@ -12,9 +12,13 @@ use wingopt_solver_api::{ParamKind, ParamSpec, ParamValue, ParamValues, Stabilit
 pub(crate) const NODE_SELECTION: &str = "mip.node_selection";
 /// 子ノードを親の最適基底から解き直すか。
 pub(crate) const WARM_START: &str = "mip.warm_start";
+/// 分枝する変数の選び方。
+pub(crate) const BRANCHING: &str = "mip.branching";
+/// 丸めのヒューリスティックを使うか。
+pub(crate) const ROUNDING: &str = "mip.rounding";
 
 /// MIP エンジンのパラメータ。
-pub static PARAMS: [ParamSpec; 2] = [
+pub static PARAMS: [ParamSpec; 4] = [
     ParamSpec {
         id: NODE_SELECTION,
         kind: ParamKind::Enum {
@@ -36,6 +40,26 @@ pub static PARAMS: [ParamSpec; 2] = [
         since: "0.0.0",
         stability: Stability::Experimental,
     },
+    ParamSpec {
+        id: BRANCHING,
+        kind: ParamKind::Enum {
+            choices: &["auto", "first", "most_fractional"],
+        },
+        default: ParamValue::Enum(Cow::Borrowed("auto")),
+        summary: "分枝する変数の選び方(auto は most_fractional)",
+        doc: "first は整数でない変数のうち添字が最小のもの(ベース)、most_fractional は分数部分が 0.5 に最も近いもの。",
+        since: "0.0.0",
+        stability: Stability::Experimental,
+    },
+    ParamSpec {
+        id: ROUNDING,
+        kind: ParamKind::Feature,
+        default: ParamValue::Feature(true),
+        summary: "丸めのヒューリスティック:各ノードの LP 解を丸め、実行可能なら暫定解にする",
+        doc: "off なら暫定解は整数の LP 解だけ(ベース)。on なら整数変数を最も近い整数に丸めた点を試す(O(非ゼロの数))。",
+        since: "0.0.0",
+        stability: Stability::Experimental,
+    },
 ];
 
 /// 次に調べるノードの選び方。
@@ -49,11 +73,22 @@ pub(crate) enum NodeSelection {
     Hybrid,
 }
 
+/// 分枝する変数の選び方。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Branching {
+    /// 整数でない変数のうち添字が最小のもの。
+    First,
+    /// 分数部分が 0.5 に最も近いもの。
+    MostFractional,
+}
+
 /// 解釈済みの設定。
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct MipConfig {
     pub(crate) node_selection: NodeSelection,
     pub(crate) warm_start: bool,
+    pub(crate) branching: Branching,
+    pub(crate) rounding: bool,
 }
 
 impl MipConfig {
@@ -69,11 +104,23 @@ impl MipConfig {
                 NodeSelection::Hybrid
             }
         };
-        let warm_start = params.feature(WARM_START).unwrap_or(true);
+        let branching = match params.choice(BRANCHING) {
+            Some("first") => Branching::First,
+            Some("most_fractional") => Branching::MostFractional,
+            _ => {
+                resolved.push((
+                    BRANCHING,
+                    ParamValue::Enum(Cow::Borrowed("most_fractional")),
+                ));
+                Branching::MostFractional
+            }
+        };
         (
             Self {
                 node_selection,
-                warm_start,
+                warm_start: params.feature(WARM_START).unwrap_or(true),
+                branching,
+                rounding: params.feature(ROUNDING).unwrap_or(true),
             },
             resolved,
         )

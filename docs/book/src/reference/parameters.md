@@ -25,3 +25,5 @@
 | --- | --- | --- | --- | --- | --- | --- |
 | `mip.node_selection` | enum | `auto` | `auto \| depth_first \| best_first \| hybrid` | experimental | 0.0.0 | 分枝限定法で次に調べるノードの選び方(auto は hybrid) |
 | `mip.warm_start` | feature | `on` | `on \| off` | experimental | 0.0.0 | 子ノードの LP 緩和を、親の最適基底から双対単体法で解き直す |
+| `mip.branching` | enum | `auto` | `auto \| first \| most_fractional` | experimental | 0.0.0 | 分枝する変数の選び方(auto は most_fractional) |
+| `mip.rounding` | feature | `on` | `on \| off` | experimental | 0.0.0 | 丸めのヒューリスティック:各ノードの LP 解を丸め、実行可能なら暫定解にする |
