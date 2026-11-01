@@ -134,19 +134,22 @@ fn optimum(model: &Model, params: &[(&str, &str)], label: &str) -> (f64, Vec<f64
 }
 
 fn assert_feasible(model: &Model, x: &[f64], label: &str) {
+    assert_feasible_within(model, x, label, |_| TOL);
+}
+
+/// 上下限と制約を、上下限 `b` ごとの許容 `tol(b)` で満たすことを確かめる。
+fn assert_feasible_within(model: &Model, x: &[f64], label: &str, tol: impl Fn(f64) -> f64) {
+    let inside = |v: f64, lo: f64, up: f64| v >= lo - tol(lo) && v <= up + tol(up);
     for (j, &v) in x.iter().enumerate() {
         assert!(
-            v >= model.vars.lb[j] - TOL && v <= model.vars.ub[j] + TOL,
+            inside(v, model.vars.lb[j], model.vars.ub[j]),
             "{label}: x{j}={v}"
         );
     }
     for i in 0..model.linear.len() {
         let row = model.linear.row(i);
         let ax = model.linear.rows.evaluate(i, x);
-        assert!(
-            ax >= row.lower - TOL && ax <= row.upper + TOL,
-            "{label}: row {i} = {ax}"
-        );
+        assert!(inside(ax, row.lower, row.upper), "{label}: row {i} = {ax}");
     }
 }
 
@@ -293,7 +296,8 @@ fn integer_transport(seed: u64, m: usize, n: usize) -> Model {
 }
 
 /// 最適と申告した解は、どの方式でも上下限と制約を満たす(LP-3:アフィンスケーリング法が制約を 1e-4 破ったまま
-/// 最適と申告していた)。ずれを直しきれない方式は、最適以外の結末を返してよい。
+/// 最適と申告していた)。ずれを直しきれないアフィンスケーリング法だけは、丸め誤差程度(相対 1e-6)の違反を
+/// `OptimalInexact` と理由つきで申告してよい。
 #[test]
 fn optimal_claims_are_feasible_on_degenerate_transport() {
     for seed in 0..4u64 {
@@ -302,10 +306,14 @@ fn optimal_claims_are_feasible_on_degenerate_transport() {
             let label = format!("seed {seed}/{}", variant.name);
             let mut solver = LpFactory.create(options(variant.params)).unwrap();
             let out = solver.solve(&model, &mut NullObserver, &StopToken::default());
-            if out.status == Status::Optimal {
-                assert_feasible(&model, &out.solution.unwrap().values, &label);
-            } else {
-                assert!(variant.name.starts_with("affine"), "{label}: {out:?}");
+            match out.status {
+                Status::Optimal => assert_feasible(&model, &out.solution.unwrap().values, &label),
+                Status::OptimalInexact if variant.name.starts_with("affine") => {
+                    assert!(out.reason.is_some(), "{label}: 違反の量が理由に無い");
+                    let x = out.solution.unwrap().values;
+                    assert_feasible_within(&model, &x, &label, |b| 1e-6 * (1.0 + b.abs()));
+                }
+                _ => panic!("{label}: {out:?}"),
             }
         }
     }

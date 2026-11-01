@@ -23,7 +23,7 @@ mod tolerance;
 pub use ipm::{Method as IpmMethod, StartingPoint};
 pub use params::{IpmOptions, LpAlgorithm, LpConfig, PARAMS, PresolveOptions, SimplexOptions};
 pub use prepare::Scaling;
-pub use problem::LpData;
+pub use problem::{Infeasibility, LpData};
 pub use run::{LpSolution, LpStatus, solve_lp, solve_lp_from};
 pub use simplex::{LpBasis, Pricing, ReducedCosts, SimplexMethod};
 pub use solver::LpFactory;

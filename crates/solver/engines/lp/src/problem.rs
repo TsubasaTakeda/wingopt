@@ -5,6 +5,26 @@
 
 use wingopt_ir::{Model, Sense, SparseRows};
 
+/// 上下限と制約の違反の最大([`LpData::infeasibility`])。
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Infeasibility {
+    /// 違反の量の最大(絶対値)。
+    pub absolute: f64,
+    /// 違反の量を `1 + |破った側の上下限|` で割った値の最大(相対値)。
+    pub relative: f64,
+}
+
+/// 値 `v` が `[lo, up]` を外れる量の (絶対値, 相対値)。外れていなければ (0, 0)。
+fn outside(v: f64, lo: f64, up: f64) -> (f64, f64) {
+    if v < lo {
+        (lo - v, (lo - v) / (1.0 + lo.abs()))
+    } else if v > up {
+        (v - up, (v - up) / (1.0 + up.abs()))
+    } else {
+        (0.0, 0.0)
+    }
+}
+
 /// LP のメモリ上の形。費用と定数項は最小化の向きで持つ。
 #[derive(Debug, Clone, PartialEq)]
 pub struct LpData {
@@ -98,10 +118,9 @@ impl LpData {
         self.sense_sign * (c_x + self.constant)
     }
 
-    /// 変数の値 `x` が上下限と制約を破る量の最大(絶対値。破っていなければ 0)。
+    /// 変数の値 `x` が上下限と制約を破る量の最大(破っていなければ 0)。
     #[must_use]
-    pub fn max_violation(&self, x: &[f64]) -> f64 {
-        let outside = |v: f64, lo: f64, up: f64| (lo - v).max(v - up).max(0.0);
+    pub fn infeasibility(&self, x: &[f64]) -> Infeasibility {
         let bounds = x
             .iter()
             .zip(self.lower.iter().zip(&self.upper))
@@ -113,9 +132,15 @@ impl LpData {
                 self.row_upper[i],
             )
         });
-        bounds.chain(rows).fold(0.0, f64::max)
+        bounds
+            .chain(rows)
+            .fold(Infeasibility::default(), |m, (absolute, relative)| {
+                Infeasibility {
+                    absolute: m.absolute.max(absolute),
+                    relative: m.relative.max(relative),
+                }
+            })
     }
-
     /// 行 `i` の項を `(変数の添字, 係数)` で返す。
     pub(crate) fn row_terms(&self, i: usize) -> impl Iterator<Item = (usize, f64)> + '_ {
         let (vars, coefs) = self.rows.row(i);

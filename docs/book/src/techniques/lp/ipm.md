@@ -118,8 +118,9 @@ $\delta$ は、尺度変換した空間でずれを最短で戻す向きです�
 
 | 輸送問題(データは整数、seed 0〜2) | 以前 | 今 |
 | --- | --- | --- |
-| 最適と申告した数 | 9 / 9 | 8 / 9(残り 1 つは `error`) |
-| 最適と申告した解の違反の最大 | $1.5 \times 10^{-3}$(9 回中 6 回が検証に失敗) | $4.1 \times 10^{-7}$(全て検証を通る) |
+| ステータス | 9 問とも `optimal` | `optimal` が 8 問、`optimal_inexact` が 1 問 |
+| `optimal` の解の違反の最大 | $1.5 \times 10^{-3}$(9 回中 6 回が検証に失敗) | $4.1 \times 10^{-7}$(全て検証を通る) |
+| `optimal_inexact` の解の違反 | — | $9.7 \times 10^{-7}$(相対 $1.2 \times 10^{-8}$) |
 
 (大きさ 50×50・100×100・200×200 で seed 0〜2、リリースビルド。wingopt-bench の LP-3)
 
@@ -309,4 +310,4 @@ $M M^\top$ の分解は 1 回だけで、主と双対の両方に使います。
 | 初期点 | `ipm/start.rs` | ずらす割合 1.5 |
 | Cholesky 分解 | `ipm/cholesky.rs` | `CHOLESKY_TINY_PIVOT` = 1e-30 |
 | 収束・発散・上限 | 全方式 | `IPM_TOLERANCE` = 1e-9、`IPM_DIVERGENCE` = 1e12、`IPM_ITERATION_CAP` = 5000 |
-| 最適と申告する前の検査 | `run.rs`(単体法も同じ) | `OPTIMAL_FEASIBILITY` = 5e-7 |
+| 最適と申告する前の検査 | `run.rs`(単体法も同じ) | `OPTIMAL_FEASIBILITY` = 5e-7、`INEXACT_FEASIBILITY` = 1e-6(相対) |

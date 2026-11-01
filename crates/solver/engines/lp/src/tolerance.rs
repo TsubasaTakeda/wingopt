@@ -39,6 +39,9 @@ pub(crate) const CHOLESKY_HUGE_PIVOT: f64 = 1e64;
 /// 最適と申告してよい、元の問題での上下限と制約の違反の最大(絶対値)。検証器の既定 1e-6 の半分にし、
 /// 最適と申告した解が必ず検証を通るようにする(`run.rs` の最後の検査)。
 pub(crate) const OPTIMAL_FEASIBILITY: f64 = 5e-7;
+/// `OPTIMAL_FEASIBILITY` を超えても、違反 ÷ (1 + |破った側の上下限|) がこれ以下なら丸め誤差程度とみなし、
+/// 「最適だが微小な違反がある」(`OptimalInexact`)と申告する。超えたらエラー。
+pub(crate) const INEXACT_FEASIBILITY: f64 = 1e-6;
 
 /// presolve で「等しい」「範囲が空でない」とみなす誤差。
 pub(crate) const PRESOLVE_TOLERANCE: f64 = 1e-9;

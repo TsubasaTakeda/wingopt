@@ -23,6 +23,8 @@ class Status(enum.Enum):
     """求解の結論(何が分かったか)。"""
 
     OPTIMAL = "optimal"
+    # 最適だが、解が上下限か制約を丸め誤差程度破る(違反の量は Log.reason)
+    OPTIMAL_INEXACT = "optimal_inexact"
     FEASIBLE = "feasible"
     INFEASIBLE = "infeasible"
     UNBOUNDED = "unbounded"

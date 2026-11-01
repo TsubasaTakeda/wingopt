@@ -84,7 +84,12 @@ impl Solver for LpSolver {
             resolved: resolved.clone(),
         };
         match lp.status {
-            LpStatus::Optimal => {
+            LpStatus::Optimal | LpStatus::OptimalInexact => {
+                let status = if lp.status == LpStatus::Optimal {
+                    Status::Optimal
+                } else {
+                    Status::OptimalInexact
+                };
                 let solution = Solution {
                     values: lp.x.clone(),
                 };
@@ -103,7 +108,7 @@ impl Solver for LpSolver {
                 SolveOutcome {
                     solution: Some(solution),
                     levels,
-                    ..finished(Status::Optimal, Termination::Completed)
+                    ..finished(status, Termination::Completed)
                 }
             }
             LpStatus::Infeasible => finished(Status::Infeasible, Termination::Completed),

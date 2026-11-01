@@ -13,7 +13,7 @@ use crate::params::{LpAlgorithm, LpConfig};
 use crate::prepare::{Preparation, prepare};
 use crate::simplex::{Basis, LpBasis, VarState};
 use crate::standard_form::StandardForm;
-use crate::tolerance::OPTIMAL_FEASIBILITY;
+use crate::tolerance::{INEXACT_FEASIBILITY, OPTIMAL_FEASIBILITY};
 use crate::{LpData, ipm, simplex};
 
 /// 解いた結末。
@@ -21,6 +21,8 @@ use crate::{LpData, ipm, simplex};
 pub enum LpStatus {
     /// 最適解に達した。
     Optimal,
+    /// 最適解に達したが、解が上下限か制約を丸め誤差程度破る(違反の量は [`LpSolution::reason`])。
+    OptimalInexact,
     /// 実行不能と判定した。
     Infeasible,
     /// 非有界と判定した。
@@ -40,7 +42,7 @@ pub enum LpStatus {
 pub struct LpSolution {
     /// 結末。
     pub status: LpStatus,
-    /// 最適なら変数の値(元の LP の添字順)。それ以外は空。
+    /// 最適(`OptimalInexact` を含む)なら変数の値(元の LP の添字順)。それ以外は空。
     pub x: Vec<f64>,
     /// 最適なら元の向きの目的値。
     pub objective: Option<f64>,
@@ -159,24 +161,34 @@ pub fn solve_lp_from(
         };
     }
     let x = prepared.restore(&run.x[..sf.structurals]);
-    // 最適と申告する前に、元の問題で上下限と制約を確かめる(どのアルゴリズムでも、検証を通らない解を最適と言わない)
-    let violation = data.max_violation(&x);
-    if violation > OPTIMAL_FEASIBILITY {
+    // 最適と申告する前に、元の問題で上下限と制約を確かめる(どのアルゴリズムでも、検証を通らない解を黙って
+    // 最適と言わない)。丸め誤差程度の違反なら OptimalInexact、それを超えればエラー(ADR 0016・0017)
+    let violation = data.infeasibility(&x);
+    let (status, reason) = if violation.absolute <= OPTIMAL_FEASIBILITY {
+        (LpStatus::Optimal, None)
+    } else if violation.relative <= INEXACT_FEASIBILITY {
         let reason = format!(
-            "解が上下限か制約を {violation:.1e} 破るため、最適とは申告しません(許容は {OPTIMAL_FEASIBILITY:.0e})"
+            "解が上下限か制約を最大 {:.1e}(相対 {:.1e})破ります(丸め誤差程度)",
+            violation.absolute, violation.relative
+        );
+        (LpStatus::OptimalInexact, Some(reason))
+    } else {
+        let reason = format!(
+            "解が上下限か制約を相対 {:.1e} 破るため、最適とは申告しません(許容は相対 {INEXACT_FEASIBILITY:.0e})",
+            violation.relative
         );
         return LpSolution {
             iterations: run.iterations,
             basis,
             ..finished(LpStatus::Failed(reason), None)
         };
-    }
+    };
     LpSolution {
-        status: LpStatus::Optimal,
+        status,
         objective: Some(data.objective_value(&x)),
         x,
         iterations: run.iterations,
-        reason: None,
+        reason,
         basis,
     }
 }

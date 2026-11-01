@@ -35,6 +35,7 @@ stateDiagram-v2
     求解中 --> SolutionLimit: 解の数の上限
     求解中 --> Failed: エラー
     Completed --> Optimal
+    Completed --> OptimalInexact
     Completed --> Infeasible
     Completed --> Unbounded
     Completed --> InfeasibleOrUnbounded
@@ -46,7 +47,7 @@ stateDiagram-v2
     Failed --> Error
 ```
 
-この図の読み方:左側の状態が終了理由(なぜ止まったか)、右側がステータス(何が分かったか)です。途中で止まった場合は、暫定解があれば Feasible、無ければ NotFound になります。
+この図の読み方:左側の状態が終了理由(なぜ止まったか)、右側がステータス(何が分かったか)です。途中で止まった場合は、暫定解があれば Feasible、無ければ NotFound になります。OptimalInexact は「最適だが、解が上下限か制約を丸め誤差程度(相対 1e-6 以内)破る」で、違反の量は `Log.reason` に入ります(基準は [LP:アルゴリズムの選び方と比べ方](../techniques/lp/algorithms.md) の「最適と申告する条件」)。
 
 ## Gap と下界
 

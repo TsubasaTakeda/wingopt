@@ -106,7 +106,8 @@ pub(crate) fn search(
         result.nodes += 1;
         let is_root = std::mem::take(&mut first);
         match lp.status {
-            LpStatus::Optimal => {}
+            // 丸め誤差程度の違反は緩和の値と分枝には効かないので、最適と同じに扱う
+            LpStatus::Optimal | LpStatus::OptimalInexact => {}
             LpStatus::InfeasibleOrUnbounded | LpStatus::Unbounded if is_root => {
                 result.end = End::InfeasibleOrUnbounded;
                 return result;

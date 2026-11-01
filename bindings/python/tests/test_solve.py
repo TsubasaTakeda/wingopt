@@ -165,3 +165,17 @@ def test_mip_engine_solves_a_knapsack_that_lp_rejects() -> None:
     assert all(e.get("nodes") is not None for e in raw["events"])
     with pytest.raises(wingopt.UnsupportedError):
         NativeBackend("wingopt.lp").solve(m.build(), Config())
+
+
+def test_status_names_match_the_rust_ir() -> None:
+    """ステータスの値は Rust の IR(crates/shared/ir/tests/serde_roundtrip.rs)と同じ名前の集合。"""
+    assert {s.value for s in Status} == {
+        "optimal",
+        "optimal_inexact",
+        "feasible",
+        "infeasible",
+        "unbounded",
+        "infeasible_or_unbounded",
+        "not_found",
+        "error",
+    }
