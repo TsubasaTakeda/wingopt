@@ -102,10 +102,10 @@ py-lint: py-sync
     uv run --locked ruff check .
     uv run --locked mypy
 
-# wheel をビルドして target/wheels に出力する
+# リリースビルドの wheel を作る。出力先は既定で target/wheels(wingopt-bench は自分の vendor/ を絶対パスで渡す)
 [working-directory: 'bindings/python']
-py-build: py-sync
-    uv run --locked maturin build --release --out ../../target/wheels
+py-build out="../../target/wheels": py-sync
+    uv run --locked maturin build --release --out "{{ out }}"
 
 # ===== ドキュメントとスライド =====
 

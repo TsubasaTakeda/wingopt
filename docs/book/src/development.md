@@ -20,7 +20,7 @@
 | `test` | cargo-nextest と doctest |
 | `arch-check` / `deny` | 依存ルール / 依存の検査 |
 | `netless-test` / `offline-build` | 通信なしのテスト(Linux)/ ビルド |
-| `py-dev` / `py-test` / `py-lint` / `py-build` | Python バインディング |
+| `py-dev` / `py-test` / `py-lint` / `py-build` | Python バインディング(`py-build` は出力先を引数に取れる。ベンチマークはこの wheel を固定して入れる) |
 | `gen-docs` / `docs-build` / `docs-serve` / `docs-check` | ドキュメント |
 | `slides` | スライドの PDF 化 |
 | `lp-compare` | LP の全アルゴリズムを同じ問題で解いて比べる表 |

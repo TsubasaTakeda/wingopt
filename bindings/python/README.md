@@ -50,4 +50,4 @@ flowchart LR
 | `examples/mip_problems.py` | `mip-compare` の例題(ナップサック・施設配置・固定費付き生産計画。数式を docstring に書く) |
 | `examples/compare_table.py` | 比較表の書式(列の幅を揃えた Markdown の表) |
 
-使い方:`just py-dev`(開発インストール)、`just py-test`、`just py-lint`、`just py-build`(`target/wheels` に wheel を出力)、`just lp-compare`・`just mip-compare`(手法の比較表)。
+使い方:`just py-dev`(開発インストール)、`just py-test`、`just py-lint`、`just py-build [出力先]`(リリースビルドの wheel を出力。既定は `target/wheels`)、`just lp-compare`・`just mip-compare`(手法の比較表)。
