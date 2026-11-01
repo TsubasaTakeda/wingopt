@@ -1,7 +1,7 @@
 //! LP のメモリ上の形 [`LpData`]:`min cᵀx + c₀  s.t. l_r ≤ A x ≤ u_r, l ≤ x ≤ u`(最小化の向き)。
 //!
 //! IR の `Model` から作り(有効な行だけ、辞書式目的は 1 レベル)、presolve・標準形・MIP の分枝が直接使う。
-//! IR を経由せずに上下限を書き換えて解き直せるよう公開する(ADR 0010・0011)。関連:`standard_form.rs`、`presolve/`。
+//! IR を経由せずに上下限を書き換えて解き直せるよう公開する(ADR 0010・0011)。関連:`standard_form.rs`、`prepare/`。
 
 use wingopt_ir::{Model, Sense, SparseRows};
 
@@ -96,6 +96,24 @@ impl LpData {
     pub fn objective_value(&self, x: &[f64]) -> f64 {
         let c_x: f64 = self.cost.iter().zip(x).map(|(c, v)| c * v).sum();
         self.sense_sign * (c_x + self.constant)
+    }
+
+    /// 変数の値 `x` が上下限と制約を破る量の最大(絶対値。破っていなければ 0)。
+    #[must_use]
+    pub fn max_violation(&self, x: &[f64]) -> f64 {
+        let outside = |v: f64, lo: f64, up: f64| (lo - v).max(v - up).max(0.0);
+        let bounds = x
+            .iter()
+            .zip(self.lower.iter().zip(&self.upper))
+            .map(|(&v, (&lo, &up))| outside(v, lo, up));
+        let rows = (0..self.rows_len()).map(|i| {
+            outside(
+                self.rows.evaluate(i, x),
+                self.row_lower[i],
+                self.row_upper[i],
+            )
+        });
+        bounds.chain(rows).fold(0.0, f64::max)
     }
 
     /// 行 `i` の項を `(変数の添字, 係数)` で返す。

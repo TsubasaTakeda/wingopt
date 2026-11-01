@@ -1,7 +1,8 @@
 //! LP を解く入口 [`solve_lp`]:前処理(presolve・scaling。どちらも任意)→ 標準形 → 選んだアルゴリズム → 解の戻し。
 //!
-//! IR を経由せずに [`LpData`] を直接解くので、MIP の分枝などからも使える(ADR 0011)。各アルゴリズムに共通の
-//! 結末([`LpStatus`])・止める条件([`Limits`])・反復の結果([`Run`])もここに置く。関連:`params/`、`prepare/`、`solver.rs`。
+//! IR を経由せずに [`LpData`] を直接解くので、MIP の分枝などからも使える(ADR 0011)。最適と申告する前に、元の問題で
+//! 違反を測る(ADR 0016)。共通の結末([`LpStatus`])・止める条件([`Limits`])・反復の結果([`Run`])もここに置く。
+//! 関連:`params/`、`prepare/`、`solver.rs`。
 
 use std::time::Instant;
 
@@ -12,6 +13,7 @@ use crate::params::{LpAlgorithm, LpConfig};
 use crate::prepare::{Preparation, prepare};
 use crate::simplex::{Basis, LpBasis, VarState};
 use crate::standard_form::StandardForm;
+use crate::tolerance::OPTIMAL_FEASIBILITY;
 use crate::{LpData, ipm, simplex};
 
 /// 解いた結末。
@@ -157,6 +159,18 @@ pub fn solve_lp_from(
         };
     }
     let x = prepared.restore(&run.x[..sf.structurals]);
+    // 最適と申告する前に、元の問題で上下限と制約を確かめる(どのアルゴリズムでも、検証を通らない解を最適と言わない)
+    let violation = data.max_violation(&x);
+    if violation > OPTIMAL_FEASIBILITY {
+        let reason = format!(
+            "解が上下限か制約を {violation:.1e} 破るため、最適とは申告しません(許容は {OPTIMAL_FEASIBILITY:.0e})"
+        );
+        return LpSolution {
+            iterations: run.iterations,
+            basis,
+            ..finished(LpStatus::Failed(reason), None)
+        };
+    }
     LpSolution {
         status: LpStatus::Optimal,
         objective: Some(data.objective_value(&x)),

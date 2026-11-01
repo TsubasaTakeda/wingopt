@@ -20,3 +20,4 @@
 | `0013-node-count-in-events.md` | イベントと統計に探索ノード数を持たせる |
 | `0014-lp-speedups-selectable.md` | LP の高速化の工夫を 1 つずつパラメータにし、auto の既定は実測で決める |
 | `0015-lp-warm-start-basis.md` | 基底から解き直す LP の API(`solve_lp_from`・`LpBasis`) |
+| `0016-lp-optimal-claim-check.md` | 最適と申告する前に、元の問題で違反を測る |

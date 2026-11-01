@@ -84,7 +84,7 @@ $$
 z \leftarrow z + \gamma\,\alpha_{\max}\,\Delta z
 $$
 
-- **最適:** 尺度変換した方向の長さ $\lVert X r \rVert_1 \le \varepsilon (1 + \lvert c^\top z \rvert)$。極限では $z_j r_j \to 0$(相補性)になる。
+- **最適:** 尺度変換した方向の長さ $\lVert X r \rVert_1 \le \varepsilon (1 + \lvert c^\top z \rvert)$ で、**かつ**等式のずれ $\lVert b - M z \rVert_\infty \le \varepsilon (1 + \lVert b \rVert_\infty)$。極限では $z_j r_j \to 0$(相補性)になる。方向が十分小さくてもずれが残るうちは、下の補正を続ける(5 回まで。`AFFINE_UNBALANCED_LIMIT`)。
 - **非有界:** $\Delta z \ge 0$ かつ $\Delta z \ne 0$ なら、$z + t\Delta z$ はすべての $t \ge 0$ で実行可能で、目的値は $-\lVert Xr\rVert^2 t$ だけ下がり続ける。
 
 ### 第 1 段階(実行可能な内点を作る)
@@ -106,6 +106,22 @@ $$
 $$
 
 $\delta$ は、尺度変換した空間でずれを最短で戻す向きです。内点に留まる範囲で $z \leftarrow z + \beta \delta$($\beta \le 1$)とします。
+
+1 回の補正では、ずれが残ることがあります。理由は 2 つです。
+
+- 内点に留まるため $\beta < 1$ のとき、補正の後のずれは $(1 - \beta) r_p$ になる。
+- 収束の近くでは $M X^2 M^\top$ の条件が悪く、丸めの誤差で $M\delta = r_p$ が成り立たない。
+
+そこで、補正の後にずれ $r_p$ を測り直し、許容を超えていれば同じ分解で補正を繰り返します(反復改良。3 回まで、`AFFINE_CORRECTION_ROUNDS`)。
+
+**退化した問題での限界**:最適解で値が 0 の基底変数がある(退化した)問題では、行の変数がそろって 0 に近づきます。すると分解のその向きが捨てられ(`CHOLESKY_TINY_PIVOT`)、補正では直せないずれが $10^{-7}$ 程度残ります。データが整数の輸送問題がその例です。補正を続けても残れば止め、最適と申告してよいかは [LP:アルゴリズムの選び方と比べ方](algorithms.md) の「最適と申告する条件」で決めます。主双対法(パス追跡法・Mehrotra 法)では、このずれは残りません。
+
+| 輸送問題(データは整数、seed 0〜2) | 以前 | 今 |
+| --- | --- | --- |
+| 最適と申告した数 | 9 / 9 | 8 / 9(残り 1 つは `error`) |
+| 最適と申告した解の違反の最大 | $1.5 \times 10^{-3}$(9 回中 6 回が検証に失敗) | $4.1 \times 10^{-7}$(全て検証を通る) |
+
+(大きさ 50×50・100×100・200×200 で seed 0〜2、リリースビルド。wingopt-bench の LP-3)
 
 ## 主双対パス追跡法(発展形)
 
@@ -286,10 +302,11 @@ $M M^\top$ の分解は 1 回だけで、主と双対の両方に使います。
 | 手順 | ファイル | 定数(`tolerance.rs`) |
 | --- | --- | --- |
 | 内点法の形への変換・戻し | `ipm/form.rs` | — |
-| アフィンスケーリング法 | `ipm/affine.rs` | `AFFINE_STEP_FRACTION` = 0.9 |
+| アフィンスケーリング法 | `ipm/affine.rs` | `AFFINE_STEP_FRACTION` = 0.9、`AFFINE_CORRECTION_ROUNDS` = 3、`AFFINE_UNBALANCED_LIMIT` = 5 |
 | 主双対法の共通部品(残差・停止・Newton 方向・歩幅) | `ipm/primal_dual.rs` | `PATH_STEP_FRACTION` = 0.99 |
 | パス追跡法 | `ipm/path.rs` | `PATH_CENTERING` = 0.1 |
 | Mehrotra 法 | `ipm/mehrotra.rs` | 予測子の歩幅の割合 1(境界まで) |
 | 初期点 | `ipm/start.rs` | ずらす割合 1.5 |
 | Cholesky 分解 | `ipm/cholesky.rs` | `CHOLESKY_TINY_PIVOT` = 1e-30 |
 | 収束・発散・上限 | 全方式 | `IPM_TOLERANCE` = 1e-9、`IPM_DIVERGENCE` = 1e12、`IPM_ITERATION_CAP` = 5000 |
+| 最適と申告する前の検査 | `run.rs`(単体法も同じ) | `OPTIMAL_FEASIBILITY` = 5e-7 |

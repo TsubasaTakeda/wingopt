@@ -51,6 +51,6 @@ flowchart LR
 | `src/ipm/cholesky.rs` | 密な Cholesky 分解(エンベロープの外を飛ばす)と解法 |
 | `tests/variants/mod.rs` | テストで共有する方式の一覧(ベース + 工夫 1 つ)と設定の作り方 |
 | `tests/conformance.rs` | 共通の問題集を全方式で解くテスト(presolve の規則の効果テストを含む) |
-| `tests/random.rs` | 生成した LP で全方式の結果を突き合わせるテスト(尺度のばらつき・工夫の効果テストを含む) |
+| `tests/random.rs` | 生成した LP で全方式の結果を突き合わせるテスト(尺度のばらつき・最適と申告した解の検査・工夫の効果テストを含む) |
 | `tests/warm_start.rs` | 基底からの解き直し(`solve_lp_from`)のテスト |
 | `tests/factory.rs` | ファクトリ・パラメータ・Capability のテスト |

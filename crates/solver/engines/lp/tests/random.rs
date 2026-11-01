@@ -238,3 +238,75 @@ fn every_speedup_changes_the_work_or_keeps_the_path() {
     let (_, start) = run_set("mehrotra+start", &models);
     assert_ne!(ones, start, "初期点で作業量が変わらない");
 }
+
+/// 輸送問題(データは全て整数)。工場 `m` か所・店 `n` 店で、各工場の供給は需要の合計 × 1.2 ÷ m の 0.9〜1.5 倍(必ず運べる)。整数のデータの
+/// 輸送問題は最適解が退化しやすく(0 の基底変数)、内点法が制約の端でずれを残しやすい(wingopt-bench の LP-3)。
+fn integer_transport(seed: u64, m: usize, n: usize) -> Model {
+    let mut rng = Rng(seed.wrapping_mul(0xA24B_AED4_963E_E407) | 1);
+    let mut point = || (rng.range(0.0, 100.0), rng.range(0.0, 100.0));
+    let plants: Vec<(f64, f64)> = (0..m).map(|_| point()).collect();
+    let stores: Vec<(f64, f64)> = (0..n).map(|_| point()).collect();
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "需要は 10〜100 の整数で f64 に正確に収まる"
+    )]
+    let demand: Vec<f64> = (0..n).map(|_| (10 + rng.next() % 91) as f64).collect();
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "工場の数は小さく f64 に正確に収まる"
+    )]
+    let share = 1.2 * demand.iter().sum::<f64>() / m as f64;
+    let mut model = Model::default();
+    let x = |i: usize, j: usize| VarId(u32::try_from(i * n + j).unwrap());
+    for _ in 0..m * n {
+        model
+            .vars
+            .push(VarKind::Continuous, 0.0, f64::INFINITY)
+            .unwrap();
+    }
+    let g = model.groups.push("rows").unwrap();
+    for i in 0..m {
+        let terms: Vec<_> = (0..n).map(|j| (x(i, j), 1.0)).collect();
+        let supply = (share * rng.range(0.9, 1.5)).floor();
+        model
+            .linear
+            .push(GroupId(g.0), terms, 0.0, f64::NEG_INFINITY, supply)
+            .unwrap();
+    }
+    for (j, &d) in demand.iter().enumerate() {
+        let terms: Vec<_> = (0..m).map(|i| (x(i, j), 1.0)).collect();
+        model
+            .linear
+            .push(GroupId(g.0), terms, 0.0, d, f64::INFINITY)
+            .unwrap();
+    }
+    let distance = |(a, b): (f64, f64), (c, d): (f64, f64)| (a - c).hypot(b - d).round();
+    let cost: Vec<_> = (0..m)
+        .flat_map(|i| (0..n).map(move |j| (i, j)))
+        .map(|(i, j)| (x(i, j), distance(plants[i], stores[j])))
+        .collect();
+    model.objective.terms.push("cost", cost, 0.0).unwrap();
+    model.objective.levels.push(ObjectiveLevel {
+        weights: vec![(TermId(0), 1.0)],
+    });
+    model
+}
+
+/// 最適と申告した解は、どの方式でも上下限と制約を満たす(LP-3:アフィンスケーリング法が制約を 1e-4 破ったまま
+/// 最適と申告していた)。ずれを直しきれない方式は、最適以外の結末を返してよい。
+#[test]
+fn optimal_claims_are_feasible_on_degenerate_transport() {
+    for seed in 0..4u64 {
+        let model = integer_transport(seed, 20, 20);
+        for variant in &VARIANTS {
+            let label = format!("seed {seed}/{}", variant.name);
+            let mut solver = LpFactory.create(options(variant.params)).unwrap();
+            let out = solver.solve(&model, &mut NullObserver, &StopToken::default());
+            if out.status == Status::Optimal {
+                assert_feasible(&model, &out.solution.unwrap().values, &label);
+            } else {
+                assert!(variant.name.starts_with("affine"), "{label}: {out:?}");
+            }
+        }
+    }
+}

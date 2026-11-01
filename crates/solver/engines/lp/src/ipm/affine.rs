@@ -7,14 +7,19 @@
 use super::form::IpmForm;
 use super::{axpy, cholesky, dot, max_step, norm_inf};
 use crate::run::{Limits, LpStatus};
-use crate::tolerance::{AFFINE_STEP_FRACTION, IPM_ITERATION_CAP, IPM_TOLERANCE};
+use crate::tolerance::{
+    AFFINE_CORRECTION_ROUNDS, AFFINE_STEP_FRACTION, AFFINE_UNBALANCED_LIMIT, IPM_ITERATION_CAP,
+    IPM_TOLERANCE,
+};
 
 /// 1 反復の結果。
 enum Step {
     /// 進んだ。
     Moved,
-    /// 収束した(射影した方向が十分小さい)。
+    /// 収束した(射影した方向が十分小さく、等式のずれも許容内)。
     Converged,
+    /// 射影した方向は十分小さいが、等式のずれが許容を超えて残っている。
+    Unbalanced,
     /// 費用が下がり続ける向きに、どこまでも進める。
     Unbounded,
 }
@@ -56,9 +61,13 @@ pub(super) fn solve(
             match step(&aug, &cost, &mut x) {
                 Step::Moved => {}
                 // 収束したとき、人工変数が許容内まで下がっていれば実行可能な内点が得られている
-                Step::Converged if x[n] * norm_inf(&residual) <= feasible_enough => break,
+                Step::Converged | Step::Unbalanced
+                    if x[n] * norm_inf(&residual) <= feasible_enough =>
+                {
+                    break;
+                }
                 // 人工変数を 0 にできないまま止まった:実行可能な点が無い
-                Step::Converged | Step::Unbounded => {
+                Step::Converged | Step::Unbalanced | Step::Unbounded => {
                     return (LpStatus::Infeasible, x[..n].to_vec(), iterations);
                 }
             }
@@ -67,6 +76,8 @@ pub(super) fn solve(
         z = x;
     }
     on_phase("ipm.affine_scaling.phase2", iterations);
+    // 目的は収束したが等式のずれが残った反復の数
+    let mut unbalanced = 0;
     loop {
         if let Some(stop) = limits.check(iterations, IPM_ITERATION_CAP) {
             return (stop, z, iterations);
@@ -75,6 +86,15 @@ pub(super) fn solve(
         match step(form, &form.c, &mut z) {
             Step::Moved => {}
             Step::Converged => return (LpStatus::Optimal, z, iterations),
+            // 目的は収束したのに等式のずれが残る:補正を数回続け、それでも残れば止める。ずれが最適と申告して
+            // よい範囲かは、`run.rs` が元の問題で確かめる(収束の近くでは正規方程式の条件が悪く、丸めの誤差より
+            // 小さくはできない)
+            Step::Unbalanced => {
+                unbalanced += 1;
+                if unbalanced > AFFINE_UNBALANCED_LIMIT {
+                    return (LpStatus::Optimal, z, iterations);
+                }
+            }
             Step::Unbounded => return (LpStatus::Unbounded, z, iterations),
         }
     }
@@ -90,18 +110,22 @@ fn step(form: &IpmForm, cost: &[f64], z: &mut [f64]) -> Step {
     let mut normal = form.normal_matrix(&d2);
     cholesky::factor(&mut normal, form.rows);
 
-    let mut rp: Vec<f64> = form
-        .b
-        .iter()
-        .zip(form.mul(z))
-        .map(|(b, mz)| b - mz)
-        .collect();
-    if norm_inf(&rp) > IPM_TOLERANCE * (1.0 + norm_inf(&form.b)) {
+    let mut rp = primal_residual(form, z);
+    let feasible_enough = IPM_TOLERANCE * (1.0 + norm_inf(&form.b));
+    let mut residual = norm_inf(&rp);
+    // 補正は同じ分解で数回まで繰り返す(反復改良)。内点に留まるため β < 1 のときや、収束の近くで正規方程式の
+    // 条件が悪く M δ = r_p が丸めの誤差で成り立たないときは、1 回ではずれが残る
+    for _ in 0..AFFINE_CORRECTION_ROUNDS {
+        if residual <= feasible_enough {
+            break;
+        }
         cholesky::solve(&normal, form.rows, &mut rp);
         let back = form.mul_t(&rp);
         let delta: Vec<f64> = d2.iter().zip(&back).map(|(d, a)| d * a).collect();
         let beta = (AFFINE_STEP_FRACTION * max_step(z, &delta)).min(1.0);
         axpy(z, beta, &delta);
+        rp = primal_residual(form, z);
+        residual = norm_inf(&rp);
     }
 
     let weighted: Vec<f64> = d2.iter().zip(cost).map(|(d, c)| d * c).collect();
@@ -109,10 +133,15 @@ fn step(form: &IpmForm, cost: &[f64], z: &mut [f64]) -> Step {
     cholesky::solve(&normal, form.rows, &mut w);
     let mtw = form.mul_t(&w);
     let reduced: Vec<f64> = cost.iter().zip(&mtw).map(|(c, a)| c - a).collect();
-    // 尺度変換した空間での方向の長さ ‖X r‖₁ が目的値に比べて十分小さければ収束
+    // 尺度変換した空間での方向の長さ ‖X r‖₁ が目的値に比べて十分小さければ収束。ただし等式のずれが残るうちは
+    // 収束としない(ずれたまま最適と申告しない)。そのまま進んで、次の反復の補正で直す
     let scaled: f64 = z.iter().zip(&reduced).map(|(z, r)| (z * r).abs()).sum();
     if scaled <= IPM_TOLERANCE * (1.0 + dot(cost, z).abs()) {
-        return Step::Converged;
+        return if residual <= feasible_enough {
+            Step::Converged
+        } else {
+            Step::Unbalanced
+        };
     }
     let dz: Vec<f64> = d2.iter().zip(&reduced).map(|(d, r)| -d * r).collect();
     let alpha = max_step(z, &dz);
@@ -121,4 +150,13 @@ fn step(form: &IpmForm, cost: &[f64], z: &mut [f64]) -> Step {
     }
     axpy(z, AFFINE_STEP_FRACTION * alpha, &dz);
     Step::Moved
+}
+
+/// 等式のずれ `r_p = b − M z`。
+fn primal_residual(form: &IpmForm, z: &[f64]) -> Vec<f64> {
+    form.b
+        .iter()
+        .zip(form.mul(z))
+        .map(|(b, mz)| b - mz)
+        .collect()
 }

@@ -19,6 +19,10 @@ pub(crate) fn iteration_cap(rows: usize, vars: usize) -> u64 {
 pub(crate) const IPM_TOLERANCE: f64 = 1e-9;
 /// アフィンスケーリング法の歩幅:境界までの距離に掛ける割合(1 未満で内点に留まる)。
 pub(crate) const AFFINE_STEP_FRACTION: f64 = 0.9;
+/// アフィンスケーリング法で、等式のずれを直す補正を同じ分解で繰り返す回数の上限(反復改良)。
+pub(crate) const AFFINE_CORRECTION_ROUNDS: usize = 3;
+/// アフィンスケーリング法で、目的は収束したのに等式のずれが残る反復がこれを超えたら、ずれを直すのを諦めて止める。
+pub(crate) const AFFINE_UNBALANCED_LIMIT: u32 = 5;
 /// パス追跡法の歩幅:境界までの距離に掛ける割合。
 pub(crate) const PATH_STEP_FRACTION: f64 = 0.99;
 /// パス追跡法の中心化の係数 σ(固定)。0 に近いほど目的へ、1 に近いほど中心パスへ向かう。
@@ -31,6 +35,10 @@ pub(crate) const IPM_DIVERGENCE: f64 = 1e12;
 pub(crate) const CHOLESKY_TINY_PIVOT: f64 = 1e-30;
 /// 小さな対角を置き換える大きな値。
 pub(crate) const CHOLESKY_HUGE_PIVOT: f64 = 1e64;
+
+/// 最適と申告してよい、元の問題での上下限と制約の違反の最大(絶対値)。検証器の既定 1e-6 の半分にし、
+/// 最適と申告した解が必ず検証を通るようにする(`run.rs` の最後の検査)。
+pub(crate) const OPTIMAL_FEASIBILITY: f64 = 5e-7;
 
 /// presolve で「等しい」「範囲が空でない」とみなす誤差。
 pub(crate) const PRESOLVE_TOLERANCE: f64 = 1e-9;
