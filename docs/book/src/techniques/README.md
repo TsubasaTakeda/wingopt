@@ -7,6 +7,7 @@
 | [LP:アルゴリズムの選び方と比べ方](lp/algorithms.md) | 単体法・内点法の切り替え、確かめ方と比べ方 |
 | [LP:単体法](lp/simplex.md) | 上下限付き変数の改訂単体法(2 段階)。pricing(Bland・Dantzig・部分・Devex)と被約費用の更新 |
 | [LP:内点法](lp/ipm.md) | アフィンスケーリング法(ベース)・主双対パス追跡法・Mehrotra の予測子・修正子法と初期点 |
+| [LP:正規方程式の解き方](lp/normal-equations.md) | 内点法の正規方程式の作り方と密な Cholesky 分解(下三角・エンベロープ) |
 | [LP:presolve](lp/presolve.md) | 前処理(固定変数・空の行・単一要素の行・空の列・冗長な行・強制される行)と postsolve |
 | [LP:尺度の調整](lp/scaling.md) | 行と列の倍率で係数の大きさをそろえる(幾何平均・最大値) |
 | [MIP:分枝限定法](mip/branch-and-bound.md) | 分枝限定法(LP 緩和・分枝・限定・正しさと有限性)とノードの選び方(深さ優先・最良優先) |

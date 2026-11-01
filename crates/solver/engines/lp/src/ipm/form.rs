@@ -129,13 +129,13 @@ impl IpmForm {
             .collect()
     }
 
-    /// 正規方程式の行列 `M diag(d) Mᵀ`(密、行優先)。
+    /// 正規方程式の行列 `M diag(d) Mᵀ` の下三角(密、行優先。上三角は 0 のまま。`cholesky.rs` は下三角だけを読む)。
     pub(crate) fn normal_matrix(&self, d: &[f64]) -> Vec<f64> {
         let m = self.rows;
         let mut out = vec![0.0; m * m];
         for (col, &dj) in self.cols.iter().zip(d) {
             for &(p, ap) in col {
-                for &(q, aq) in col {
+                for &(q, aq) in col.iter().filter(|&&(q, _)| q <= p) {
                     out[p * m + q] += ap * aq * dj;
                 }
             }

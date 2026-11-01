@@ -48,7 +48,7 @@ flowchart LR
 | `src/ipm/path.rs` | 主双対パス追跡法(σ 固定) |
 | `src/ipm/mehrotra.rs` | Mehrotra の予測子・修正子法 |
 | `src/ipm/start.rs` | 主双対法の初期点(ones・Mehrotra) |
-| `src/ipm/cholesky.rs` | 密な Cholesky 分解と解法 |
+| `src/ipm/cholesky.rs` | 密な Cholesky 分解(エンベロープの外を飛ばす)と解法 |
 | `tests/variants/mod.rs` | テストで共有する方式の一覧(ベース + 工夫 1 つ)と設定の作り方 |
 | `tests/conformance.rs` | 共通の問題集を全方式で解くテスト(presolve の規則の効果テストを含む) |
 | `tests/random.rs` | 生成した LP で全方式の結果を突き合わせるテスト(尺度のばらつき・工夫の効果テストを含む) |

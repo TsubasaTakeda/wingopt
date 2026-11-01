@@ -130,13 +130,10 @@ $$
 上の方程式系を 1 次近似すると、Newton 方程式になります。
 
 $$
-\begin{pmatrix} M & 0 & 0 \\ 0 & M^\top & I \\ S & 0 & Z \end{pmatrix}
-\begin{pmatrix} \Delta z \\ \Delta y \\ \Delta s \end{pmatrix}
-=
-\begin{pmatrix} r_p \\ r_d \\ r_c \end{pmatrix}
+M\, \Delta z = r_p,\qquad M^\top \Delta y + \Delta s = r_d,\qquad S\, \Delta z + Z\, \Delta s = r_c
 $$
 
-3 行目から $\Delta z = S^{-1}(r_c - Z \Delta s)$、2 行目から $\Delta s = r_d - M^\top \Delta y$。これを 1 行目に代入し、$D = Z S^{-1}$ と置くと、**正規方程式**が得られます。
+3 行目から $\Delta z = S^{-1}(r_c - Z \Delta s)$、2 行目から $\Delta s = r_d - M^\top \Delta y$。これを 1 つ目の式に代入し、$D = Z S^{-1}$ と置くと、**正規方程式**が得られます。
 
 $$
 (M D M^\top)\,\Delta y = r_p + M\,(D r_d - S^{-1} r_c)
@@ -262,7 +259,7 @@ $M M^\top$ の分解は 1 回だけで、主と双対の両方に使います。
 
 ## 正規方程式の解き方
 
-どちらの方式も、各反復で $N = M D M^\top$($D$ は $X^2$ または $Z S^{-1}$)を作り、密な Cholesky 分解 $N = L L^\top$ で解きます(`ipm/cholesky.rs`)。終盤には $D$ の成分が極端(0 や ∞ に近い)になり、$N$ がほぼ特異になります。分解中の対角が $10^{-30}$ 以下になったら $10^{64}$ に置き換えて、その向きの成分をほぼ 0 にします(`CHOLESKY_TINY_PIVOT`)。
+どの方式も、各反復で $N = M D M^\top$ を作り、密な Cholesky 分解で解きます。作り方と工夫(下三角だけ・エンベロープ)は [LP:正規方程式の解き方](normal-equations.md) にあります。
 
 ## ベースと発展形の比較
 
@@ -282,7 +279,6 @@ $M M^\top$ の分解は 1 回だけで、主と双対の両方に使います。
 | 方式 | 足すもの |
 | --- | --- |
 | 同次自己双対法 | 問題を同次化して、最適・実行不能・非有界をすべて判定できるようにする |
-| 疎な Cholesky 分解 | 正規方程式を疎なまま分解する(将来の `solver/linalg`) |
 | クロスオーバー | 内点法の解から最適な頂点(基底解)へ移る |
 
 ## 実装との対応
