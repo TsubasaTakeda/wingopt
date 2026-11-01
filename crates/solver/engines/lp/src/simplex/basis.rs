@@ -1,10 +1,11 @@
 //! 基底([`Basis`]):基底変数の並びと、密な基底逆行列 B⁻¹。
 //!
-//! 初期基底はスラックだけ(B = −I)で、枢軸ごとに B⁻¹ を行演算で更新する(積形式と同じ)。作り直し(再分解)は
-//! まだ行わない。メモリは m² なので中規模までを想定する(疎な LU は将来の `solver/linalg`)。
+//! 初期基底はスラックだけ(B = −I)で、枢軸ごとに B⁻¹ を行演算で更新する(積形式と同じ)。渡された基底から始める
+//! ときは、B を組み立てて Gauss–Jordan 法で B⁻¹ を作る(`from_head`)。メモリは m² なので中規模までを想定する(疎な LU は将来の `solver/linalg`)。
 //! 関連:`standard_form.rs`(列)、`simplex.rs`(使う側)。
 
 use crate::standard_form::StandardForm;
+use crate::tolerance::SINGULAR_PIVOT;
 
 /// 基底。`head[r]` が位置 `r` の基底変数。
 pub(crate) struct Basis {
@@ -28,6 +29,46 @@ impl Basis {
             head: (sf.structurals..sf.vars()).collect(),
             inv,
         }
+    }
+
+    /// 基底変数の並び `head` から B⁻¹ を作る(Gauss–Jordan 法、部分ピボット選択)。B が特異なら `None`。
+    pub(crate) fn from_head(sf: &StandardForm, head: Vec<usize>) -> Option<Self> {
+        let m = sf.rows;
+        // [B | I] を行基本変形して [I | B⁻¹] にする。B の列 k は位置 k の基底変数の列
+        let mut b = vec![0.0; m * m];
+        for (k, &j) in head.iter().enumerate() {
+            sf.for_each_in_column(j, |i, a| b[i * m + k] = a);
+        }
+        let mut inv = vec![0.0; m * m];
+        for i in 0..m {
+            inv[i * m + i] = 1.0;
+        }
+        for col in 0..m {
+            let pivot_row =
+                (col..m).max_by(|&p, &q| b[p * m + col].abs().total_cmp(&b[q * m + col].abs()))?;
+            let pivot = b[pivot_row * m + col];
+            if pivot.abs() < SINGULAR_PIVOT {
+                return None;
+            }
+            for k in 0..m {
+                b.swap(col * m + k, pivot_row * m + k);
+                inv.swap(col * m + k, pivot_row * m + k);
+            }
+            for k in 0..m {
+                b[col * m + k] /= pivot;
+                inv[col * m + k] /= pivot;
+            }
+            for r in (0..m).filter(|&r| r != col) {
+                let f = b[r * m + col];
+                if f != 0.0 {
+                    for k in 0..m {
+                        b[r * m + k] -= f * b[col * m + k];
+                        inv[r * m + k] -= f * inv[col * m + k];
+                    }
+                }
+            }
+        }
+        Some(Self { m, head, inv })
     }
 
     /// `B⁻¹ a_j`(列 `j` を基底で表した係数)。

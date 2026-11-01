@@ -11,6 +11,7 @@
 | `lp.algorithm` | enum | `auto` | `auto \| simplex \| ipm` | experimental | 0.0.0 | LP のアルゴリズム(auto は simplex) |
 | `lp.ipm.method` | enum | `auto` | `auto \| affine_scaling \| path_following \| mehrotra` | experimental | 0.0.0 | 内点法の方式(auto は mehrotra) |
 | `lp.ipm.starting_point` | enum | `auto` | `auto \| ones \| mehrotra` | experimental | 0.0.0 | 主双対内点法の初期点(auto は mehrotra) |
+| `lp.simplex.method` | enum | `auto` | `auto \| primal \| dual` | experimental | 0.0.0 | 単体法の種類(auto は dual) |
 | `lp.simplex.pricing` | enum | `auto` | `auto \| bland \| dantzig \| partial \| devex` | experimental | 0.0.0 | 単体法の入る変数の選び方(auto は partial) |
 | `lp.simplex.reduced_costs` | enum | `auto` | `auto \| recompute \| update` | experimental | 0.0.0 | 単体法の被約費用の求め方(auto は recompute) |
 | `lp.scaling` | enum | `auto` | `auto \| off \| geometric \| equilibration` | experimental | 0.0.0 | 係数の尺度の調整(auto は geometric) |

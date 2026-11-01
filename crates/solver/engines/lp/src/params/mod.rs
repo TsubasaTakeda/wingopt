@@ -13,6 +13,8 @@ use wingopt_solver_api::{ParamKind, ParamSpec, ParamValue, Stability};
 
 /// アルゴリズムの選択(`auto` は単体法)。
 pub(crate) const ALGORITHM: &str = "lp.algorithm";
+/// 単体法の種類(主・双対)。
+pub(crate) const SIMPLEX_METHOD: &str = "lp.simplex.method";
 /// 単体法の pricing の選択。
 pub(crate) const SIMPLEX_PRICING: &str = "lp.simplex.pricing";
 /// 単体法の被約費用の求め方。
@@ -67,7 +69,7 @@ const fn feature(
 }
 
 /// LP エンジンのパラメータ。
-pub static PARAMS: [ParamSpec; 9] = [
+pub static PARAMS: [ParamSpec; 10] = [
     choice(
         ALGORITHM,
         &["auto", "simplex", "ipm"],
@@ -86,6 +88,12 @@ pub static PARAMS: [ParamSpec; 9] = [
         &["auto", "ones", "mehrotra"],
         "主双対内点法の初期点(auto は mehrotra)",
         "ones は z = s = 1、y = 0(ベース)、mehrotra は最小ノルムの解を正の側へずらした点。affine_scaling には効かない。",
+    ),
+    choice(
+        SIMPLEX_METHOD,
+        &["auto", "primal", "dual"],
+        "単体法の種類(auto は dual)",
+        "primal は主単体法(第 1 段階 → 第 2 段階、ベース)、dual は双対単体法(双対実行可能な基底から始め、第 1 段階が         要らない。始められなければ primal で解く)。",
     ),
     choice(
         SIMPLEX_PRICING,

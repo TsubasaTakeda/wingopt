@@ -22,6 +22,7 @@ Params = dict[str, bool | int | float | str]
 # ベース(工夫なし)。各方式は、ここに工夫を 1 つ足したもの
 SIMPLEX: Params = {
     "lp.algorithm": "simplex",
+    "lp.simplex.method": "primal",
     "lp.simplex.pricing": "bland",
     "lp.simplex.reduced_costs": "recompute",
     "lp.scaling": "off",
@@ -33,6 +34,7 @@ VARIANTS: list[tuple[str, Params]] = [
     ("simplex.dantzig", {**SIMPLEX, "lp.simplex.pricing": "dantzig"}),
     ("simplex.partial", {**SIMPLEX, "lp.simplex.pricing": "partial"}),
     ("simplex.devex", {**SIMPLEX, "lp.simplex.pricing": "devex"}),
+    ("simplex.dual", {**SIMPLEX, "lp.simplex.method": "dual"}),
     (
         "simplex.dantzig+update",
         {**SIMPLEX, "lp.simplex.pricing": "dantzig", "lp.simplex.reduced_costs": "update"},

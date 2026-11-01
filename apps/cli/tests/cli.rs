@@ -155,6 +155,7 @@ fn params_markdown_lists_registered_params() {
     for id in [
         "lp.ipm.starting_point",
         "lp.simplex.reduced_costs",
+        "lp.simplex.method",
         "lp.scaling",
         "lp.presolve.redundant_rows",
         "lp.presolve.forcing_rows",

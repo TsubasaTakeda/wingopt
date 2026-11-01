@@ -1,11 +1,13 @@
-//! 上下限付き変数の改訂単体法(主単体法・2 段階)の反復。
+//! 上下限付き変数の改訂単体法:主単体法(`primal.rs`)と双対単体法(`dual.rs`)、共通の部品と開始の基底。
 //!
-//! 第 1 段階は基底変数の実行不能量の和を最小化し(費用は外れた向きに ±1)、0 になったら第 2 段階で本来の費用を
-//! 最小化する。1 反復は「被約費用(`lp.simplex.reduced_costs`)→ 入る変数(`lp.simplex.pricing`)→ 比の検定 → 更新」。
-//! Devex と被約費用の更新は、枢軸行 `α_r·` を共有する。関連:`pricing.rs`、`reduced.rs`、`ratio.rs`、`basis.rs`。
+//! 開始の基底は、渡された基底([`LpBasis`]。MIP の子ノードの再最適化など)か、スラックだけの基底。双対単体法は
+//! 開始の基底が双対実行可能なときだけ使い、そうでなければ主単体法に切り替える。
+//! 関連:`basis.rs`(B⁻¹)、`pricing.rs`、`reduced.rs`、`ratio.rs`、`../standard_form.rs`。
 
 mod basis;
+mod dual;
 mod pricing;
+mod primal;
 mod ratio;
 mod reduced;
 
@@ -13,13 +15,19 @@ pub use pricing::Pricing;
 pub use reduced::ReducedCosts;
 
 use crate::SimplexOptions;
-use crate::run::{Limits, LpStatus, Run};
+use crate::run::{Limits, Run};
 use crate::standard_form::StandardForm;
-use crate::tolerance::{DEGENERATE_BEFORE_BLAND, PRIMAL_FEASIBILITY, iteration_cap};
-use basis::Basis;
-use pricing::Pricer;
-use ratio::Step;
-use reduced::Reduced;
+use crate::tolerance::DUAL_FEASIBILITY;
+pub(crate) use basis::Basis;
+
+/// 単体法の種類。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SimplexMethod {
+    /// 主単体法(第 1 段階 → 第 2 段階)。
+    Primal,
+    /// 双対単体法(開始の基底が双対実行可能なとき。そうでなければ主単体法)。
+    Dual,
+}
 
 /// 変数の状態。非基底変数は上下限のどちらか(自由変数は 0)に置く。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -34,111 +42,104 @@ pub(crate) enum VarState {
     Free,
 }
 
-/// 標準形を設定 `options` で解く。段階が切り替わるたびに `on_phase(名前, 反復回数)` を呼ぶ。
+/// 単体法の基底(標準形の全変数の状態と、位置ごとの基底変数)。別の上下限で解き直すときの開始点に使う。
+///
+/// 中身は標準形の添字に結びつくので、同じ係数の LP(上下限だけ違う)にしか使えない。presolve を使う設定では
+/// 縮小のされ方が変わるため、`solve_lp` は presolve を切ったときだけ基底を返し、受け取る。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LpBasis {
+    pub(crate) head: Vec<usize>,
+    pub(crate) state: Vec<VarState>,
+}
+
+/// 反復を始める状態:変数の状態・値と基底。
+pub(crate) struct Start {
+    pub(crate) state: Vec<VarState>,
+    pub(crate) x: Vec<f64>,
+    pub(crate) basis: Basis,
+}
+
+/// 標準形を設定 `options` で解く。`warm` があればその基底から始める。段階が切り替わるたびに `on_phase` を呼ぶ。
 pub(crate) fn solve(
     sf: &StandardForm,
     options: SimplexOptions,
+    warm: Option<&LpBasis>,
     limits: &Limits<'_>,
     mut on_phase: impl FnMut(&str, u64),
 ) -> Run {
-    let n_all = sf.vars();
-    let mut state = vec![VarState::Basic; n_all];
-    let mut x = vec![0.0; n_all];
-    for j in 0..sf.structurals {
-        (state[j], x[j]) = initial_nonbasic(sf.lower[j], sf.upper[j]);
+    let dual = options.method == SimplexMethod::Dual;
+    let start = warm
+        .and_then(|w| Start::from_basis(sf, w))
+        .unwrap_or_else(|| Start::slack(sf, dual));
+    if dual && dual_feasible(sf, &start) {
+        return dual::solve(sf, start, limits, on_phase);
     }
-    let mut basis = Basis::slack(sf);
-    recompute_basic(sf, &basis, &mut x);
-    let mut pricer = Pricer::new(options.pricing, n_all);
-    let mut reduced = Reduced::new(options.reduced_costs, n_all);
-
-    let cap = iteration_cap(sf.rows, n_all);
-    let (mut iterations, mut degenerate) = (0u64, 0u32);
-    let mut in_phase2 = false;
-    on_phase("simplex.phase1", 0);
-    let outcome = loop {
-        if let Some(stop) = limits.check(iterations, cap) {
-            break stop;
-        }
-
-        let phase1 = infeasibility(sf, &basis, &x) > PRIMAL_FEASIBILITY;
-        if !phase1 && !in_phase2 {
-            in_phase2 = true;
-            on_phase("simplex.phase2", iterations);
-        }
-        let cost = if phase1 {
-            phase1_cost(sf, &basis, &x)
-        } else {
-            sf.cost.clone()
-        };
-        reduced.prepare(sf, &basis, &cost, phase1);
-        let bland = degenerate > DEGENERATE_BEFORE_BLAND;
-        let Some(entering) = pricer.choose(sf, &state, |j| reduced.get(sf, &cost, j), bland) else {
-            break if phase1 {
-                LpStatus::Infeasible
-            } else {
-                LpStatus::Optimal
-            };
-        };
-
-        let alpha = basis.ftran(sf, entering.var);
-        let Some(step) = ratio::test(sf, &x, &basis.head, &alpha, entering) else {
-            break if phase1 {
-                LpStatus::Failed(
-                    "第 1 段階で歩幅が無限になりました(数値的な問題の可能性)".to_owned(),
-                )
-            } else {
-                LpStatus::Unbounded
-            };
-        };
-
-        let entering_var = entering.var;
-        x[entering_var] += entering.dir * step.t;
-        for (&b, &a) in basis.head.iter().zip(&alpha) {
-            x[b] -= entering.dir * a * step.t;
-        }
-        match step.step {
-            Step::Flip => {
-                let (s, v) = if entering.dir > 0.0 {
-                    (VarState::AtUpper, sf.upper[entering_var])
-                } else {
-                    (VarState::AtLower, sf.lower[entering_var])
-                };
-                (state[entering_var], x[entering_var]) = (s, v);
-            }
-            Step::Pivot {
-                row,
-                value,
-                leaves_as,
-            } => {
-                let leaving = basis.head[row];
-                // 枢軸行は基底を入れ替える前の B⁻¹ で作る
-                let pivot_row = (pricer.needs_pivot_row() || reduced.needs_pivot_row())
-                    .then(|| pivot_row(sf, &basis, row));
-                (state[leaving], x[leaving]) = (leaves_as, value);
-                state[entering_var] = VarState::Basic;
-                basis.replace(row, entering_var, &alpha);
-                if let Some(pivot_row) = pivot_row {
-                    pricer.after_pivot(&state, entering_var, leaving, &pivot_row);
-                    reduced.after_pivot(entering_var, &pivot_row);
-                }
-            }
-        }
-        iterations += 1;
-        // 進まない(退化した)枢軸が続いたら、巡回を防ぐため Bland の規則に切り替える(進んだら戻す)
-        degenerate = if step.t <= PRIMAL_FEASIBILITY {
-            degenerate + 1
-        } else {
-            0
-        };
-    };
-    // 枢軸ごとの更新で溜まった誤差を減らすため、非基底変数の値から基底変数の値を計算し直して返す
-    recompute_basic(sf, &basis, &mut x);
-    Run {
-        outcome,
-        x,
-        iterations,
+    if dual {
+        // 双対実行可能に始められない(費用の符号に合う側の上下限が無いなど)ので、主単体法で解く
+        on_phase("simplex.dual.not_dual_feasible", 0);
     }
+    primal::solve(sf, start, options, limits, on_phase)
+}
+
+impl Start {
+    /// スラックだけの基底。構造変数は非基底で、`dual` なら費用の符号に合う側の上下限(双対実行可能になる側)に、
+    /// そうでなければ下限(無ければ上限、どちらも無ければ 0)に置く。
+    fn slack(sf: &StandardForm, dual: bool) -> Self {
+        let n_all = sf.vars();
+        let mut state = vec![VarState::Basic; n_all];
+        let mut x = vec![0.0; n_all];
+        for j in 0..sf.structurals {
+            let (lb, ub, c) = (sf.lower[j], sf.upper[j], sf.cost[j]);
+            (state[j], x[j]) = if dual && c < 0.0 && ub.is_finite() {
+                (VarState::AtUpper, ub)
+            } else {
+                initial_nonbasic(lb, ub)
+            };
+        }
+        let basis = Basis::slack(sf);
+        recompute_basic(sf, &basis, &mut x);
+        Self { state, x, basis }
+    }
+
+    /// 渡された基底から始める。大きさが合わない・B が特異なら `None`(スラックの基底で始める)。
+    fn from_basis(sf: &StandardForm, warm: &LpBasis) -> Option<Self> {
+        if warm.state.len() != sf.vars() || warm.head.len() != sf.rows {
+            return None;
+        }
+        let basis = Basis::from_head(sf, warm.head.clone())?;
+        let mut state = warm.state.clone();
+        let mut x = vec![0.0; sf.vars()];
+        for (j, s) in state.iter_mut().enumerate() {
+            let (lb, ub) = (sf.lower[j], sf.upper[j]);
+            // 上下限が変わっていれば、新しい上下限に置き直す(置けなければ初期の置き方に戻す)
+            (*s, x[j]) = match *s {
+                VarState::Basic => (VarState::Basic, 0.0),
+                VarState::AtLower if lb.is_finite() => (VarState::AtLower, lb),
+                VarState::AtUpper if ub.is_finite() => (VarState::AtUpper, ub),
+                VarState::Free if lb.is_infinite() && ub.is_infinite() => (VarState::Free, 0.0),
+                _ => initial_nonbasic(lb, ub),
+            };
+        }
+        recompute_basic(sf, &basis, &mut x);
+        Some(Self { state, x, basis })
+    }
+}
+
+/// 基底が双対実行可能か:下限にある非基底変数は `d_j ≥ 0`、上限にあるものは `d_j ≤ 0`、自由なものは `d_j = 0`。
+fn dual_feasible(sf: &StandardForm, start: &Start) -> bool {
+    let c_basic: Vec<f64> = start.basis.head.iter().map(|&b| sf.cost[b]).collect();
+    let duals = start.basis.btran(&c_basic);
+    start.state.iter().enumerate().all(|(j, &s)| {
+        let d = sf.cost[j] - sf.dot_column(j, &duals);
+        let fixed = sf.upper[j] <= sf.lower[j];
+        match s {
+            VarState::Basic => true,
+            _ if fixed => true,
+            VarState::AtLower => d >= -DUAL_FEASIBILITY,
+            VarState::AtUpper => d <= DUAL_FEASIBILITY,
+            VarState::Free => d.abs() <= DUAL_FEASIBILITY,
+        }
+    })
 }
 
 /// 枢軸行 `α_r· = (B⁻¹)_r A`(全変数について。基底変数は 0、位置 `r` の基底変数は 1)。
@@ -171,26 +172,4 @@ fn recompute_basic(sf: &StandardForm, basis: &Basis, x: &mut [f64]) {
     for (&b, v) in basis.head.iter().zip(basis.solve(&rhs)) {
         x[b] = v;
     }
-}
-
-/// 基底変数が上下限を外れている量の和(第 1 段階の目的値)。
-fn infeasibility(sf: &StandardForm, basis: &Basis, x: &[f64]) -> f64 {
-    basis
-        .head
-        .iter()
-        .map(|&b| (sf.lower[b] - x[b]).max(x[b] - sf.upper[b]).max(0.0))
-        .sum()
-}
-
-/// 第 1 段階の費用:下限を下回る基底変数は −1、上限を上回る基底変数は +1、他は 0。
-fn phase1_cost(sf: &StandardForm, basis: &Basis, x: &[f64]) -> Vec<f64> {
-    let mut cost = vec![0.0; sf.vars()];
-    for &b in &basis.head {
-        if x[b] < sf.lower[b] - PRIMAL_FEASIBILITY {
-            cost[b] = -1.0;
-        } else if x[b] > sf.upper[b] + PRIMAL_FEASIBILITY {
-            cost[b] = 1.0;
-        }
-    }
-    cost
 }

@@ -37,13 +37,17 @@ fn detects(params: &[(&str, &str)]) -> bool {
     )
 }
 
-/// presolve を切ったとき、最初に通知される段の名前。
+/// presolve を切ったとき、最初に通知される段の名前(この問題集の LP は費用が 0 以上で、双対単体法から始められる)。
 fn first_phase(params: &[(&str, &str)]) -> &'static str {
-    match param(params, "lp.ipm.method") {
-        Some("affine_scaling") => "ipm.affine_scaling.phase1",
-        Some("path_following") => "ipm.path_following",
-        Some("mehrotra") => "ipm.mehrotra",
-        _ => "simplex.phase1",
+    match (
+        param(params, "lp.ipm.method"),
+        param(params, "lp.simplex.method"),
+    ) {
+        (Some("affine_scaling"), _) => "ipm.affine_scaling.phase1",
+        (Some("path_following"), _) => "ipm.path_following",
+        (Some("mehrotra"), _) => "ipm.mehrotra",
+        (_, Some("primal")) => "simplex.phase1",
+        _ => "simplex.dual",
     }
 }
 
@@ -373,6 +377,7 @@ fn events_name_the_algorithm_and_auto_is_resolved() {
         resolved,
         [
             ("lp.algorithm", "simplex".to_owned()),
+            ("lp.simplex.method", "dual".to_owned()),
             ("lp.simplex.pricing", "partial".to_owned()),
             ("lp.simplex.reduced_costs", "recompute".to_owned()),
             ("lp.scaling", "geometric".to_owned()),

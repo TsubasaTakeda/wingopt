@@ -10,7 +10,7 @@ flowchart LR
     data["LpData"] --> prep["prepare/<br/>presolve → 尺度の調整"]
     prep --> sf["standard_form.rs<br/>A x − s = 0"]
     sf --> select{"lp.algorithm"}
-    select -- simplex --> simplex["simplex/<br/>pricing・被約費用"]
+    select -- simplex --> simplex["simplex/<br/>主・双対・pricing"]
     select -- ipm --> ipm["ipm/<br/>方式・初期点"]
     simplex --> run["run.rs<br/>Run"]
     ipm --> run
@@ -34,11 +34,13 @@ flowchart LR
 | `src/prepare/postsolve.rs` | 縮小した LP の解を元の変数へ戻す |
 | `src/prepare/scaling.rs` | 尺度の調整(幾何平均・最大値)と解の戻し |
 | `src/tolerance.rs` | 許容誤差と反復の上限 |
-| `src/simplex/mod.rs` | 単体法の反復(2 段階) |
+| `src/simplex/mod.rs` | 単体法の入口:開始の基底(スラック・渡された基底)と、主・双対の切り替え |
+| `src/simplex/primal.rs` | 主単体法の反復(2 段階) |
+| `src/simplex/dual.rs` | 双対単体法の反復(出る変数・双対の比の検定) |
 | `src/simplex/pricing.rs` | 入る変数の選択(Bland・Dantzig・部分 pricing・Devex) |
 | `src/simplex/reduced.rs` | 被約費用の求め方(計算し直す・更新する) |
 | `src/simplex/ratio.rs` | 比の検定(出る変数と歩幅) |
-| `src/simplex/basis.rs` | 基底と密な基底逆行列の更新 |
+| `src/simplex/basis.rs` | 基底と密な基底逆行列(更新と、渡された基底からの作り直し) |
 | `src/ipm/mod.rs` | 内点法の入口と共通の小さな計算 |
 | `src/ipm/form.rs` | 内点法の形 `Mz = b, z ≥ 0` への変換と戻し |
 | `src/ipm/affine.rs` | アフィンスケーリング法(2 段階、丸め誤差の補正) |
@@ -50,4 +52,5 @@ flowchart LR
 | `tests/variants/mod.rs` | テストで共有する方式の一覧(ベース + 工夫 1 つ)と設定の作り方 |
 | `tests/conformance.rs` | 共通の問題集を全方式で解くテスト(presolve の規則の効果テストを含む) |
 | `tests/random.rs` | 生成した LP で全方式の結果を突き合わせるテスト(尺度のばらつき・工夫の効果テストを含む) |
+| `tests/warm_start.rs` | 基底からの解き直し(`solve_lp_from`)のテスト |
 | `tests/factory.rs` | ファクトリ・パラメータ・Capability のテスト |

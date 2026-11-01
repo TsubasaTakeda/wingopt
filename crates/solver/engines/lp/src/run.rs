@@ -10,6 +10,7 @@ use wingopt_solver_api::StopToken;
 
 use crate::params::{LpAlgorithm, LpConfig};
 use crate::prepare::{Preparation, prepare};
+use crate::simplex::{Basis, LpBasis, VarState};
 use crate::standard_form::StandardForm;
 use crate::{LpData, ipm, simplex};
 
@@ -45,6 +46,8 @@ pub struct LpSolution {
     pub iterations: u64,
     /// 判定の理由(presolve が判定したときなど)。
     pub reason: Option<String>,
+    /// 最後の基底(単体法で、presolve を切ったときだけ)。同じ係数の LP を解き直す [`solve_lp_from`] に渡せる。
+    pub basis: Option<LpBasis>,
 }
 
 /// 反復を止める条件。
@@ -75,12 +78,50 @@ pub(crate) struct Run {
     pub(crate) outcome: LpStatus,
     pub(crate) x: Vec<f64>,
     pub(crate) iterations: u64,
+    /// 最後の基底(単体法だけ)。
+    pub(crate) basis: Option<LpBasis>,
+}
+
+impl Run {
+    /// 単体法の結果(最後の基底つき)。
+    pub(crate) fn with_basis(
+        outcome: LpStatus,
+        x: Vec<f64>,
+        iterations: u64,
+        basis: &Basis,
+        state: Vec<VarState>,
+    ) -> Self {
+        Self {
+            outcome,
+            x,
+            iterations,
+            basis: Some(LpBasis {
+                head: basis.head.clone(),
+                state,
+            }),
+        }
+    }
 }
 
 /// LP を解く。段階が切り替わるたびに `on_phase(名前, 反復回数)` を呼ぶ。
 pub fn solve_lp(
     data: &LpData,
     config: &LpConfig,
+    stop: &StopToken,
+    deadline: Option<Instant>,
+    on_phase: impl FnMut(&str, u64),
+) -> LpSolution {
+    solve_lp_from(data, config, None, stop, deadline, on_phase)
+}
+
+/// LP を、基底 `warm`(同じ係数で上下限だけ違う LP を解いたときの [`LpSolution::basis`])から解き直す。
+///
+/// 基底を使うのは単体法で presolve を切ったときだけ(presolve は縮小のされ方が上下限で変わり、添字が対応しない)。
+/// 双対単体法なら、上下限を変えた後でも双対実行可能性が保たれるので、数回の反復で解き直せる(MIP の子ノード)。
+pub fn solve_lp_from(
+    data: &LpData,
+    config: &LpConfig,
+    warm: Option<&LpBasis>,
     stop: &StopToken,
     deadline: Option<Instant>,
     mut on_phase: impl FnMut(&str, u64),
@@ -91,7 +132,9 @@ pub fn solve_lp(
         objective: None,
         iterations: 0,
         reason,
+        basis: None,
     };
+    let keeps_basis = !config.presolve.enabled;
     let prepared = match prepare(data, config.presolve, config.scaling, &mut on_phase) {
         Preparation::Ready(prepared) => prepared,
         Preparation::Decided(status, reason) => return finished(status, Some(reason)),
@@ -99,12 +142,17 @@ pub fn solve_lp(
     let sf = StandardForm::from_data(&prepared.data);
     let limits = Limits { deadline, stop };
     let run = match config.algorithm {
-        LpAlgorithm::Simplex(options) => simplex::solve(&sf, options, &limits, &mut on_phase),
+        LpAlgorithm::Simplex(options) => {
+            let warm = warm.filter(|_| keeps_basis);
+            simplex::solve(&sf, options, warm, &limits, &mut on_phase)
+        }
         LpAlgorithm::Ipm(options) => ipm::solve(&sf, options, &limits, &mut on_phase),
     };
+    let basis = run.basis.filter(|_| keeps_basis);
     if run.outcome != LpStatus::Optimal {
         return LpSolution {
             iterations: run.iterations,
+            basis,
             ..finished(run.outcome, None)
         };
     }
@@ -115,5 +163,6 @@ pub fn solve_lp(
         x,
         iterations: run.iterations,
         reason: None,
+        basis,
     }
 }

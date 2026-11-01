@@ -228,6 +228,12 @@ fn every_speedup_changes_the_work_or_keeps_the_path() {
     for (a, b) in updated.iter().zip(&base) {
         assert!((a - b).abs() <= 1e-7 * (1.0 + b.abs()), "{a} != {b}");
     }
+    let (dual, dual_work) = run_set("dual", &models);
+    let (bland, bland_work) = run_set("bland", &models);
+    assert_ne!(dual_work, bland_work, "双対単体法で作業量が変わらない");
+    for (a, b) in dual.iter().zip(&bland) {
+        assert!((a - b).abs() <= 1e-6 * (1.0 + b.abs()), "{a} != {b}");
+    }
     let (_, ones) = run_set("mehrotra", &models);
     let (_, start) = run_set("mehrotra+start", &models);
     assert_ne!(ones, start, "初期点で作業量が変わらない");

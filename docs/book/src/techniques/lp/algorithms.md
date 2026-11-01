@@ -7,7 +7,7 @@ flowchart LR
     data["LP"] --> pre["presolve<br/>lp.presolve・.redundant_rows・.forcing_rows"]
     pre --> scale["尺度の調整<br/>lp.scaling"]
     scale --> alg{"lp.algorithm"}
-    alg -- "simplex(auto)" --> sx["単体法<br/>lp.simplex.pricing<br/>lp.simplex.reduced_costs"]
+    alg -- "simplex(auto)" --> sx["単体法<br/>lp.simplex.method<br/>lp.simplex.pricing<br/>lp.simplex.reduced_costs"]
     alg -- ipm --> ipm["内点法<br/>lp.ipm.method<br/>lp.ipm.starting_point"]
     sx --> back["尺度を戻す → postsolve"]
     ipm --> back
@@ -24,7 +24,8 @@ flowchart LR
 | presolve | `lp.presolve.forcing_rows` | off | **on**(強制される行の変数を固定) | [LP:presolve](presolve.md) |
 | 尺度の調整 | `lp.scaling` | `off` | **`geometric`**・`equilibration` | [LP:尺度の調整](scaling.md) |
 | アルゴリズム | `lp.algorithm` | — | **`simplex`**・`ipm` | 下の各ページ |
-| 単体法 | `lp.simplex.pricing` | `bland` | `dantzig`・**`partial`**・`devex` | [LP:単体法](simplex.md) |
+| 単体法 | `lp.simplex.method` | `primal` | **`dual`**(始められなければ primal) | [LP:単体法](simplex.md) |
+| 単体法 | `lp.simplex.pricing` | `bland` | `dantzig`・**`partial`**・`devex`(主単体法の入る変数) | [LP:単体法](simplex.md) |
 | 単体法 | `lp.simplex.reduced_costs` | **`recompute`** | `update` | [LP:単体法](simplex.md) |
 | 内点法 | `lp.ipm.method` | `affine_scaling` | `path_following`・**`mehrotra`** | [LP:内点法](ipm.md) |
 | 内点法 | `lp.ipm.starting_point` | `ones` | **`mehrotra`** | [LP:内点法](ipm.md) |
@@ -46,7 +47,7 @@ flowchart LR
 
 | 確かめ方 | 場所 | 内容 |
 | --- | --- | --- |
-| 共通の問題集 | `crates/solver/engines/lp/tests/conformance.rs` | 手計算できる LP(最適・実行不能・非有界・退化・自由変数など)を全方式(ベース + 工夫 1 つの 12 方式 × presolve の有無)で解き、最適値と解を確かめる |
+| 共通の問題集 | `crates/solver/engines/lp/tests/conformance.rs` | 手計算できる LP(最適・実行不能・非有界・退化・自由変数など)を全方式(ベース + 工夫 1 つの 13 方式 × presolve の有無)で解き、最適値と解を確かめる |
 | 方式どうしの突き合わせ | `crates/solver/engines/lp/tests/random.rs` | シード付きで生成した LP 30 問を全方式で解き、目的値の一致(相対 1e-5)と実行可能性を確かめる。尺度のばらついた LP も解く |
 | 効果テスト | `crates/solver/engines/lp/tests/random.rs`・`conformance.rs` | 工夫を入れると作業量(反復回数)が変わること、被約費用の更新だけは同じ枢軸を選ぶこと、presolve の規則で反復が 0 回になることを確かめる |
 | 比較表 | `just lp-compare` | 例題(輸送問題・生産計画・栄養計画。`bindings/python/examples/lp_problems.py` に数式つき)をシード付きで作って全方式で解き、状態・目的値・反復回数・時間・基準(Bland の単体法)との差を表で出す(`--variants`・`--problems`・`--sizes`・`--seeds` で変えられる) |

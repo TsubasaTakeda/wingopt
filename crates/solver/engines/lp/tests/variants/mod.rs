@@ -1,6 +1,6 @@
 //! テストで共有する方式の一覧と設定の作り方。各方式は「ベース + 工夫 1 つ」で、工夫ごとに確かめられるようにする。
 //!
-//! ベースは単体法なら Bland・被約費用の計算し直し・尺度の調整なし、内点法なら初期点 ones・尺度の調整なし。
+//! ベースは単体法なら主単体法・Bland・被約費用の計算し直し・尺度の調整なし、内点法なら初期点 ones・尺度の調整なし。
 //! 関連:`../conformance.rs`、`../random.rs`。
 
 use std::collections::BTreeMap;
@@ -19,6 +19,7 @@ macro_rules! simplex {
     ($($k:literal => $v:literal),*) => {
         &[
             ("lp.algorithm", "simplex"),
+            ("lp.simplex.method", "primal"),
             ("lp.simplex.pricing", "bland"),
             ("lp.simplex.reduced_costs", "recompute"),
             ("lp.scaling", "off"),
@@ -40,7 +41,7 @@ macro_rules! ipm {
 }
 
 /// 全方式(ベース → 工夫を 1 つ足したもの → 既定の組み合わせ)。
-pub const VARIANTS: [Variant; 12] = [
+pub const VARIANTS: [Variant; 13] = [
     Variant {
         name: "bland",
         params: simplex!(),
@@ -68,6 +69,10 @@ pub const VARIANTS: [Variant; 12] = [
     Variant {
         name: "dantzig+equilibration",
         params: simplex!("lp.simplex.pricing" => "dantzig", "lp.scaling" => "equilibration"),
+    },
+    Variant {
+        name: "dual",
+        params: simplex!("lp.simplex.method" => "dual"),
     },
     Variant {
         name: "affine_scaling",

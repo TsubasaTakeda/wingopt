@@ -46,6 +46,9 @@ wingopt のドキュメント・コード・図で使う用語の正本です。
 | 式(Expr) | 形を持つ線形式の配列。演算子で組み立て、比較すると制約になる | `wingopt.Expr`、`ExprArray` | 変数オブジェクト、テンソル |
 | presolve・postsolve | 解き始める前に LP を等価な小さな LP に変換する前処理と、その解を元の変数へ戻す後処理 | `lp.presolve`、`presolve/` | 前処理だけ(第 1 段階と混同しない) |
 
+| 双対単体法 | 最適性条件(双対実行可能性)を保ったまま、上下限を外れた基底変数を 1 つずつ戻していく単体法 | `lp.simplex.method = dual`、`simplex/dual.rs` | 双対シンプレックス(表記を揃える) |
+| 双対実行可能 | 全ての非基底変数の被約費用が、置き場所(下限・上限・自由)に合った符号を持つこと | `dual_feasible` | 最適基底(主実行可能でもあるとは限らない) |
+| 基底からの解き直し | 上下限だけを変えた LP を、前の最適基底から解くこと(warm start) | `solve_lp_from`、`LpBasis` | ホットスタート |
 | 尺度の調整(scaling) | 行と列に正の倍率を掛けて、係数の大きさを 1 の近くにそろえる前処理 | `lp.scaling`、`prepare/scaling.rs` | 正規化(別の意味で使う) |
 | 部分 pricing | 列を区間に分け、改善する変数が見つかった区間の中だけで入る変数を選ぶ規則 | `lp.simplex.pricing = partial` | 部分価格付け |
 | Devex | 辺の長さを重みで近似し、正規化した被約費用で入る変数を選ぶ規則 | `lp.simplex.pricing = devex` | 近似最急辺(steepest edge と区別する) |

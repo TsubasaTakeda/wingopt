@@ -9,16 +9,18 @@ use wingopt_solver_api::{ParamKind, ParamValue, ParamValues};
 
 use super::{
     ALGORITHM, IPM_METHOD, IPM_STARTING_POINT, PARAMS, PRESOLVE, PRESOLVE_FORCING_ROWS,
-    PRESOLVE_REDUNDANT_ROWS, SCALING, SIMPLEX_PRICING, SIMPLEX_REDUCED_COSTS,
+    PRESOLVE_REDUNDANT_ROWS, SCALING, SIMPLEX_METHOD, SIMPLEX_PRICING, SIMPLEX_REDUCED_COSTS,
 };
 use crate::ipm::{Method as IpmMethod, StartingPoint};
 use crate::prepare::Scaling;
-use crate::simplex::{Pricing, ReducedCosts};
+use crate::simplex::{Pricing, ReducedCosts, SimplexMethod};
 
 /// 単体法の設定。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SimplexOptions {
-    /// 入る変数の選び方。
+    /// 主単体法か双対単体法か。
+    pub method: SimplexMethod,
+    /// 入る変数の選び方(主単体法)。
     pub pricing: Pricing,
     /// 被約費用の求め方。
     pub reduced_costs: ReducedCosts,
@@ -98,6 +100,10 @@ impl LpConfig {
             })
         } else {
             LpAlgorithm::Simplex(SimplexOptions {
+                method: match resolve(SIMPLEX_METHOD, "dual") {
+                    "primal" => SimplexMethod::Primal,
+                    _ => SimplexMethod::Dual,
+                },
                 // auto は just lp-compare の実測で決める(docs/book/src/techniques/lp/simplex.md の比較表)
                 pricing: match resolve(SIMPLEX_PRICING, "partial") {
                     "bland" => Pricing::Bland,
