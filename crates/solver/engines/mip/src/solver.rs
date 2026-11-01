@@ -94,7 +94,7 @@ impl Solver for MipSolver {
         let found = search(
             &data,
             &integer,
-            config.node_selection,
+            config,
             stop,
             deadline,
             |inc, work, nodes| {

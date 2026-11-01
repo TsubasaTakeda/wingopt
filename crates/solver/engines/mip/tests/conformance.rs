@@ -43,15 +43,25 @@ fn mip(vars: &[Var], rows: &[Row<'_>], objective: &[(u32, f64)], sense: Sense) -
     m
 }
 
-/// ノードの選び方の全段(ベース → 発展形)。
-const RULES: [&str; 3] = ["depth_first", "best_first", "hybrid"];
+/// 全方式:ノードの選び方の全段 × 子ノードの解き直しの有無。
+const RULES: [(&str, bool); 6] = [
+    ("depth_first", false),
+    ("best_first", false),
+    ("hybrid", false),
+    ("depth_first", true),
+    ("best_first", true),
+    ("hybrid", true),
+];
 
-/// `mip.node_selection = rule` の設定。
-fn options(rule: &str) -> SolveOptions {
-    let raw = BTreeMap::from([(
-        "mip.node_selection".to_owned(),
-        ParamValue::Enum(rule.to_owned().into()),
-    )]);
+/// `mip.node_selection = rule`、`mip.warm_start = warm` の設定。
+fn options((rule, warm): (&str, bool)) -> SolveOptions {
+    let raw = BTreeMap::from([
+        (
+            "mip.node_selection".to_owned(),
+            ParamValue::Enum(rule.to_owned().into()),
+        ),
+        ("mip.warm_start".to_owned(), ParamValue::Feature(warm)),
+    ]);
     let params = ParamRegistry::new(MipFactory.params())
         .unwrap()
         .validate(&raw)
@@ -70,7 +80,8 @@ fn solve(model: &Model, options: SolveOptions, stop: &StopToken) -> SolveOutcome
 
 fn assert_optimal(model: &Model, value: f64, x: Option<&[f64]>, label: &str) {
     for rule in RULES {
-        assert_optimal_with(model, value, x, &format!("{label}/{rule}"), options(rule));
+        let name = format!("{label}/{}/warm={}", rule.0, rule.1);
+        assert_optimal_with(model, value, x, &name, options(rule));
     }
 }
 
@@ -270,7 +281,7 @@ fn stop_token_and_time_limit_stop_the_search() {
 fn factory_declares_integer_capabilities_and_node_selection() {
     assert_eq!(MipFactory.id(), "wingopt.mip");
     let ids: Vec<_> = MipFactory.params().iter().map(|p| p.id).collect();
-    assert_eq!(ids, ["mip.node_selection"]);
+    assert_eq!(ids, ["mip.node_selection", "mip.warm_start"]);
     // 既定(auto)は hybrid を選び、その選択を resolved で返す
     let m = mip(&[BIN], &[], &[(0, 1.0)], Sense::Maximize);
     let out = solve(&m, SolveOptions::default(), &StopToken::default());

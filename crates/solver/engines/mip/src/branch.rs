@@ -1,17 +1,19 @@
-//! 分枝限定法の探索 [`search`]:各ノードの LP 緩和を `solve_lp` で最初から解き直す。
+//! 分枝限定法の探索 [`search`]:各ノードの LP 緩和を解く。`mip.warm_start` なら親の最適基底から双対単体法で
+//! 解き直し(`solve_lp_from`。presolve は切る)、そうでなければ最初から解く(ベース)。
 //!
 //! 次に調べるノードは [`NodeSelection`] で選ぶ:深さ優先(最後に作ったノード、ベース)・最良優先(下界が最小の
 //! ノード)・hybrid(暫定解が出るまで深さ優先、その後は最良優先)。ノードは変数の上下限だけを持つ。緩和の解で最初に整数でない整数変数 `x_j = v` を選び、`x_j ≤ ⌊v⌋`(先に探す)と
 //! `x_j ≥ ⌈v⌉` の 2 つに分ける。緩和の値が暫定値以上のノードは枝刈りする。値はすべて最小化の向きで扱う。
 //! 説明と数式は `docs/book/src/techniques/mip/branch-and-bound.md`。関連:`solver.rs`、`tolerance.rs`。
 
+use std::rc::Rc;
 use std::time::Instant;
 
 use wingopt_ir::Termination;
 use wingopt_solver_api::StopToken;
-use wingopt_solver_lp::{LpConfig, LpData, LpStatus, solve_lp};
+use wingopt_solver_lp::{LpBasis, LpConfig, LpData, LpStatus, solve_lp_from};
 
-use crate::params::NodeSelection;
+use crate::params::{MipConfig, NodeSelection};
 use crate::tolerance::{INTEGRALITY, PRUNE};
 
 /// 探索の終わり方。
@@ -54,6 +56,8 @@ struct Node {
     lower: Vec<f64>,
     upper: Vec<f64>,
     bound: f64,
+    /// 親の LP 緩和の最適基底(解き直しの開始点。2 つの子で共有する)。
+    basis: Option<Rc<LpBasis>>,
 }
 
 /// 分枝限定法で解く。`integer[j]` は変数 j が整数(0-1 を含む)か。暫定解が更新されるたびに
@@ -61,13 +65,16 @@ struct Node {
 pub(crate) fn search(
     data: &LpData,
     integer: &[bool],
-    rule: NodeSelection,
+    options: MipConfig,
     stop: &StopToken,
     deadline: Option<Instant>,
     mut on_incumbent: impl FnMut(&Incumbent, u64, u64),
 ) -> Search {
     let mut relaxation = data.clone();
-    let config = LpConfig::default();
+    let rule = options.node_selection;
+    // 解き直すときは、基底を受け渡せるよう LP 緩和の presolve を切る(ADR 0015)
+    let mut config = LpConfig::default();
+    config.presolve.enabled = !options.warm_start;
     let mut result = Search {
         end: End::Completed,
         incumbent: None,
@@ -92,7 +99,8 @@ pub(crate) fn search(
         }
         relaxation.lower.clone_from(&node.lower);
         relaxation.upper.clone_from(&node.upper);
-        let lp = solve_lp(&relaxation, &config, stop, deadline, |_, _| {});
+        let warm = node.basis.as_deref().filter(|_| options.warm_start);
+        let lp = solve_lp_from(&relaxation, &config, warm, stop, deadline, |_, _| {});
         result.iterations += lp.iterations;
         result.nodes += 1;
         let is_root = std::mem::take(&mut first);
@@ -134,14 +142,17 @@ pub(crate) fn search(
             Some(j) => {
                 let v = lp.x[j];
                 // 後に積んだ方を先に探す(最良優先でも下界が同じなら後の方)ので、x_j ≤ ⌊v⌋ を後に積む
+                let basis = lp.basis.map(Rc::new);
                 let mut up = Node {
                     lower: node.lower.clone(),
                     upper: node.upper.clone(),
                     bound: value,
+                    basis: basis.clone(),
                 };
                 up.lower[j] = v.ceil();
                 let mut down = Node {
                     bound: value,
+                    basis,
                     ..node
                 };
                 down.upper[j] = v.floor();
@@ -168,6 +179,7 @@ fn root_node(data: &LpData, integer: &[bool]) -> Option<Node> {
         lower,
         upper,
         bound: f64::NEG_INFINITY,
+        basis: None,
     })
 }
 

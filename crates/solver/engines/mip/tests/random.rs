@@ -94,12 +94,15 @@ fn enumerate(p: &Problem) -> f64 {
     }
 }
 
-/// `mip.node_selection = rule` の設定。
-fn options(rule: &str) -> SolveOptions {
-    let raw = BTreeMap::from([(
-        "mip.node_selection".to_owned(),
-        ParamValue::Enum(rule.to_owned().into()),
-    )]);
+/// `mip.node_selection = rule`、`mip.warm_start = warm` の設定。
+fn options(rule: &str, warm: bool) -> SolveOptions {
+    let raw = BTreeMap::from([
+        (
+            "mip.node_selection".to_owned(),
+            ParamValue::Enum(rule.to_owned().into()),
+        ),
+        ("mip.warm_start".to_owned(), ParamValue::Feature(warm)),
+    ]);
     let params = ParamRegistry::new(MipFactory.params())
         .unwrap()
         .validate(&raw)
@@ -110,9 +113,9 @@ fn options(rule: &str) -> SolveOptions {
     }
 }
 
-/// `mip.node_selection = rule` で解き、(最適値, LP の反復回数の合計, 最初の暫定解までのノード数) を返す。
-fn solve(model: &Model, rule: &str, label: &str) -> (f64, u64, u64) {
-    let mut solver = MipFactory.create(options(rule)).unwrap();
+/// 設定 (`rule`, `warm`) で解き、(最適値, LP の反復回数の合計, 最初の暫定解までのノード数) を返す。
+fn solve(model: &Model, rule: &str, warm: bool, label: &str) -> (f64, u64, u64) {
+    let mut solver = MipFactory.create(options(rule, warm)).unwrap();
     let mut observer = RecordingObserver::default();
     let out = solver.solve(model, &mut observer, &StopToken::default());
     assert_eq!(out.status, Status::Optimal, "{label}: {out:?}");
@@ -139,7 +142,7 @@ fn every_node_selection_matches_enumeration() {
             .enumerate()
         {
             let label = format!("seed {seed}/{rule}");
-            let (got, iterations, nodes) = solve(&model, rule, &label);
+            let (got, iterations, nodes) = solve(&model, rule, false, &label);
             assert!(
                 (got - expected).abs() <= TOL,
                 "{label}: {got} != {expected}"
@@ -155,5 +158,32 @@ fn every_node_selection_matches_enumeration() {
     assert_eq!(
         first[2], first[0],
         "暫定解が出るまでは深さ優先と同じ順に調べる"
+    );
+}
+
+/// 効果テスト:子ノードを親の基底から解き直すと、同じ最適値で LP の反復回数の合計が減る。
+#[test]
+fn warm_start_matches_enumeration_with_fewer_lp_iterations() {
+    let (mut from_scratch, mut from_parent) = (0u64, 0u64);
+    for seed in 1..=40u64 {
+        let rows = 1 + usize::try_from(seed % 4).unwrap();
+        let cols = 2 + usize::try_from(seed % 4).unwrap();
+        let problem = random_problem(seed, rows, cols);
+        let expected = enumerate(&problem);
+        let model = to_model(&problem);
+        for rule in ["depth_first", "best_first", "hybrid"] {
+            let label = format!("seed {seed}/{rule}/warm");
+            let (got, iterations, _) = solve(&model, rule, true, &label);
+            assert!(
+                (got - expected).abs() <= TOL,
+                "{label}: {got} != {expected}"
+            );
+            from_parent += iterations;
+            from_scratch += solve(&model, rule, false, &label).1;
+        }
+    }
+    assert!(
+        from_parent < from_scratch,
+        "解き直しで LP の反復が減らない: {from_parent} / {from_scratch}"
     );
 }

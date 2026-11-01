@@ -18,10 +18,13 @@ from mip_problems import PROBLEMS
 
 from wingopt import Config, NativeBackend
 
+# 各方式はベース(深さ優先・毎回最初から解く)に工夫を足したもの
 VARIANTS: list[tuple[str, dict[str, bool | int | float | str]]] = [
-    ("depth_first", {"mip.node_selection": "depth_first"}),
-    ("best_first", {"mip.node_selection": "best_first"}),
-    ("hybrid", {"mip.node_selection": "hybrid"}),
+    ("depth_first", {"mip.node_selection": "depth_first", "mip.warm_start": False}),
+    ("best_first", {"mip.node_selection": "best_first", "mip.warm_start": False}),
+    ("hybrid", {"mip.node_selection": "hybrid", "mip.warm_start": False}),
+    ("depth_first+warm", {"mip.node_selection": "depth_first", "mip.warm_start": True}),
+    ("hybrid+warm", {"mip.node_selection": "hybrid", "mip.warm_start": True}),
 ]
 
 HEADER = [

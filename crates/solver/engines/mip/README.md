@@ -1,6 +1,6 @@
 # wingopt-solver-mip
 
-MIP エンジンです。整数・0-1 変数を含む線形の問題を、分枝限定法で解きます。次に調べるノードは `mip.node_selection` で深さ優先(ベース)・最良優先・hybrid(発展形、既定)から選べます。各ノードの LP 緩和は wingopt-solver-lp の `solve_lp` を IR を経由せずに呼んで、最初から解き直します(ADR 0011)。ID は `wingopt.mip`。
+MIP エンジンです。整数・0-1 変数を含む線形の問題を、分枝限定法で解きます。次に調べるノードは `mip.node_selection` で深さ優先(ベース)・最良優先・hybrid(発展形、既定)から選べます。各ノードの LP 緩和は wingopt-solver-lp を IR を経由せずに呼んで解きます(ADR 0011)。`mip.warm_start`(既定は on)なら、親の最適基底から双対単体法で解き直します(`solve_lp_from`、ADR 0015)。ID は `wingopt.mip`。
 
 - 依存してよい先:wingopt-ir、wingopt-solver-api、wingopt-solver-lp(LP 緩和のため)。
 - 依存してはいけない先:他のエンジン・modeler・formats・verify・apps・bindings。
@@ -9,8 +9,8 @@ MIP エンジンです。整数・0-1 変数を含む線形の問題を、分枝
 flowchart LR
     model["Model"] --> data["LpData::from_model<br/>(根で 1 回)"]
     data --> search["branch.rs<br/>深さ優先 / 最良優先 / hybrid"]
-    search -- "ノードの上下限" --> lp["wingopt-solver-lp<br/>solve_lp"]
-    lp -- "緩和の解と値" --> search
+    search -- "ノードの上下限・親の基底" --> lp["wingopt-solver-lp<br/>solve_lp_from"]
+    lp -- "緩和の解・値・最適基底" --> search
     search --> solver["solver.rs<br/>SolveOutcome・イベント"]
 ```
 
@@ -22,7 +22,7 @@ flowchart LR
 | `src/lib.rs` | クレートの説明と公開項目 |
 | `src/params.rs` | パラメータの宣言と解釈(`MipConfig`。auto の解決もここ) |
 | `src/solver.rs` | ファクトリ(ID `wingopt.mip`)と Solver の実装(IR → 探索 → 結果とイベント) |
-| `src/branch.rs` | 分枝限定法の探索(ノードの選び方・分枝・枝刈り・暫定解) |
+| `src/branch.rs` | 分枝限定法の探索(ノードの選び方・子ノードの解き直し・分枝・枝刈り・暫定解) |
 | `src/tolerance.rs` | 整数性と枝刈りの許容誤差 |
 | `tests/conformance.rs` | 手計算できる問題集・イベント・中断・Capability のテスト |
-| `tests/random.rs` | 生成した小さな整数計画を全列挙と突き合わせるテスト(ノードの選び方の効果テストを含む) |
+| `tests/random.rs` | 生成した小さな整数計画を全列挙と突き合わせるテスト(ノードの選び方・解き直しの効果テストを含む) |

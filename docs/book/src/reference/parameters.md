@@ -24,3 +24,4 @@
 | ID | 型 | 既定値 | 範囲 | 安定性 | 追加版 | 説明 |
 | --- | --- | --- | --- | --- | --- | --- |
 | `mip.node_selection` | enum | `auto` | `auto \| depth_first \| best_first \| hybrid` | experimental | 0.0.0 | 分枝限定法で次に調べるノードの選び方(auto は hybrid) |
+| `mip.warm_start` | feature | `on` | `on \| off` | experimental | 0.0.0 | 子ノードの LP 緩和を、親の最適基底から双対単体法で解き直す |
