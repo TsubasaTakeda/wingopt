@@ -16,6 +16,7 @@ pub fn to_json(result: &RunResult) -> Value {
         "solution": o.solution,
         "levels": o.levels,
         "work": o.stats.work,
+        "nodes": o.stats.nodes,
         "violations": result.violations,
         "events": result.events,
         "run_info": result.info,

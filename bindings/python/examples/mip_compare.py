@@ -1,7 +1,7 @@
 """MIP の全手法(ノードの選び方の各段)を同じ問題で解き、結果を表で比べる(just mip-compare)。
 
 意味の分かる例題(ナップサック・施設配置・固定費付き生産計画。mip_problems.py)をシード付きで作り、各方式の
-状態・目的値・限界・ギャップ・LP の反復回数・求解時間と、先頭の方式(深さ優先)との目的値の差を出す。
+状態・目的値・限界・ギャップ・ノード数・LP 反復回数・時間と、先頭の方式(深さ優先)との差を出す。
 時間制限(--time-limit)で止まると状態が feasible / not_found になり、限界とギャップで進み具合を
 比べる。
 関連:mip_problems.py、compare_table.py、lp_compare.py。
@@ -30,12 +30,13 @@ HEADER = [
     "目的値",
     "限界",
     "ギャップ",
+    "ノード",
     "LP 反復",
     "時間 [ms]",
     "基準との差",
 ]
 # 数値の列は右寄せにする
-RIGHT_ALIGNED = {3, 4, 5, 6, 7, 8}
+RIGHT_ALIGNED = {3, 4, 5, 6, 7, 8, 9}
 
 
 def gap(value: float | None, bound: float | None) -> str:
@@ -57,6 +58,7 @@ def cells(name: str, variant: str, raw: dict[str, Any], reference: float | None)
         number(value, 2),
         number(bound, 2),
         gap(value, bound),
+        str(raw["nodes"]),
         str(raw["work"]),
         f"{secs * 1e3:.1f}",
         difference(value, reference),

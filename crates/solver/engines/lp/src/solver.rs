@@ -63,6 +63,7 @@ impl Solver for LpSolver {
         let event = |work, kind| Event {
             elapsed_secs: start.elapsed().as_secs_f64(),
             work,
+            nodes: None,
             kind,
         };
         let deadline = self.options.time_limit.map(|d| start + d);
@@ -77,6 +78,7 @@ impl Solver for LpSolver {
             levels: Vec::new(),
             stats: SolveStats {
                 work: lp.iterations,
+                nodes: None,
             },
             reason: lp.reason.clone(),
             resolved: resolved.clone(),

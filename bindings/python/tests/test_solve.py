@@ -161,5 +161,7 @@ def test_mip_engine_solves_a_knapsack_that_lp_rejects() -> None:
     assert raw["status"] == "optimal"
     assert raw["solution"]["values"] == [1.0, 1.0, 0.0]
     assert raw["levels"][0]["value"] == pytest.approx(9.0)
+    assert raw["nodes"] >= 1
+    assert all(e.get("nodes") is not None for e in raw["events"])
     with pytest.raises(wingopt.UnsupportedError):
         NativeBackend("wingopt.lp").solve(m.build(), Config())

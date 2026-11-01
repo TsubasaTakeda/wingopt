@@ -66,6 +66,7 @@ mod tests {
         Event {
             elapsed_secs: 0.0,
             work: 0,
+            nodes: None,
             kind: EventKind::Incumbent {
                 solution: Solution { values },
                 levels: Vec::new(),

@@ -80,6 +80,7 @@ class Event:
     elapsed_secs: float
     work: int
     detail: dict[str, Any] = field(default_factory=dict)
+    nodes: int | None = None  # 探索木のノード数(MIP など、ノードを数えるエンジンだけ)
 
 
 @dataclass(frozen=True)
@@ -109,6 +110,8 @@ class Log(Generic[Out]):
     events: list[Event]
     run_info: RunInfo
     output: Out | None = None
+    work: int = 0  # エンジン固有の作業量カウンタの最終値(LP の反復回数など)
+    nodes: int | None = None  # 探索木のノード数(MIP など、ノードを数えるエンジンだけ)
 
 
 Refiner = Callable[[Log[Any], Any], Log[Any]]
@@ -168,6 +171,8 @@ def from_native(raw: dict[str, Any], group_names: list[str]) -> Log[Any]:
         else [violation_from_native(v, group_names) for v in violations],
         events=[_event(e) for e in raw.get("events", [])],
         run_info=RunInfo(**raw["run_info"]),
+        work=int(raw.get("work", 0)),
+        nodes=raw.get("nodes"),
     )
 
 
@@ -188,4 +193,4 @@ def violation_from_native(raw: dict[str, Any], group_names: list[str]) -> Violat
 
 def _event(raw: dict[str, Any]) -> Event:
     detail = {k: v for k, v in raw["kind"].items() if k != "type"}
-    return Event(raw["kind"]["type"], raw["elapsed_secs"], raw["work"], detail)
+    return Event(raw["kind"]["type"], raw["elapsed_secs"], raw["work"], detail, raw.get("nodes"))

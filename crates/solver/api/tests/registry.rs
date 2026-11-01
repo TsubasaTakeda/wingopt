@@ -126,6 +126,7 @@ fn recording_observer_keeps_events_in_order() {
         observer.on_event(&Event {
             elapsed_secs: 0.0,
             work: i as u64,
+            nodes: None,
             kind: EventKind::Phase { name: name.into() },
         });
     }

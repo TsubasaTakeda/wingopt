@@ -17,6 +17,12 @@ pub struct Event {
     pub elapsed_secs: f64,
     /// エンジン固有の作業量カウンタ(反復回数など)。実行環境によらず再現する。
     pub work: u64,
+    /// 探索木のノード数(分枝限定法など、ノードを数えるエンジンだけ)。古い JSON には無いので省略できる。
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub nodes: Option<u64>,
     /// 出来事の内容。
     pub kind: EventKind,
 }

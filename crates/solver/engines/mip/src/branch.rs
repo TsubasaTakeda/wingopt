@@ -45,6 +45,8 @@ pub(crate) struct Search {
     pub(crate) open_bound: Option<f64>,
     /// 解いた LP 緩和の反復回数の合計(作業量カウンタ)。
     pub(crate) iterations: u64,
+    /// LP 緩和を解いたノードの数(根を含む。解かずに枝刈りしたノードは数えない)。
+    pub(crate) nodes: u64,
 }
 
 /// 探索木のノード:変数の上下限と、親の緩和の値(このノードの下界)。
@@ -54,14 +56,15 @@ struct Node {
     bound: f64,
 }
 
-/// 分枝限定法で解く。`integer[j]` は変数 j が整数(0-1 を含む)か。暫定解が更新されるたびに `on_incumbent` を呼ぶ。
+/// 分枝限定法で解く。`integer[j]` は変数 j が整数(0-1 を含む)か。暫定解が更新されるたびに
+/// `on_incumbent(暫定解, LP の反復回数の合計, ノード数)` を呼ぶ。
 pub(crate) fn search(
     data: &LpData,
     integer: &[bool],
     rule: NodeSelection,
     stop: &StopToken,
     deadline: Option<Instant>,
-    mut on_incumbent: impl FnMut(&Incumbent, u64),
+    mut on_incumbent: impl FnMut(&Incumbent, u64, u64),
 ) -> Search {
     let mut relaxation = data.clone();
     let config = LpConfig::default();
@@ -70,6 +73,7 @@ pub(crate) fn search(
         incumbent: None,
         open_bound: None,
         iterations: 0,
+        nodes: 0,
     };
     let Some(root) = root_node(data, integer) else {
         return result;
@@ -90,6 +94,7 @@ pub(crate) fn search(
         relaxation.upper.clone_from(&node.upper);
         let lp = solve_lp(&relaxation, &config, stop, deadline, |_, _| {});
         result.iterations += lp.iterations;
+        result.nodes += 1;
         let is_root = std::mem::take(&mut first);
         match lp.status {
             LpStatus::Optimal => {}
@@ -123,7 +128,7 @@ pub(crate) fn search(
                     x: rounded(lp.x, integer),
                     value,
                 };
-                on_incumbent(&incumbent, result.iterations);
+                on_incumbent(&incumbent, result.iterations, result.nodes);
                 result.incumbent = Some(incumbent);
             }
             Some(j) => {

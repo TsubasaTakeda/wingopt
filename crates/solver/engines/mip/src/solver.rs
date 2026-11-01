@@ -82,13 +82,14 @@ impl Solver for MipSolver {
                 Vec::new()
             }
         };
-        let event = |work, kind| Event {
+        let event = |work, nodes, kind| Event {
             elapsed_secs: start.elapsed().as_secs_f64(),
             work,
+            nodes: Some(nodes),
             kind,
         };
         let name = "mip.branch_and_bound".to_owned();
-        observer.on_event(&event(0, EventKind::Phase { name }));
+        observer.on_event(&event(0, 0, EventKind::Phase { name }));
         let deadline = self.options.time_limit.map(|d| start + d);
         let found = search(
             &data,
@@ -96,14 +97,14 @@ impl Solver for MipSolver {
             config.node_selection,
             stop,
             deadline,
-            |inc, work| {
+            |inc, work, nodes| {
                 let kind = EventKind::Incumbent {
                     solution: Solution {
                         values: inc.x.clone(),
                     },
                     levels: level(Some(inc.value), None),
                 };
-                observer.on_event(&event(work, kind));
+                observer.on_event(&event(work, nodes, kind));
             },
         );
         let value = found.incumbent.as_ref().map(|inc| inc.value);
@@ -145,6 +146,7 @@ impl Solver for MipSolver {
             levels,
             stats: SolveStats {
                 work: found.iterations,
+                nodes: Some(found.nodes),
             },
             reason,
             resolved,

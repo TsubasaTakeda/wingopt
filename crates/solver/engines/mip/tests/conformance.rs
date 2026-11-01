@@ -233,6 +233,14 @@ fn incumbents_improve_and_the_last_is_the_answer() {
         (out.levels[0].value.unwrap() - 12.0).abs() <= TOL,
         "{out:?}"
     );
+    // ノード数:イベントでは単調に増え、最終値は統計と一致する(分枝が要る問題なので根より多い)
+    let nodes: Vec<u64> = observer.events.iter().filter_map(|e| e.nodes).collect();
+    assert!(nodes.windows(2).all(|w| w[1] >= w[0]), "{nodes:?}");
+    let total = out.stats.nodes.unwrap();
+    assert!(
+        total > 1 && nodes.iter().all(|&n| n <= total),
+        "{total} {nodes:?}"
+    );
 }
 
 #[test]

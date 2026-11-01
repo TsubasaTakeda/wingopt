@@ -43,6 +43,8 @@ pub trait Solver {
 pub struct SolveStats {
     /// エンジン固有の作業量カウンタの最終値。
     pub work: u64,
+    /// 探索木のノード数(ノードを数えるエンジンだけ)。
+    pub nodes: Option<u64>,
 }
 
 /// 求解の結果。Log への変換は上位層で行う。

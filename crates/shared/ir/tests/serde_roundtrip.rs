@@ -32,6 +32,7 @@ fn event_and_violation_roundtrip_through_json() {
     let event = Event {
         elapsed_secs: 0.5,
         work: 42,
+        nodes: Some(7),
         kind: EventKind::Incumbent {
             solution: Solution {
                 values: vec![1.0, 0.0],

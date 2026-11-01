@@ -32,7 +32,8 @@
 | `reason` | エラーや中断の理由 |
 | `solution` | 解(`{"values": [...]}`)。無ければ `null` |
 | `levels` | レベルごとの `value` と `bound` |
-| `work` | エンジンの作業量カウンタ |
+| `work` | エンジンの作業量カウンタ(LP は反復回数、MIP は LP 緩和の反復回数の合計) |
+| `nodes` | 探索木のノード数(MIP のみ。LP 緩和を解いたノードの数)。数えないエンジンでは `null` |
 | `violations` | 最終解の違反。未検証なら `null` |
-| `events` | 求解中のイベント |
+| `events` | 求解中のイベント。各イベントは経過秒数 `elapsed_secs`・作業量 `work`・(MIP なら)ノード数 `nodes` を持つ |
 | `run_info` | 実行情報(エンジン ID・求解時間・検証モード・検証時間など) |
