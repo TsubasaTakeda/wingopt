@@ -49,6 +49,7 @@ wingopt のドキュメント・コード・図で使う用語の正本です。
 | ベース・発展形 | アルゴリズムの最も単純な形と、工夫を 1 つずつ足した形 | `lp.ipm.method` など | 標準版・改良版 |
 | 式(Expr) | 形を持つ線形式の配列。演算子で組み立て、比較すると制約になる | `wingopt.Expr`、`ExprArray` | 変数オブジェクト、テンソル |
 | presolve・postsolve | 解き始める前に LP を等価な小さな LP に変換する前処理と、その解を元の変数へ戻す後処理 | `lp.presolve`、`presolve/` | 前処理だけ(第 1 段階と混同しない) |
+| 暗黙の整数変数 | 連続変数だが、最適解では必ず整数を取れる変数(箱詰めの最大の積載量など)。目的値の整数性の判定に数える | `mip/src/implied.rs` | implied integer |
 | 平行な行 | 項が定数倍の 2 行。範囲を重ねて 1 行にまとめられる(presolve の規則) | `lp.presolve.parallel_rows`、`prepare/parallel.rs` | parallel rows |
 
 | 双対単体法 | 最適性条件(双対実行可能性)を保ったまま、上下限を外れた基底変数を 1 つずつ戻していく単体法 | `lp.simplex.method = dual`、`simplex/dual.rs` | 双対シンプレックス(表記を揃える) |

@@ -1,10 +1,11 @@
-//! 目的値の整数性による限界の切り上げ([`BoundRounding`])。目的値が「定数項 + 整数」にしかならない問題で、
-//! LP 緩和の限界 `z` を `c₀ + ⌈z − c₀⌉` に強める(`mip.objective_integrality`)。
+//! 目的値の整数性による限界の切り上げ([`BoundRounding`])。目的値が「定数項 + 整数」にしかならない問題(暗黙の
+//! 整数変数も数える。`implied.rs`)で、LP 緩和の限界 `z` を `c₀ + ⌈z − c₀⌉` に強める(`mip.objective_integrality`)。
 //!
 //! 説明と数式は `docs/book/src/techniques/mip/branch-and-bound.md`。関連:`branch.rs`(使う側)、`tolerance.rs`。
 
 use wingopt_solver_lp::LpData;
 
+use crate::implied::implied_integer;
 use crate::tolerance::{BOUND_ROUNDING, OBJECTIVE_INTEGRALITY};
 
 /// 限界の切り上げ。目的値が `offset + 整数` に限られるときだけ `offset` を持つ。
@@ -14,16 +15,18 @@ pub(crate) struct BoundRounding {
 }
 
 impl BoundRounding {
-    /// `enabled` で、かつ目的値が整数の刻みになる(整数変数の費用が全て整数、連続変数の費用が全て 0)ときに有効。
+    /// `enabled` で、かつ目的値が整数の刻みになる(整数変数と暗黙の整数変数(`implied.rs`)の費用が全て整数、
+    /// 残りの連続変数の費用が全て 0)ときに有効。
     pub(crate) fn new(data: &LpData, integer: &[bool], enabled: bool) -> Self {
         let integral = |c: f64| (c - c.round()).abs() <= OBJECTIVE_INTEGRALITY;
-        let lattice = data
-            .cost
-            .iter()
-            .zip(integer)
-            .all(|(&c, &is_int)| if is_int { integral(c) } else { c == 0.0 });
+        let lattice = enabled
+            && data
+                .cost
+                .iter()
+                .zip(implied_integer(data, integer))
+                .all(|(&c, is_int)| if is_int { integral(c) } else { c == 0.0 });
         Self {
-            offset: (enabled && lattice).then_some(data.constant),
+            offset: lattice.then_some(data.constant),
         }
     }
 

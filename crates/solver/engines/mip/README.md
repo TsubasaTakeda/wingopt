@@ -25,6 +25,7 @@ flowchart LR
 | `src/branch.rs` | 分枝限定法の探索(ノードの選び方・子ノードの解き直し・分枝変数の選び方・枝刈り・暫定解) |
 | `src/heuristic.rs` | 丸めのヒューリスティック(丸めた点が実行可能か確かめる) |
 | `src/bound.rs` | 目的値の整数性による限界の切り上げ(`mip.objective_integrality`) |
+| `src/implied.rs` | 暗黙の整数変数の検出(目的値の整数性の判定に数える) |
 | `src/tolerance.rs` | 整数性・枝刈り・丸めの許容誤差 |
 | `tests/conformance.rs` | 手計算できる問題集・イベント・中断・Capability のテスト |
 | `tests/random.rs` | 生成した小さな整数計画を全列挙と突き合わせるテスト(ノードの選び方・解き直し・分枝変数・丸め・目的値の整数性の効果テストを含む) |

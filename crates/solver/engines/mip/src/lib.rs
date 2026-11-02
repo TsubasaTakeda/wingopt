@@ -7,6 +7,7 @@
 mod bound;
 mod branch;
 mod heuristic;
+mod implied;
 mod params;
 mod solver;
 mod tolerance;

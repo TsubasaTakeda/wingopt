@@ -282,3 +282,86 @@ fn objective_integrality_matches_enumeration_with_fewer_nodes() {
         "目的値の整数性でノードが減らない: {rounded_up} / {plain}"
     );
 }
+
+/// 箱詰め(品物 `sizes` を箱 `bins` 個に 1 つずつ入れ、最大の積載量 L を最小化)。L は連続変数で、
+/// `L − Σ_i s_i x[i,b] ≥ 0` からしか下限を受けないので暗黙の整数(MIP-3)。
+fn max_load_model(sizes: &[f64], bins: u32) -> Model {
+    let mut m = Model::default();
+    let n = u32::try_from(sizes.len()).unwrap();
+    for _ in 0..n * bins {
+        m.vars.push(VarKind::Binary, 0.0, 1.0).unwrap();
+    }
+    let load = VarId(n * bins);
+    m.vars
+        .push(VarKind::Continuous, 0.0, f64::INFINITY)
+        .unwrap();
+    let g = m.groups.push("rows").unwrap();
+    for i in 0..n {
+        let terms = (0..bins).map(|b| (VarId(i * bins + b), 1.0));
+        m.linear.push(g, terms, 0.0, 1.0, 1.0).unwrap();
+    }
+    for b in 0..bins {
+        let items = (0..n).map(|i| (VarId(i * bins + b), -sizes[i as usize]));
+        let terms = std::iter::once((load, 1.0)).chain(items);
+        m.linear.push(g, terms, 0.0, 0.0, f64::INFINITY).unwrap();
+    }
+    m.objective.terms.push("load", [(load, 1.0)], 0.0).unwrap();
+    m.objective.levels.push(ObjectiveLevel {
+        weights: vec![(TermId(0), 1.0)],
+    });
+    m.objective.sense = Sense::Minimize;
+    m
+}
+
+/// 全ての割り当てを調べた、最大の積載量の最小値。
+fn min_max_load(sizes: &[f64], bins: usize) -> f64 {
+    let mut assign = vec![0usize; sizes.len()];
+    let mut best = f64::INFINITY;
+    loop {
+        let mut loads = vec![0.0; bins];
+        for (&b, &s) in assign.iter().zip(sizes) {
+            loads[b] += s;
+        }
+        best = best.min(loads.iter().copied().fold(0.0, f64::max));
+        let Some(i) = assign.iter().position(|&b| b + 1 < bins) else {
+            return best;
+        };
+        assign[i] += 1;
+        assign[..i].fill(0);
+    }
+}
+
+/// 効果テスト:連続変数の最大の積載量も暗黙の整数として目的値の整数性に数えるので、限界を切り上げてノードが減り、
+/// 全列挙と一致する。
+#[test]
+fn implied_integer_max_load_rounds_the_bound() {
+    let on = [("mip.objective_integrality", ParamValue::Feature(true))];
+    let (mut plain, mut rounded_up) = (0u64, 0u64);
+    for seed in 1..=10u64 {
+        let mut rng = Rng(seed.wrapping_mul(0xD1B5_4A32_D192_ED03) | 1);
+        let sizes: Vec<f64> = (0..7).map(|_| rng.int(3, 12)).collect();
+        let expected = min_max_load(&sizes, 3);
+        let model = max_load_model(&sizes, 3);
+        for (extra, total) in [(&[][..], &mut plain), (&on[..], &mut rounded_up)] {
+            let label = format!("seed {seed}/{extra:?}");
+            let options = options_with("best_first", false, extra);
+            let mut solver = MipFactory.create(options).unwrap();
+            let out = solver.solve(
+                &model,
+                &mut RecordingObserver::default(),
+                &StopToken::default(),
+            );
+            assert_eq!(out.status, Status::Optimal, "{label}: {out:?}");
+            let got = out.levels[0].value.unwrap();
+            assert!(
+                (got - expected).abs() <= TOL,
+                "{label}: {got} != {expected}"
+            );
+            *total += out.stats.nodes.unwrap();
+        }
+    }
+    assert!(
+        rounded_up < plain,
+        "暗黙の整数で限界を切り上げてもノードが減らない: {rounded_up} / {plain}"
+    );
+}
