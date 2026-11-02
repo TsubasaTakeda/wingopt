@@ -4,6 +4,8 @@
 //! 最小化する。1 反復は「被約費用(`lp.simplex.reduced_costs`)→ 入る変数(`lp.simplex.pricing`)→ 比の検定 → 更新」。
 //! Devex と被約費用の更新は、枢軸行 `α_r·` を共有する。関連:`mod.rs`、`pricing.rs`、`reduced.rs`、`ratio.rs`。
 
+use std::borrow::Cow;
+
 use super::pricing::Pricer;
 use super::ratio::{self, Step};
 use super::reduced::Reduced;
@@ -28,7 +30,7 @@ pub(super) fn solve(
         mut basis,
         ..
     } = start;
-    let mut pricer = Pricer::new(options.pricing, n_all);
+    let mut pricer = Pricer::new(options.pricing, &state);
     let mut reduced = Reduced::new(options.reduced_costs, n_all);
 
     let cap = iteration_cap(sf.rows, n_all);
@@ -46,9 +48,9 @@ pub(super) fn solve(
             on_phase("simplex.phase2", iterations);
         }
         let cost = if phase1 {
-            phase1_cost(sf, &basis.head, &x)
+            Cow::Owned(phase1_cost(sf, &basis.head, &x))
         } else {
-            sf.cost.clone()
+            Cow::Borrowed(sf.cost.as_slice())
         };
         reduced.prepare(sf, &basis, &cost, phase1);
         let bland = degenerate > DEGENERATE_BEFORE_BLAND;
@@ -91,6 +93,7 @@ pub(super) fn solve(
                 leaves_as,
             } => {
                 let leaving = basis.head[row];
+                pricer.before_pivot(&state, &basis.head, entering_var, &alpha);
                 // 枢軸行は基底を入れ替える前の B⁻¹ で作る
                 let pivot_row = (pricer.needs_pivot_row() || reduced.needs_pivot_row())
                     .then(|| pivot_row(sf, &basis, row));

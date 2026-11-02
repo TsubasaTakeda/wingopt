@@ -377,3 +377,21 @@ fn optimal_claims_are_feasible_on_degenerate_transport() {
         }
     }
 }
+
+/// 効果テスト:輸送問題(B⁻¹A の要素が 0・±1)でも Devex の重みが育ち、Dantzig より反復が少ない(LP-12:入る変数の
+/// 重みを推定値のまま使っていたため、比 `α_rj / α_rq` が ±1 の問題では重みが 1 のまま動かず、Dantzig と同じだった)。
+#[test]
+fn devex_weights_grow_on_transport() {
+    let models: Vec<Model> = (0..3u64)
+        .map(|seed| integer_transport(seed, 15, 15))
+        .collect();
+    let (dantzig, dantzig_work) = run_set("dantzig", &models);
+    let (devex, devex_work) = run_set("devex", &models);
+    assert!(
+        devex_work < dantzig_work,
+        "Devex {devex_work} 回、Dantzig {dantzig_work} 回"
+    );
+    for (a, b) in devex.iter().zip(&dantzig) {
+        assert!((a - b).abs() <= 1e-7 * (1.0 + b.abs()), "{a} != {b}");
+    }
+}

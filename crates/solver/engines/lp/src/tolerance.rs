@@ -63,6 +63,9 @@ pub(crate) const DEGENERATE_BEFORE_BLAND: u32 = 50;
 /// 双対の最急辺の重み `‖(B⁻¹)_r‖²` の下限(更新の丸め誤差で 0 や負にならないようにする)。
 pub(crate) const STEEPEST_EDGE_MIN_WEIGHT: f64 = 1e-12;
 
+/// Devex で、入る変数の持っていた重みが正確な重みのこれ倍を超えたら、基準の枠組みを張り直す(重みを 1 に戻す)。
+pub(crate) const DEVEX_RESET_RATIO: f64 = 3.0;
+
 /// 部分 pricing で列を分ける区間の数。
 pub(crate) const PARTIAL_PRICING_SEGMENTS: usize = 8;
 /// 被約費用を更新する方式で、単体乗数から計算し直す間隔(反復回数)。

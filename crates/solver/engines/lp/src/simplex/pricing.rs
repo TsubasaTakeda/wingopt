@@ -6,7 +6,7 @@
 
 use crate::simplex::VarState;
 use crate::standard_form::StandardForm;
-use crate::tolerance::{DUAL_FEASIBILITY, PARTIAL_PRICING_SEGMENTS};
+use crate::tolerance::{DEVEX_RESET_RATIO, DUAL_FEASIBILITY, PARTIAL_PRICING_SEGMENTS};
 
 /// 入る変数の選び方。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -28,25 +28,59 @@ pub(crate) struct Entering {
     pub(crate) dir: f64,
 }
 
-/// pricing の状態:Devex の重みと、部分 pricing で次に調べる位置。
+/// pricing の状態:Devex の重みと基準の枠組み、部分 pricing で次に調べる位置。
 pub(crate) struct Pricer {
     rule: Pricing,
     weights: Vec<f64>,
+    /// Devex の基準の枠組み(張ったときの非基底変数)。
+    reference: Vec<bool>,
     cursor: usize,
 }
 
 impl Pricer {
-    /// 全変数 `vars` 個の pricing を用意する(Devex の重みは 1 から始める)。
-    pub(crate) fn new(rule: Pricing, vars: usize) -> Self {
-        let weights = if rule == Pricing::Devex {
-            vec![1.0; vars]
-        } else {
-            Vec::new()
-        };
-        Self {
+    /// 変数の状態 `state` から pricing を用意する(Devex はその時点の非基底変数を基準の枠組みとし、重みを 1 にする)。
+    pub(crate) fn new(rule: Pricing, state: &[VarState]) -> Self {
+        let mut pricer = Self {
             rule,
-            weights,
+            weights: Vec::new(),
+            reference: Vec::new(),
             cursor: 0,
+        };
+        if rule == Pricing::Devex {
+            pricer.reset_reference(state);
+        }
+        pricer
+    }
+
+    fn reset_reference(&mut self, state: &[VarState]) {
+        self.weights = vec![1.0; state.len()];
+        self.reference = state.iter().map(|&s| s != VarState::Basic).collect();
+    }
+
+    /// 枢軸の前に、入る変数 `q` の重みを入る列 `alpha = B⁻¹ a_q` から正確に求める。
+    ///
+    /// `w_q = [q ∈ R] + Σ_{i: B_i ∈ R} α_iq²`(R は基準の枠組み)。持っていた重みが大きく外れていれば枠組みを張り直す。
+    pub(crate) fn before_pivot(
+        &mut self,
+        state: &[VarState],
+        head: &[usize],
+        q: usize,
+        alpha: &[f64],
+    ) {
+        if self.rule != Pricing::Devex {
+            return;
+        }
+        let exact = head
+            .iter()
+            .zip(alpha)
+            .filter(|&(&b, _)| self.reference[b])
+            .map(|(_, a)| a * a)
+            .sum::<f64>()
+            + if self.reference[q] { 1.0 } else { 0.0 };
+        if self.weights[q] > DEVEX_RESET_RATIO * exact {
+            self.reset_reference(state);
+        } else {
+            self.weights[q] = exact.max(1.0);
         }
     }
 

@@ -178,6 +178,14 @@ $$
 
 これは、正確な辺の長さの更新式 $\lVert \eta_j' \rVert^2 = \lVert \eta_j \rVert^2 - 2 \frac{\alpha_{rj}}{\alpha_{rq}} \eta_j^\top \eta_q + \left(\frac{\alpha_{rj}}{\alpha_{rq}}\right)^2 \lVert \eta_q \rVert^2$ のうち、内積の項を捨てて大きい方を取る近似です。枢軸行の計算は $O(\mathrm{nnz}(A) + m)$ です。
 
+**入る変数の重みは正確に求める**:基準の枠組み $\mathcal{R}$(張ったときの非基底変数)のもとでの辺の長さは、$\eta_q$ のうち $\mathcal{R}$ に属する成分の長さです。入る列 $\alpha_{\cdot q} = B^{-1} a_q$ は比の検定のために計算済みなので、枢軸の前に次の値で $w_q$ を置き換えてから上の更新に使います。
+
+$$
+w_q = [\,q \in \mathcal{R}\,] + \sum_{i:\ B_i \in \mathcal{R}} \alpha_{iq}^2
+$$
+
+これを使わず推定値の $w_q$ のまま更新すると、輸送問題のように $\alpha_{rj} / \alpha_{rq}$ が $0, \pm 1$ しか取らない問題では、重みが最初の 1 から動かず、Dantzig と同じ変数を選び続けます(wingopt-bench の LP-12。輸送 100×100 で、直す前は Dantzig と同じ 5,021 回、直した後は 871 回)。持っていた $w_q$ が正確な値の `DEVEX_RESET_RATIO` = 3 倍を超えたら、近似が崩れたとみなして、その時点の非基底変数で枠組みを張り直します(重みを全て 1 にする)。
+
 ## 被約費用の求め方
 
 <!-- wingopt:param lp.simplex.reduced_costs -->
@@ -210,15 +218,16 @@ $$
 
 | 方式 | 40×60 の反復回数 | 40×60 の時間 [ms] | 20×30 の時間 [ms] |
 | --- | --- | --- | --- |
-| Bland(ベース) | 12488 | 3166 | 220 |
-| Dantzig | 3378 | 1570 | 131 |
-| 部分 pricing | 2199 | **399** | **39** |
-| Devex | 3120 | 2341 | 179 |
-| Dantzig + 被約費用の更新 | 3378 | 1548 | 113 |
-| Dantzig + 尺度の調整(幾何平均) | 3428 | 1549 | 132 |
+| Bland(ベース) | 12488 | 1850 | 195 |
+| Dantzig | 3378 | 1369 | 137 |
+| 部分 pricing | 2199 | **245** | **38** |
+| Devex | **1249** | 564 | 69 |
+| Dantzig + 被約費用の更新 | 3378 | 1311 | 122 |
+| Dantzig + 尺度の調整(幾何平均) | 3428 | 1407 | 137 |
 
-- 部分 pricing は 1 反復の pricing の仕事が約 $1/8$ になり、時間は Dantzig の約 4 分の 1 でした。
-- Devex は反復回数を約 8% 減らしますが、枢軸行と重みの更新の分だけ 1 反復が重く、この大きさでは遅くなりました(行が多く退化の多い問題で効きやすい)。
+- 部分 pricing は 1 反復の pricing の仕事が約 $1/8$ になり、時間は Dantzig の約 5 分の 1 でした。
+- Devex は反復回数を Dantzig の約 37% に減らしますが、枢軸行と重みの更新の分だけ 1 反復が重く、時間は部分 pricing に及びませんでした。
+- wingopt-bench の大きい問題(リリースビルド、seed 0)では、部分 pricing と Devex の時間は問題によって分かれました:輸送 500×500 は 47.3 / 37.0 秒(50,486 / 6,552 回)、生産計画 200×52 は 14.7 / 12.7 秒、配合 1000×200 は 7.9 / 7.9 秒、利益最大化の輸送 500×500 は 1.7 / 10.2 秒。そのため主単体法の `auto` は部分 pricing のままです。
 - 尺度の調整は、係数の大きさが揃った例題では効果がありません(尺度のばらついた問題での頑健さのための工夫。[LP:尺度の調整](scaling.md))。
 
 ## 終了と結果
@@ -244,7 +253,7 @@ $$
 | 主単体法の反復と 2 段階 | `simplex/primal.rs` | 実行不能の判定 `PRIMAL_FEASIBILITY` = 1e-9 |
 | 双対単体法の反復 | `simplex/dual.rs`(説明は [LP:双対単体法](dual-simplex.md)) | 枢軸の下限 `PIVOT` = 1e-9 |
 | 開始の基底(スラック・渡された基底)と双対実行可能性の判定 | `simplex/mod.rs` | `DUAL_FEASIBILITY` = 1e-9 |
-| 入る変数(Bland・Dantzig・部分・Devex) | `simplex/pricing.rs` | 改善の判定 `DUAL_FEASIBILITY` = 1e-9、区間の数 `PARTIAL_PRICING_SEGMENTS` = 8 |
+| 入る変数(Bland・Dantzig・部分・Devex) | `simplex/pricing.rs`(`Pricer::choose`・`before_pivot`・`after_pivot`) | 改善の判定 `DUAL_FEASIBILITY` = 1e-9、区間の数 `PARTIAL_PRICING_SEGMENTS` = 8、Devex の枠組みの張り直し `DEVEX_RESET_RATIO` = 3 |
 | 被約費用(計算し直す・更新する) | `simplex/reduced.rs` | 計算し直す間隔 `REDUCED_COST_REFRESH` = 100 |
 | 退化が続いたときの Bland への切り替え | `simplex/mod.rs` | `DEGENERATE_BEFORE_BLAND` = 50 |
 | 比の検定 | `simplex/ratio.rs` | 枢軸の下限 `PIVOT` = 1e-9 |
