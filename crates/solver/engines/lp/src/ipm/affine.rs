@@ -8,8 +8,8 @@ use super::form::IpmForm;
 use super::{axpy, cholesky, dot, max_step, norm_inf};
 use crate::run::{Limits, LpStatus};
 use crate::tolerance::{
-    AFFINE_CORRECTION_ROUNDS, AFFINE_STEP_FRACTION, AFFINE_UNBALANCED_LIMIT, IPM_ITERATION_CAP,
-    IPM_TOLERANCE,
+    AFFINE_CORRECTION_ROUNDS, AFFINE_PROGRESS, AFFINE_STEP_FRACTION, AFFINE_UNBALANCED_LIMIT,
+    IPM_ITERATION_CAP, IPM_TOLERANCE,
 };
 
 /// 1 反復の結果。
@@ -18,8 +18,8 @@ enum Step {
     Moved,
     /// 収束した(射影した方向が十分小さく、等式のずれも許容内)。
     Converged,
-    /// 射影した方向は十分小さいが、等式のずれが許容を超えて残っている。
-    Unbalanced,
+    /// 射影した方向は十分小さいが、等式のずれ(値)が許容を超えて残っている。
+    Unbalanced(f64),
     /// 費用が下がり続ける向きに、どこまでも進める。
     Unbounded,
 }
@@ -61,13 +61,13 @@ pub(super) fn solve(
             match step(&aug, &cost, &mut x) {
                 Step::Moved => {}
                 // 収束したとき、人工変数が許容内まで下がっていれば実行可能な内点が得られている
-                Step::Converged | Step::Unbalanced
+                Step::Converged | Step::Unbalanced(_)
                     if x[n] * norm_inf(&residual) <= feasible_enough =>
                 {
                     break;
                 }
                 // 人工変数を 0 にできないまま止まった:実行可能な点が無い
-                Step::Converged | Step::Unbalanced | Step::Unbounded => {
+                Step::Converged | Step::Unbalanced(_) | Step::Unbounded => {
                     return (LpStatus::Infeasible, x[..n].to_vec(), iterations);
                 }
             }
@@ -76,8 +76,8 @@ pub(super) fn solve(
         z = x;
     }
     on_phase("ipm.affine_scaling.phase2", iterations);
-    // 目的は収束したが等式のずれが残った反復の数
-    let mut unbalanced = 0;
+    // 目的は収束したが等式のずれが残るとき:これまでの最小のずれと、ずれが十分に減らなかった反復の数
+    let (mut best, mut stalled) = (f64::INFINITY, 0);
     loop {
         if let Some(stop) = limits.check(iterations, IPM_ITERATION_CAP) {
             return (stop, z, iterations);
@@ -86,13 +86,17 @@ pub(super) fn solve(
         match step(form, &form.c, &mut z) {
             Step::Moved => {}
             Step::Converged => return (LpStatus::Optimal, z, iterations),
-            // 目的は収束したのに等式のずれが残る:補正を数回続け、それでも残れば止める。ずれが最適と申告して
-            // よい範囲かは、`run.rs` が元の問題で確かめる(収束の近くでは正規方程式の条件が悪く、丸めの誤差より
-            // 小さくはできない)
-            Step::Unbalanced => {
-                unbalanced += 1;
-                if unbalanced > AFFINE_UNBALANCED_LIMIT {
-                    return (LpStatus::Optimal, z, iterations);
+            // 目的は収束したのに等式のずれが残る:ずれが減り続ける間は補正を続け、十分に減らない反復が続いたら
+            // 止める。ずれが最適と申告してよい範囲かは、`run.rs` が元の問題で確かめる(収束の近くでは正規方程式の
+            // 条件が悪く、丸めの誤差より小さくはできない)
+            Step::Unbalanced(residual) => {
+                if residual < AFFINE_PROGRESS * best {
+                    (best, stalled) = (residual, 0);
+                } else {
+                    stalled += 1;
+                    if stalled > AFFINE_UNBALANCED_LIMIT {
+                        return (LpStatus::Optimal, z, iterations);
+                    }
                 }
             }
             Step::Unbounded => return (LpStatus::Unbounded, z, iterations),
@@ -140,7 +144,7 @@ fn step(form: &IpmForm, cost: &[f64], z: &mut [f64]) -> Step {
         return if residual <= feasible_enough {
             Step::Converged
         } else {
-            Step::Unbalanced
+            Step::Unbalanced(residual)
         };
     }
     let dz: Vec<f64> = d2.iter().zip(&reduced).map(|(d, r)| -d * r).collect();

@@ -21,7 +21,10 @@ pub(crate) const IPM_TOLERANCE: f64 = 1e-9;
 pub(crate) const AFFINE_STEP_FRACTION: f64 = 0.9;
 /// アフィンスケーリング法で、等式のずれを直す補正を同じ分解で繰り返す回数の上限(反復改良)。
 pub(crate) const AFFINE_CORRECTION_ROUNDS: usize = 3;
-/// アフィンスケーリング法で、目的は収束したのに等式のずれが残る反復がこれを超えたら、ずれを直すのを諦めて止める。
+/// アフィンスケーリング法で、目的は収束したのに等式のずれが残るとき、ずれがこれまでの最小のこの割合より小さく
+/// なれば「減っている」とみなす(減り続ける間は補正を続ける)。
+pub(crate) const AFFINE_PROGRESS: f64 = 0.5;
+/// アフィンスケーリング法で、ずれが減らない反復がこれを超えて続いたら、ずれを直すのを諦めて止める。
 pub(crate) const AFFINE_UNBALANCED_LIMIT: u32 = 5;
 /// パス追跡法の歩幅:境界までの距離に掛ける割合。
 pub(crate) const PATH_STEP_FRACTION: f64 = 0.99;
@@ -51,6 +54,9 @@ pub(crate) const SINGULAR_PIVOT: f64 = 1e-11;
 
 /// Dantzig の規則で、進まない(退化した)枢軸がこれだけ続いたら Bland の規則に切り替える。
 pub(crate) const DEGENERATE_BEFORE_BLAND: u32 = 50;
+
+/// 双対の最急辺の重み `‖(B⁻¹)_r‖²` の下限(更新の丸め誤差で 0 や負にならないようにする)。
+pub(crate) const STEEPEST_EDGE_MIN_WEIGHT: f64 = 1e-12;
 
 /// 部分 pricing で列を分ける区間の数。
 pub(crate) const PARTIAL_PRICING_SEGMENTS: usize = 8;

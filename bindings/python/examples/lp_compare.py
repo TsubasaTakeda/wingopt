@@ -25,6 +25,7 @@ SIMPLEX: Params = {
     "lp.simplex.method": "primal",
     "lp.simplex.pricing": "bland",
     "lp.simplex.reduced_costs": "recompute",
+    "lp.simplex.dual_pricing": "largest_infeasibility",
     "lp.scaling": "off",
 }
 IPM: Params = {"lp.algorithm": "ipm", "lp.ipm.starting_point": "ones", "lp.scaling": "off"}
@@ -35,6 +36,10 @@ VARIANTS: list[tuple[str, Params]] = [
     ("simplex.partial", {**SIMPLEX, "lp.simplex.pricing": "partial"}),
     ("simplex.devex", {**SIMPLEX, "lp.simplex.pricing": "devex"}),
     ("simplex.dual", {**SIMPLEX, "lp.simplex.method": "dual"}),
+    (
+        "simplex.dual+steepest_edge",
+        {**SIMPLEX, "lp.simplex.method": "dual", "lp.simplex.dual_pricing": "steepest_edge"},
+    ),
     (
         "simplex.dantzig+update",
         {**SIMPLEX, "lp.simplex.pricing": "dantzig", "lp.simplex.reduced_costs": "update"},

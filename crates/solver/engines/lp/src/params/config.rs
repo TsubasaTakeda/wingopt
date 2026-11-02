@@ -9,11 +9,12 @@ use wingopt_solver_api::{ParamKind, ParamValue, ParamValues};
 
 use super::{
     ALGORITHM, IPM_METHOD, IPM_STARTING_POINT, PARAMS, PRESOLVE, PRESOLVE_FORCING_ROWS,
-    PRESOLVE_REDUNDANT_ROWS, SCALING, SIMPLEX_METHOD, SIMPLEX_PRICING, SIMPLEX_REDUCED_COSTS,
+    PRESOLVE_REDUNDANT_ROWS, SCALING, SIMPLEX_DUAL_PRICING, SIMPLEX_METHOD, SIMPLEX_PRICING,
+    SIMPLEX_REDUCED_COSTS,
 };
 use crate::ipm::{Method as IpmMethod, StartingPoint};
 use crate::prepare::Scaling;
-use crate::simplex::{Pricing, ReducedCosts, SimplexMethod};
+use crate::simplex::{DualPricing, Pricing, ReducedCosts, SimplexMethod};
 
 /// 単体法の設定。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -22,6 +23,8 @@ pub struct SimplexOptions {
     pub method: SimplexMethod,
     /// 入る変数の選び方(主単体法)。
     pub pricing: Pricing,
+    /// 出る変数の選び方(双対単体法)。
+    pub dual_pricing: DualPricing,
     /// 被約費用の求め方。
     pub reduced_costs: ReducedCosts,
 }
@@ -110,6 +113,10 @@ impl LpConfig {
                     "dantzig" => Pricing::Dantzig,
                     "devex" => Pricing::Devex,
                     _ => Pricing::Partial,
+                },
+                dual_pricing: match resolve(SIMPLEX_DUAL_PRICING, "steepest_edge") {
+                    "largest_infeasibility" => DualPricing::LargestInfeasibility,
+                    _ => DualPricing::SteepestEdge,
                 },
                 reduced_costs: match resolve(SIMPLEX_REDUCED_COSTS, "recompute") {
                     "update" => ReducedCosts::Update,

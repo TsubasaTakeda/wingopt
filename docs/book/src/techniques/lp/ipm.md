@@ -84,7 +84,7 @@ $$
 z \leftarrow z + \gamma\,\alpha_{\max}\,\Delta z
 $$
 
-- **最適:** 尺度変換した方向の長さ $\lVert X r \rVert_1 \le \varepsilon (1 + \lvert c^\top z \rvert)$ で、**かつ**等式のずれ $\lVert b - M z \rVert_\infty \le \varepsilon (1 + \lVert b \rVert_\infty)$。極限では $z_j r_j \to 0$(相補性)になる。方向が十分小さくてもずれが残るうちは、下の補正を続ける(5 回まで。`AFFINE_UNBALANCED_LIMIT`)。
+- **最適:** 尺度変換した方向の長さ $\lVert X r \rVert_1 \le \varepsilon (1 + \lvert c^\top z \rvert)$ で、**かつ**等式のずれ $\lVert b - M z \rVert_\infty \le \varepsilon (1 + \lVert b \rVert_\infty)$。極限では $z_j r_j \to 0$(相補性)になる。方向が十分小さくてもずれが残るうちは、下の補正を続ける。ずれがそれまでの最小の半分(`AFFINE_PROGRESS` = 0.5)より小さくなる間は続け、そうならない反復が 5 回(`AFFINE_UNBALANCED_LIMIT`)を超えて続いたら止める。
 - **非有界:** $\Delta z \ge 0$ かつ $\Delta z \ne 0$ なら、$z + t\Delta z$ はすべての $t \ge 0$ で実行可能で、目的値は $-\lVert Xr\rVert^2 t$ だけ下がり続ける。
 
 ### 第 1 段階(実行可能な内点を作る)
@@ -114,7 +114,7 @@ $\delta$ は、尺度変換した空間でずれを最短で戻す向きです�
 
 そこで、補正の後にずれ $r_p$ を測り直し、許容を超えていれば同じ分解で補正を繰り返します(反復改良。3 回まで、`AFFINE_CORRECTION_ROUNDS`)。
 
-**退化した問題での限界**:最適解で値が 0 の基底変数がある(退化した)問題では、行の変数がそろって 0 に近づきます。すると分解のその向きが捨てられ(`CHOLESKY_TINY_PIVOT`)、補正では直せないずれが $10^{-7}$ 程度残ります。データが整数の輸送問題がその例です。補正を続けても残れば止め、最適と申告してよいかは [LP:アルゴリズムの選び方と比べ方](algorithms.md) の「最適と申告する条件」で決めます。主双対法(パス追跡法・Mehrotra 法)では、このずれは残りません。
+**退化した問題での限界**:最適解で値が 0 の基底変数がある(退化した)問題では、行の変数がそろって 0 に近づきます。すると分解のその向きが捨てられ(`CHOLESKY_TINY_PIVOT`)、補正では直せないずれが $10^{-7}$ 程度残ります。データが整数の輸送問題がその例です。ずれが減らなくなれば止め(回数で打ち切ると、ゆっくり減っている途中で止まる。wingopt-bench の LP-9 では輸送問題 300×300 が違反 1.1e-4 のまま止まっていた)、最適と申告してよいかは [LP:アルゴリズムの選び方と比べ方](algorithms.md) の「最適と申告する条件」で決めます。主双対法(パス追跡法・Mehrotra 法)では、このずれは残りません。
 
 | 輸送問題(データは整数、seed 0〜2) | 以前 | 今 |
 | --- | --- | --- |
@@ -273,7 +273,7 @@ $r_p$, $r_d$ は予測子と同じです。得た方向で、パス追跡法と�
 | 手順 | ファイル | 定数(`tolerance.rs`) |
 | --- | --- | --- |
 | 内点法の形への変換・戻し | `ipm/form.rs` | — |
-| アフィンスケーリング法 | `ipm/affine.rs` | `AFFINE_STEP_FRACTION` = 0.9、`AFFINE_CORRECTION_ROUNDS` = 3、`AFFINE_UNBALANCED_LIMIT` = 5 |
+| アフィンスケーリング法 | `ipm/affine.rs` | `AFFINE_STEP_FRACTION` = 0.9、`AFFINE_CORRECTION_ROUNDS` = 3、`AFFINE_PROGRESS` = 0.5、`AFFINE_UNBALANCED_LIMIT` = 5 |
 | 主双対法の共通部品(残差・停止・Newton 方向・歩幅) | `ipm/primal_dual.rs` | `PATH_STEP_FRACTION` = 0.99 |
 | パス追跡法 | `ipm/path.rs` | `PATH_CENTERING` = 0.1 |
 | Mehrotra 法 | `ipm/mehrotra.rs` | 予測子の歩幅の割合 1(境界まで) |

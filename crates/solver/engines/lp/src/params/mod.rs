@@ -17,6 +17,8 @@ pub(crate) const ALGORITHM: &str = "lp.algorithm";
 pub(crate) const SIMPLEX_METHOD: &str = "lp.simplex.method";
 /// 単体法の pricing の選択。
 pub(crate) const SIMPLEX_PRICING: &str = "lp.simplex.pricing";
+/// 双対単体法の出る変数の選び方。
+pub(crate) const SIMPLEX_DUAL_PRICING: &str = "lp.simplex.dual_pricing";
 /// 単体法の被約費用の求め方。
 pub(crate) const SIMPLEX_REDUCED_COSTS: &str = "lp.simplex.reduced_costs";
 /// 内点法の方式の選択。
@@ -69,7 +71,7 @@ const fn feature(
 }
 
 /// LP エンジンのパラメータ。
-pub static PARAMS: [ParamSpec; 10] = [
+pub static PARAMS: [ParamSpec; 11] = [
     choice(
         ALGORITHM,
         &["auto", "simplex", "ipm"],
@@ -93,7 +95,8 @@ pub static PARAMS: [ParamSpec; 10] = [
         SIMPLEX_METHOD,
         &["auto", "primal", "dual"],
         "単体法の種類(auto は dual)",
-        "primal は主単体法(第 1 段階 → 第 2 段階、ベース)、dual は双対単体法(双対実行可能な基底から始め、第 1 段階が         要らない。始められなければ primal で解く)。",
+        "primal は主単体法(第 1 段階 → 第 2 段階、ベース)、dual は双対単体法(双対実行可能な基底から始め、第 1 段階が\
+         要らない。始められなければ primal で解く)。",
     ),
     choice(
         SIMPLEX_PRICING,
@@ -101,6 +104,13 @@ pub static PARAMS: [ParamSpec; 10] = [
         "単体法の入る変数の選び方(auto は partial)",
         "bland は添字最小(ベース、巡回しない)、dantzig は被約費用が最大、partial は列を区間に分けて区間ごとに dantzig、\
          devex は辺の長さの近似で正規化した被約費用が最大。どれも退化が続くと一時的に bland。",
+    ),
+    choice(
+        SIMPLEX_DUAL_PRICING,
+        &["auto", "largest_infeasibility", "steepest_edge"],
+        "双対単体法の出る変数の選び方(auto は steepest_edge)",
+        "largest_infeasibility は上下限からのはみ出しが最大の基底変数(ベース)、steepest_edge は はみ出しの 2 乗を\
+         B⁻¹ の行のノルムの 2 乗で割った値が最大のもの(双対の最急辺。重みは Forrest–Goldfarb の式で更新)。",
     ),
     choice(
         SIMPLEX_REDUCED_COSTS,

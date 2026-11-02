@@ -2,15 +2,17 @@
 //!
 //! 開始の基底は、渡された基底([`LpBasis`]。MIP の子ノードの再最適化など)か、スラックだけの基底。双対単体法は
 //! 開始の基底が双対実行可能なときだけ使い、そうでなければ主単体法に切り替える。
-//! 関連:`basis.rs`(B⁻¹)、`pricing.rs`、`reduced.rs`、`ratio.rs`、`../standard_form.rs`。
+//! 関連:`basis.rs`(B⁻¹)、`pricing.rs`・`dual_pricing.rs`、`reduced.rs`、`ratio.rs`、`../standard_form.rs`。
 
 mod basis;
 mod dual;
+mod dual_pricing;
 mod pricing;
 mod primal;
 mod ratio;
 mod reduced;
 
+pub use dual_pricing::DualPricing;
 pub use pricing::Pricing;
 pub use reduced::ReducedCosts;
 
@@ -72,7 +74,7 @@ pub(crate) fn solve(
         .and_then(|w| Start::from_basis(sf, w))
         .unwrap_or_else(|| Start::slack(sf, dual));
     if dual && dual_feasible(sf, &start) {
-        return dual::solve(sf, start, limits, on_phase);
+        return dual::solve(sf, start, options.dual_pricing, limits, on_phase);
     }
     if dual {
         // 双対実行可能に始められない(費用の符号に合う側の上下限が無いなど)ので、主単体法で解く

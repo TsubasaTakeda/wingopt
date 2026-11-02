@@ -1,9 +1,10 @@
 //! 双対単体法(上下限付き変数)の反復。双対実行可能な基底(全ての非基底変数の被約費用が正しい符号)から始め、
 //! 双対実行可能性を保ったまま、主実行不能な基底変数を 1 つずつ上下限へ追い出す。主実行可能になれば最適。
 //!
-//! 1 反復は「出る変数(実行不能量が最大の基底変数)→ 枢軸行 → 双対の比の検定で入る変数 → 基底の入れ替え」。
-//! 第 1 段階は要らない。説明と数式は `docs/book/src/techniques/lp/simplex.md`。関連:`mod.rs`、`primal.rs`。
+//! 1 反復は「出る変数(`dual_pricing.rs` の規則)→ 枢軸行 → 双対の比の検定で入る変数 → 基底の入れ替え」。
+//! 第 1 段階は要らない。説明と数式は `docs/book/src/techniques/lp/dual-simplex.md`。関連:`mod.rs`、`primal.rs`。
 
+use super::dual_pricing::{DualPricing, DualWeights};
 use super::{Start, VarState, recompute_basic};
 use crate::run::{Limits, LpStatus, Run};
 use crate::standard_form::StandardForm;
@@ -19,10 +20,11 @@ struct Leaving {
     increase: bool,
 }
 
-/// 双対単体法で解く。`start` は双対実行可能であること(`mod.rs` の `dual_feasible` で確かめる)。
+/// 双対単体法で解く。`start` は双対実行可能であること(`mod.rs` の `dual_feasible` で確かめる)。出る変数は `rule` で選ぶ。
 pub(super) fn solve(
     sf: &StandardForm,
     start: Start,
+    rule: DualPricing,
     limits: &Limits<'_>,
     mut on_phase: impl FnMut(&str, u64),
 ) -> Run {
@@ -35,12 +37,13 @@ pub(super) fn solve(
     let cap = iteration_cap(sf.rows, n_all);
     let (mut iterations, mut degenerate) = (0u64, 0u32);
     on_phase("simplex.dual", 0);
+    let mut weights = DualWeights::new(rule, &basis);
     let outcome = loop {
         if let Some(stop) = limits.check(iterations, cap) {
             break stop;
         }
         let bland = degenerate > DEGENERATE_BEFORE_BLAND;
-        let Some(leaving) = choose_leaving(sf, &basis.head, &x, bland) else {
+        let Some(leaving) = choose_leaving(sf, &basis.head, &x, &weights, bland) else {
             break LpStatus::Optimal;
         };
         let c_basic: Vec<f64> = basis.head.iter().map(|&b| sf.cost[b]).collect();
@@ -55,6 +58,7 @@ pub(super) fn solve(
         if alpha[leaving.row].abs() < PIVOT {
             break LpStatus::Failed("双対単体法の枢軸が小さすぎます(数値的な問題)".to_owned());
         }
+        weights.update(&basis, leaving.row, &alpha);
         let out = basis.head[leaving.row];
         (state[out], x[out]) = (leaving.leaves_as, leaving.target);
         state[entering] = VarState::Basic;
@@ -71,8 +75,15 @@ pub(super) fn solve(
     Run::with_basis(outcome, x, iterations, &basis, state)
 }
 
-/// 実行不能量 `max(l − x, x − u)` が最大の基底変数(`bland` なら添字が最小のもの)。無ければ `None`(主実行可能)。
-fn choose_leaving(sf: &StandardForm, head: &[usize], x: &[f64], bland: bool) -> Option<Leaving> {
+/// 実行不能量 `max(l − x, x − u)` に `weights` で点数を付け、最大の基底変数(`bland` なら添字が最小のもの)。
+/// 無ければ `None`(主実行可能)。
+fn choose_leaving(
+    sf: &StandardForm,
+    head: &[usize],
+    x: &[f64],
+    weights: &DualWeights,
+    bland: bool,
+) -> Option<Leaving> {
     let mut best: Option<(Leaving, f64, usize)> = None;
     for (row, &b) in head.iter().enumerate() {
         let below = sf.lower[b] - x[b];
@@ -84,6 +95,7 @@ fn choose_leaving(sf: &StandardForm, head: &[usize], x: &[f64], bland: bool) -> 
         } else {
             continue;
         };
+        let amount = weights.score(row, amount);
         let better = best
             .as_ref()
             .is_none_or(|(_, a, v)| if bland { b < *v } else { amount > *a });

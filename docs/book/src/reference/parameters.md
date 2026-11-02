@@ -13,6 +13,7 @@
 | `lp.ipm.starting_point` | enum | `auto` | `auto \| ones \| mehrotra` | experimental | 0.0.0 | 主双対内点法の初期点(auto は mehrotra) |
 | `lp.simplex.method` | enum | `auto` | `auto \| primal \| dual` | experimental | 0.0.0 | 単体法の種類(auto は dual) |
 | `lp.simplex.pricing` | enum | `auto` | `auto \| bland \| dantzig \| partial \| devex` | experimental | 0.0.0 | 単体法の入る変数の選び方(auto は partial) |
+| `lp.simplex.dual_pricing` | enum | `auto` | `auto \| largest_infeasibility \| steepest_edge` | experimental | 0.0.0 | 双対単体法の出る変数の選び方(auto は steepest_edge) |
 | `lp.simplex.reduced_costs` | enum | `auto` | `auto \| recompute \| update` | experimental | 0.0.0 | 単体法の被約費用の求め方(auto は recompute) |
 | `lp.scaling` | enum | `auto` | `auto \| off \| geometric \| equilibration` | experimental | 0.0.0 | 係数の尺度の調整(auto は geometric) |
 | `lp.presolve` | feature | `on` | `on \| off` | experimental | 0.0.0 | 求解の前に presolve でモデルを縮小する(固定変数・空の行・単一要素の行・空の列) |
@@ -27,3 +28,4 @@
 | `mip.warm_start` | feature | `on` | `on \| off` | experimental | 0.0.0 | 子ノードの LP 緩和を、親の最適基底から双対単体法で解き直す |
 | `mip.branching` | enum | `auto` | `auto \| first \| most_fractional` | experimental | 0.0.0 | 分枝する変数の選び方(auto は most_fractional) |
 | `mip.rounding` | feature | `on` | `on \| off` | experimental | 0.0.0 | 丸めのヒューリスティック:各ノードの LP 解を丸め、実行可能なら暫定解にする |
+| `mip.objective_integrality` | feature | `on` | `on \| off` | experimental | 0.0.0 | 目的値が整数の刻みになる問題で、LP 緩和の限界を切り上げて枝刈りする |
