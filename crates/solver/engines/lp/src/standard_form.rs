@@ -88,14 +88,19 @@ impl StandardForm {
     /// ので、手間は ρ が触れる行の非ゼロの数に比例する(列ごとに内積を取ると、全ての非ゼロの数に比例する)。
     pub(crate) fn row_combination(&self, rho: &[f64]) -> Vec<f64> {
         let mut out = vec![0.0; self.vars()];
-        self.add_row_combination(rho, |j, v| out[j] += v);
+        let nonzeros = rho.iter().copied().enumerate().filter(|&(_, r)| r != 0.0);
+        self.add_row_combination(nonzeros, |j, v| out[j] += v);
         out
     }
 
-    /// `ρᵀ A` の項 `(変数 j, ρ_i a_ij)` を、ρ の非ゼロの行 i について順に渡す(同じ j が何度も来る)。
-    pub(crate) fn add_row_combination(&self, rho: &[f64], mut add: impl FnMut(usize, f64)) {
+    /// `ρᵀ A` の項 `(変数 j, ρ_i a_ij)` を、ρ の非ゼロ `(行 i, ρ_i)` について順に渡す(同じ j が何度も来る)。
+    pub(crate) fn add_row_combination(
+        &self,
+        rho: impl Iterator<Item = (usize, f64)>,
+        mut add: impl FnMut(usize, f64),
+    ) {
         let n = self.structurals;
-        for (i, &r) in rho.iter().enumerate().filter(|(_, r)| **r != 0.0) {
+        for (i, r) in rho {
             for k in self.row_start[i]..self.row_start[i + 1] {
                 add(self.row_col[k], r * self.row_val[k]);
             }

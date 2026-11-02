@@ -50,7 +50,11 @@ flowchart LR
 | `src/sparse/cholesky.rs` | 正規方程式の疎な Cholesky 分解(left-looking・最後の密な塊)と解法 |
 | `src/sparse/ordering.rs` | 最小次数の並べ替えと記号分解 |
 | `src/sparse/dense_cholesky.rs` | 密な Cholesky 分解(エンベロープの外を飛ばす)と前進・後退代入 |
-| `src/sparse/lu.rs` | 疎な LU 分解(Markowitz の枢軸選択)と FTRAN・BTRAN |
+| `src/sparse/lu.rs` | 疎な LU 分解の手順と L・U の持ち方 |
+| `src/sparse/lu_triangular.rs` | LU 分解の三角の部分(列・行の 1 要素)を数え上げで取る |
+| `src/sparse/lu_markowitz.rs` | LU 分解の核の消去(Markowitz の枢軸選択) |
+| `src/sparse/lu_solve.rs` | LU 分解を使う FTRAN・BTRAN(散布の形、超疎) |
+| `src/sparse/vector.rs` | 疎なベクトルの作業領域(値と非ゼロの位置の一覧) |
 | `src/ipm/mod.rs` | 内点法の入口と共通の小さな計算 |
 | `src/ipm/form.rs` | 内点法の形 `Mz = b, z ≥ 0` への変換と戻し(上限を行で足すか、列の上限として持つか) |
 | `src/ipm/affine.rs` | アフィンスケーリング法(2 段階、丸め誤差の補正) |

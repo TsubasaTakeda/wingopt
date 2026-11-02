@@ -3,6 +3,7 @@
 //! 列の多い問題では、枢軸行の非ゼロは全ての変数のごく一部なので、比の検定と被約費用の更新は非ゼロの位置だけを回す。
 //! 前の反復で触れた位置だけを 0 に戻し、長さ n + m のベクトルを毎回 0 で埋めない。関連:`dual.rs`、`../standard_form.rs`。
 
+use crate::sparse::SparseVector;
 use crate::standard_form::StandardForm;
 
 /// 枢軸行の値(全変数の長さ)と、非ゼロになりうる位置。
@@ -23,14 +24,14 @@ impl PivotRow {
     }
 
     /// `α_r· = ρ_r A` を作る(前の値は消す)。ρ の非ゼロの行だけを足し合わせる。
-    pub(super) fn fill(&mut self, sf: &StandardForm, rho: &[f64]) {
+    pub(super) fn fill(&mut self, sf: &StandardForm, rho: &SparseVector) {
         for &j in &self.touched {
             self.values[j] = 0.0;
             self.marked[j] = false;
         }
         self.touched.clear();
         let (values, touched, marked) = (&mut self.values, &mut self.touched, &mut self.marked);
-        sf.add_row_combination(rho, |j, v| {
+        sf.add_row_combination(rho.nonzeros(), |j, v| {
             if !marked[j] {
                 marked[j] = true;
                 touched.push(j);

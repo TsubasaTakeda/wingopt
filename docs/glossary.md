@@ -58,6 +58,8 @@ wingopt のドキュメント・コード・図で使う用語の正本です。
 | Devex | 辺の長さを重みで近似し、正規化した被約費用で入る変数を選ぶ規則 | `lp.simplex.pricing = devex` | 近似最急辺(steepest edge と区別する) |
 | 基準の枠組み | Devex の重みが測る辺の長さの成分を決める変数の集合。張ったときの非基底変数で、近似が崩れたら張り直す | `simplex/pricing.rs` の `reference` | reference framework |
 | LU 分解(基底の) | 基底 B を下三角 L と上三角 U の積に分けたもの。B⁻¹ を作らずに FTRAN・BTRAN を解く | `lp.simplex.factorization = lu`、`sparse/lu.rs` | LU 分解(行列一般と区別しないときはそのまま) |
+| 列の 1 要素・行の 1 要素 | LU 分解の途中の行列で、非ゼロが 1 つだけ残った列・行。枢軸にしても埋まりも値の更新も起きないので、数え上げだけで先に取る(三角の部分) | `sparse/lu_triangular.rs` | column singleton・row singleton |
+| 超疎(な解き方) | 右辺の非ゼロから L・U のグラフをたどり、答えの非ゼロになりうる位置だけを解く FTRAN・BTRAN | `sparse/lu_solve.rs`、`HYPERSPARSE_DIVISOR` | hypersparse(Gilbert–Peierls) |
 | FTRAN・BTRAN | 基底 B について `B x = b`(FTRAN)と `Bᵀ y = c`(BTRAN)を解く操作 | `Basis::ftran`・`Basis::btran` | 前進代入・後退代入(三角行列の解き方と区別する) |
 | 長い歩幅の比の検定 | 双対単体法の比の検定で、双対の目的の傾きが正の間は折れ点を越え、越えた変数を反対の上下限へ移す規則 | `lp.simplex.dual_ratio = bound_flipping`、`simplex/dual_ratio.rs` | bound flipping ratio test |
 | 双対の最急辺 | 双対単体法で、はみ出しの 2 乗を B⁻¹ の行のノルムの 2 乗で割った値が最大の基底変数を出す規則 | `lp.simplex.dual_pricing = steepest_edge`、`simplex/dual_pricing.rs` | dual Devex(近似とは区別する) |

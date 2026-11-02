@@ -2,8 +2,9 @@
 //! 双対実行可能性を保ったまま、主実行不能な基底変数を 1 つずつ上下限へ追い出す。主実行可能になれば最適。
 //!
 //! 1 反復は「出る変数(`dual_pricing.rs` の規則)→ 枢軸行(行方向の写しから)→ 双対の比の検定(`dual_ratio.rs`)で
-//! 入る変数と上下限を移す変数 → 基底の入れ替え」。被約費用は `reduced.rs`(更新か計算し直し)、基底変数の値は歩幅で
-//! 更新する。第 1 段階は要らない。説明と数式は `docs/book/src/techniques/lp/dual-simplex.md`。関連:`mod.rs`、`primal.rs`。
+//! 入る変数と上下限を移す変数 → 基底の入れ替え」。ρ・α は疎なベクトルで持ち、基底変数の値と行ごとの実行不能量は
+//! 変わった位置だけを更新する(1 反復の手間が行の数 m に比例しない)。被約費用は `reduced.rs`。第 1 段階は要らない。
+//! 説明と数式は `docs/book/src/techniques/lp/dual-simplex.md`。関連:`mod.rs`、`primal.rs`。
 
 use super::dual_pricing::DualWeights;
 use super::dual_ratio::{self, Push};
@@ -12,6 +13,7 @@ use super::reduced::Reduced;
 use super::{Basis, Start, VarState, recompute_basic};
 use crate::SimplexOptions;
 use crate::run::{Limits, LpStatus, Run};
+use crate::sparse::SparseVector;
 use crate::standard_form::StandardForm;
 use crate::tolerance::{
     DEGENERATE_BEFORE_BLAND, DUAL_FEASIBILITY, PIVOT, PRIMAL_FEASIBILITY, REDUCED_COST_REFRESH,
@@ -48,17 +50,26 @@ pub(super) fn solve(
     let mut weights = DualWeights::new(options.dual_pricing, &basis, edge_weights);
     let mut reduced = Reduced::new(options.reduced_costs, n_all);
     let mut row = PivotRow::new(n_all);
+    let (mut rho, mut alpha, mut moved) = (
+        SparseVector::new(sf.rows),
+        SparseVector::new(sf.rows),
+        SparseVector::new(sf.rows),
+    );
+    let mut infeasible: Vec<f64> = (0..sf.rows)
+        .map(|r| infeasibility(sf, basis.head[r], &x))
+        .collect();
     let outcome = loop {
         if let Some(stop) = limits.check(iterations, cap) {
             break stop;
         }
         let bland = degenerate > DEGENERATE_BEFORE_BLAND;
-        let Some(leaving) = choose_leaving(sf, &basis.head, &x, &weights, bland) else {
+        let Some(leaving) = choose_leaving(sf, &basis.head, &x, &infeasible, &weights, bland)
+        else {
             break LpStatus::Optimal;
         };
         // 被約費用(`lp.simplex.reduced_costs`:計算し直すか、前の値を更新するか)と枢軸行 α_r· = (B⁻¹)_r A
         reduced.prepare(sf, &basis, &sf.cost, false);
-        let rho = basis.inverse_row(leaving.row).into_owned();
+        basis.inverse_row_into(leaving.row, &mut rho);
         row.fill(sf, &rho);
         let d = |j| reduced.get(sf, &sf.cost, j);
         let choice = dual_ratio::choose(
@@ -75,27 +86,37 @@ pub(super) fn solve(
             break LpStatus::Infeasible;
         };
         let (entering, step) = (choice.var, choice.step);
-        let alpha = basis.ftran(sf, entering);
-        if alpha[leaving.row].abs() < PIVOT {
+        basis.ftran_into(sf, entering, &mut alpha);
+        let pivot = alpha.values()[leaving.row];
+        if pivot.abs() < PIVOT {
             break LpStatus::Failed("双対単体法の枢軸が小さすぎます(数値的な問題)".to_owned());
         }
         weights.update(&basis, &rho, leaving.row, &alpha);
-        flip_bounds(sf, &basis, &choice.flips, &mut state, &mut x);
+        flip_bounds(sf, &basis, &choice.flips, &mut state, &mut x, &mut moved);
+        for &i in moved.index() {
+            infeasible[i] = infeasibility(sf, basis.head[i], &x);
+        }
         // 主の歩幅:入る変数を Δ 動かすと基底変数は −α Δ 動くので、出る変数がちょうど目標に着く Δ を選ぶ
         let out = basis.head[leaving.row];
-        let delta = (x[out] - leaving.target) / alpha[leaving.row];
+        let delta = (x[out] - leaving.target) / pivot;
         x[entering] += delta;
-        for (&b, &a) in basis.head.iter().zip(&alpha) {
-            x[b] -= a * delta;
+        for (i, a) in alpha.nonzeros() {
+            x[basis.head[i]] -= a * delta;
         }
         (state[out], x[out]) = (leaving.leaves_as, leaving.target);
         state[entering] = VarState::Basic;
-        basis.replace(sf, leaving.row, entering, &alpha);
+        basis.replace_sparse(sf, leaving.row, entering, &alpha);
+        for &i in alpha.index() {
+            infeasible[i] = infeasibility(sf, basis.head[i], &x);
+        }
         reduced.after_pivot_sparse(entering, row.values(), row.nonzeros());
         iterations += 1;
         // 歩幅での更新は丸めの誤差が溜まるので、一定の反復ごとに非基底変数の値から計算し直す
         if iterations.is_multiple_of(REDUCED_COST_REFRESH) {
             recompute_basic(sf, &basis, &mut x);
+            for (r, v) in infeasible.iter_mut().enumerate() {
+                *v = infeasibility(sf, basis.head[r], &x);
+            }
         }
         // 双対の歩幅が 0 の(退化した)枢軸が続いたら、巡回を防ぐため Bland の規則に切り替える
         degenerate = if step <= DUAL_FEASIBILITY {
@@ -116,56 +137,74 @@ pub(super) fn solve(
     )
 }
 
-/// 実行不能量 `max(l − x, x − u)` に `weights` で点数を付け、最大の基底変数(`bland` なら添字が最小のもの)。
+/// 基底変数 `b` の実行不能量 `max(l − x, x − u)`(`PRIMAL_FEASIBILITY` 以下なら 0)。
+fn infeasibility(sf: &StandardForm, b: usize, x: &[f64]) -> f64 {
+    let amount = (sf.lower[b] - x[b]).max(x[b] - sf.upper[b]);
+    if amount > PRIMAL_FEASIBILITY {
+        amount
+    } else {
+        0.0
+    }
+}
+
+/// 位置ごとの実行不能量 `infeasible` に `weights` で点数を付け、最大の基底変数(`bland` なら添字が最小のもの)。
 /// 無ければ `None`(主実行可能)。
 fn choose_leaving(
     sf: &StandardForm,
     head: &[usize],
     x: &[f64],
+    infeasible: &[f64],
     weights: &DualWeights,
     bland: bool,
 ) -> Option<Leaving> {
-    let mut best: Option<(Leaving, f64, usize)> = None;
-    for (row, &b) in head.iter().enumerate() {
-        let below = sf.lower[b] - x[b];
-        let above = x[b] - sf.upper[b];
-        let (amount, target, leaves_as, increase) = if below > PRIMAL_FEASIBILITY {
-            (below, sf.lower[b], VarState::AtLower, true)
-        } else if above > PRIMAL_FEASIBILITY {
-            (above, sf.upper[b], VarState::AtUpper, false)
-        } else {
+    let mut best: Option<(usize, f64)> = None;
+    for (row, &amount) in infeasible.iter().enumerate() {
+        if amount == 0.0 {
             continue;
-        };
+        }
         let score = weights.score(row, amount);
-        let better = best
-            .as_ref()
-            .is_none_or(|(_, a, v)| if bland { b < *v } else { score > *a });
+        let better = best.is_none_or(|(r, s)| {
+            if bland {
+                head[row] < head[r]
+            } else {
+                score > s
+            }
+        });
         if better {
-            let leaving = Leaving {
-                row,
-                target,
-                leaves_as,
-                push: Push { increase, amount },
-            };
-            best = Some((leaving, score, b));
+            best = Some((row, score));
         }
     }
-    best.map(|(l, _, _)| l)
+    let (row, _) = best?;
+    let b = head[row];
+    let below = sf.lower[b] - x[b];
+    let (amount, target, leaves_as, increase) = if below > 0.0 {
+        (below, sf.lower[b], VarState::AtLower, true)
+    } else {
+        (x[b] - sf.upper[b], sf.upper[b], VarState::AtUpper, false)
+    };
+    Some(Leaving {
+        row,
+        target,
+        leaves_as,
+        push: Push { increase, amount },
+    })
 }
 
 /// 比の検定で越えた折れ点の変数 `flips` を反対の上下限へ移し、基底変数の値を合わせる
-/// (`Δx_B = −B⁻¹ Σ a_j Δx_j`。FTRAN 1 回)。被約費用は入れ替えの更新で符号が変わり、移った先の上下限と合う。
+/// (`Δx_B = −B⁻¹ Σ a_j Δx_j`。FTRAN 1 回)。動いた基底変数の位置は `moved` の一覧に残る。被約費用は入れ替えの
+/// 更新で符号が変わり、移った先の上下限と合う。
 fn flip_bounds(
     sf: &StandardForm,
     basis: &Basis,
     flips: &[usize],
     state: &mut [VarState],
     x: &mut [f64],
+    moved: &mut SparseVector,
 ) {
+    moved.clear();
     if flips.is_empty() {
         return;
     }
-    let mut moved = vec![0.0; sf.rows];
     for &j in flips {
         let (to, now) = if state[j] == VarState::AtLower {
             (sf.upper[j], VarState::AtUpper)
@@ -173,10 +212,11 @@ fn flip_bounds(
             (sf.lower[j], VarState::AtLower)
         };
         let dx = to - x[j];
-        sf.for_each_in_column(j, |i, a| moved[i] += a * dx);
+        sf.for_each_in_column(j, |i, a| moved.add(i, a * dx));
         (x[j], state[j]) = (to, now);
     }
-    for (&b, d) in basis.head.iter().zip(basis.solve(&moved)) {
-        x[b] -= d;
+    basis.solve_into(moved);
+    for (i, d) in moved.nonzeros() {
+        x[basis.head[i]] -= d;
     }
 }

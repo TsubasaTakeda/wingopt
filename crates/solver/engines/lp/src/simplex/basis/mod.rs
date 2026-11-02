@@ -8,6 +8,7 @@ use std::borrow::Cow;
 mod dense_inverse;
 mod factored;
 
+use crate::sparse::SparseVector;
 use crate::standard_form::StandardForm;
 use dense_inverse::DenseInverse;
 use factored::Factored;
@@ -24,7 +25,7 @@ pub enum Factorization {
 /// 持ち方ごとの中身。
 enum Repr {
     Dense(DenseInverse),
-    Factored(Factored),
+    Factored(Box<Factored>),
 }
 
 /// 基底。`head[r]` が位置 `r` の基底変数。
@@ -40,8 +41,8 @@ impl Basis {
         let head: Vec<usize> = (sf.structurals..sf.vars()).collect();
         let repr = match kind {
             Factorization::DenseInverse => Repr::Dense(DenseInverse::slack(sf.rows)),
-            Factorization::Lu => match Factored::factor(sf.rows, |k| vec![(k, -1.0)]) {
-                Some(f) => Repr::Factored(f),
+            Factorization::Lu => match Factored::factor(sf.rows, |k, out| out.push((k, -1.0))) {
+                Some(f) => Repr::Factored(Box::new(f)),
                 // −I は特異にならないが、念のため密な形に戻す
                 None => Repr::Dense(DenseInverse::slack(sf.rows)),
             },
@@ -103,16 +104,76 @@ impl Basis {
         }
     }
 
+    /// `B⁻¹ a_j` を疎なベクトル `out` に作る(前の中身は消す)。
+    pub(crate) fn ftran_into(&self, sf: &StandardForm, j: usize, out: &mut SparseVector) {
+        out.clear();
+        sf.for_each_in_column(j, |i, v| out.add(i, v));
+        self.solve_into(out);
+    }
+
+    /// B⁻¹ の行 `r` を疎なベクトル `out` に作る(前の中身は消す)。LU では `e_rᵀ B⁻¹` を BTRAN で作る。
+    pub(crate) fn inverse_row_into(&self, r: usize, out: &mut SparseVector) {
+        out.clear();
+        match &self.repr {
+            Repr::Dense(d) => {
+                for (i, &v) in d.row(r).iter().enumerate().filter(|&(_, v)| *v != 0.0) {
+                    out.set(i, v);
+                }
+            }
+            Repr::Factored(f) => {
+                out.set(r, 1.0);
+                f.btran_sparse(out);
+            }
+        }
+    }
+
+    /// `x ← B⁻¹ x`(疎なベクトルを基底で表す)。
+    pub(crate) fn solve_into(&self, x: &mut SparseVector) {
+        match &self.repr {
+            Repr::Dense(d) => {
+                let solved = d.solve(x.values());
+                x.clear();
+                for (i, v) in solved.into_iter().enumerate().filter(|&(_, v)| v != 0.0) {
+                    x.set(i, v);
+                }
+            }
+            Repr::Factored(f) => f.solve_sparse(x),
+        }
+    }
+
     /// 位置 `r` の基底変数を `entering` に入れ替える。`alpha = B⁻¹ a_entering`。LU では、更新が一定の数たまったら
     /// 新しい基底を分解し直す(丸めの誤差と eta の手間を捨てる。分解できなければ更新のまま続ける)。
     pub(crate) fn replace(&mut self, sf: &StandardForm, r: usize, entering: usize, alpha: &[f64]) {
+        let nonzeros = alpha.iter().copied().enumerate();
+        self.replace_with(sf, r, entering, alpha, nonzeros);
+    }
+
+    /// [`Basis::replace`] の、`alpha` を疎なベクトルで受け取る形(eta は非ゼロの位置だけから作る)。
+    pub(crate) fn replace_sparse(
+        &mut self,
+        sf: &StandardForm,
+        r: usize,
+        entering: usize,
+        alpha: &SparseVector,
+    ) {
+        self.replace_with(sf, r, entering, alpha.values(), alpha.nonzeros());
+    }
+
+    fn replace_with(
+        &mut self,
+        sf: &StandardForm,
+        r: usize,
+        entering: usize,
+        alpha: &[f64],
+        nonzeros: impl Iterator<Item = (usize, f64)>,
+    ) {
         self.head[r] = entering;
         let refactor = match &mut self.repr {
             Repr::Dense(d) => {
                 d.replace(r, alpha);
                 false
             }
-            Repr::Factored(f) => f.replace(r, alpha),
+            Repr::Factored(f) => f.replace(r, alpha[r], nonzeros),
         };
         if refactor && let Some(repr) = factor(sf, &self.head, Factorization::Lu) {
             self.repr = repr;
@@ -129,6 +190,9 @@ fn factor(sf: &StandardForm, head: &[usize], kind: Factorization) -> Option<Repr
     };
     match kind {
         Factorization::DenseInverse => DenseInverse::from_columns(sf.rows, column).map(Repr::Dense),
-        Factorization::Lu => Factored::factor(sf.rows, column).map(Repr::Factored),
+        Factorization::Lu => Factored::factor(sf.rows, |k, out| {
+            sf.for_each_in_column(head[k], |i, v| out.push((i, v)));
+        })
+        .map(|f| Repr::Factored(Box::new(f))),
     }
 }

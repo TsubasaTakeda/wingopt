@@ -56,6 +56,8 @@ pub(crate) const REFACTOR_INTERVAL: usize = 100;
 
 /// 渡された基底の B⁻¹ を作るとき(LU 分解の枢軸を選ぶときも)、枢軸がこれより小さければ特異とみなす。
 pub(crate) const SINGULAR_PIVOT: f64 = 1e-11;
+/// LU 分解で解くとき、右辺の非ゼロが行の数の 1 / これ 以下なら、非ゼロになりうる枢軸だけをたどって解く(超疎)。
+pub(crate) const HYPERSPARSE_DIVISOR: usize = 10;
 
 /// Dantzig の規則で、進まない(退化した)枢軸がこれだけ続いたら Bland の規則に切り替える。
 pub(crate) const DEGENERATE_BEFORE_BLAND: u32 = 50;

@@ -1,236 +1,243 @@
 //! 疎な正方行列の LU 分解([`LuFactors`])と、それを使う連立方程式の解法(FTRAN `B x = b`・BTRAN `Bᵀ y = c`)。
 //!
-//! 右から見た(right-looking)消去で、枢軸は Markowitz の数 (行の非ゼロ − 1)(列の非ゼロ − 1) が最小のものを、
-//! 列の最大の `LU_PIVOT_THRESHOLD` 倍以上の大きさから選ぶ(閾値つきの部分ピボット)。説明と数式は
-//! `docs/book/src/techniques/lp/basis-factorization.md`。関連:`../simplex/basis/factored.rs`(使う側)、`../tolerance.rs`。
+//! 枢軸は、先に三角の部分(列か行に非ゼロが 1 つだけ残るもの。埋まりも値の更新も無い)を数え上げで取り
+//! (`lu_triangular.rs`)、残りの核を Markowitz の数で選んで消去する(`lu_markowitz.rs`)。L・U は枢軸の順の番号で
+//! 平たく持ち、列と行の両方の向きを持つ(解き方は `lu_solve.rs`)。説明と数式は
+//! `docs/book/src/techniques/lp/basis-factorization.md`。関連:`../simplex/basis/factored.rs`(使う側)。
 
-use std::cmp::Reverse;
-use std::collections::BinaryHeap;
+use super::{lu_markowitz, lu_triangular};
 
-use crate::tolerance::{LU_PIVOT_THRESHOLD, SINGULAR_PIVOT};
-
-/// 疎なベクトルの非ゼロの (添字, 値) の並び。
-type Entries = Vec<(usize, f64)>;
-
-/// LU 分解。`k` 番目の枢軸は行 `pivot_row[k]`・列(位置)`pivot_pos[k]`。
-pub(crate) struct LuFactors {
-    m: usize,
-    pivot_row: Vec<usize>,
-    pivot_pos: Vec<usize>,
-    /// `k` 番目の消去で、行 `i` から枢軸行の `l` 倍を引いた (行 i, l)。
-    lower: Vec<Vec<(usize, f64)>>,
-    /// `k` 番目の枢軸行の、枢軸以外の (位置, 値)。位置は後で枢軸になる列だけ。
-    upper: Vec<Vec<(usize, f64)>>,
-    /// `k` 番目の枢軸の値。
-    diag: Vec<f64>,
+/// 疎なベクトルの並び。`k` 番目は `entries[start[k]..start[k + 1]]`。
+pub(super) struct Packed {
+    start: Vec<usize>,
+    entries: Vec<(usize, f64)>,
 }
 
-/// 消去の途中の行列(まだ枢軸になっていない行と列だけ)。
-struct Active {
-    /// 列ごとの (行, 値)。
-    cols: Vec<Vec<(usize, f64)>>,
-    /// 行ごとの列(位置)の並び。
-    rows: Vec<Vec<usize>>,
-    row_done: Vec<bool>,
-    col_done: Vec<bool>,
-    /// 非ゼロの数が最小の列・行を取り出すための山(古い値は取り出すときに捨てる)。
-    col_heap: BinaryHeap<Reverse<(usize, usize)>>,
-    row_heap: BinaryHeap<Reverse<(usize, usize)>>,
+impl Packed {
+    fn with_capacity(lists: usize) -> Self {
+        let mut start = Vec::with_capacity(lists + 1);
+        start.push(0);
+        Self {
+            start,
+            entries: Vec::new(),
+        }
+    }
+
+    /// 並びを 1 つ足す。
+    fn push(&mut self, list: impl IntoIterator<Item = (usize, f64)>) {
+        self.entries.extend(list);
+        self.start.push(self.entries.len());
+    }
+
+    /// `fill` が後ろに足した要素のうち、0 でないものを並びとして 1 つ足す。
+    fn push_nonzeros(&mut self, fill: impl FnOnce(&mut Vec<(usize, f64)>)) {
+        let begin = self.entries.len();
+        fill(&mut self.entries);
+        let mut kept = begin;
+        for at in begin..self.entries.len() {
+            if self.entries[at].1 != 0.0 {
+                self.entries[kept] = self.entries[at];
+                kept += 1;
+            }
+        }
+        self.entries.truncate(kept);
+        self.start.push(kept);
+    }
+
+    /// `k` 番目の並び。
+    pub(super) fn get(&self, k: usize) -> &[(usize, f64)] {
+        &self.entries[self.start[k]..self.start[k + 1]]
+    }
+
+    /// 並びの数。
+    pub(super) fn lists(&self) -> usize {
+        self.start.len() - 1
+    }
+
+    /// 添字 `j` を `map[j]` に付け替える。
+    fn remap(&mut self, map: &[usize]) {
+        for entry in &mut self.entries {
+            entry.0 = map[entry.0];
+        }
+    }
+
+    /// 転置:`k` 番目の並びの `(j, v)` を、`j` 番目の並びの `(k, v)` にする(`n` は転置した並びの数)。
+    pub(super) fn transpose(&self, n: usize) -> Self {
+        let mut start = vec![0; n + 1];
+        for &(j, _) in &self.entries {
+            start[j + 1] += 1;
+        }
+        for j in 0..n {
+            start[j + 1] += start[j];
+        }
+        let mut next = start.clone();
+        let mut entries = vec![(0, 0.0); self.entries.len()];
+        for k in 0..self.lists() {
+            for &(j, v) in self.get(k) {
+                entries[next[j]] = (k, v);
+                next[j] += 1;
+            }
+        }
+        Self { start, entries }
+    }
+}
+
+/// 消去の手順:`k` 番目の枢軸の行・位置・値と、L の列 `(行, l)`・U の行 `(位置, u)`(元の添字のまま)。
+pub(super) struct Steps {
+    row: Vec<usize>,
+    pos: Vec<usize>,
+    diag: Vec<f64>,
+    lower: Packed,
+    upper: Packed,
+}
+
+impl Steps {
+    fn with_capacity(m: usize) -> Self {
+        Self {
+            row: Vec::with_capacity(m),
+            pos: Vec::with_capacity(m),
+            diag: Vec::with_capacity(m),
+            lower: Packed::with_capacity(m),
+            upper: Packed::with_capacity(m),
+        }
+    }
+
+    /// 行 `p`・位置 `q` の枢軸(値 `value`)で消去した。`lower` は行 i から枢軸行の l 倍を引いた `(i, l)`、
+    /// `upper` は枢軸行の残りの `(位置, u)`。
+    pub(super) fn pivot(
+        &mut self,
+        (p, q, value): (usize, usize, f64),
+        lower: impl IntoIterator<Item = (usize, f64)>,
+        upper: impl IntoIterator<Item = (usize, f64)>,
+    ) {
+        self.row.push(p);
+        self.pos.push(q);
+        self.diag.push(value);
+        self.lower.push(lower);
+        self.upper.push(upper);
+    }
+}
+
+/// LU 分解。添字は枢軸の順の番号 `k`(行 `row[k]`・位置 `pos[k]`)。解き方は `lu_solve.rs`。
+pub(crate) struct LuFactors {
+    pub(super) row: Vec<usize>,
+    pub(super) pos: Vec<usize>,
+    /// 行 → 枢軸の番号(`row` の逆)。
+    pub(super) row_order: Vec<usize>,
+    /// 位置 → 枢軸の番号(`pos` の逆)。
+    pub(super) pos_order: Vec<usize>,
+    pub(super) diag: Vec<f64>,
+    /// L の列:`k` 番目の消去で、番号 `k' > k` の行から `k` 番目の枢軸行の `l` 倍を引いた `(k', l)`。
+    pub(super) l_cols: Packed,
+    /// L の行(`l_cols` の転置):`(k' < k, l)`。
+    pub(super) l_rows: Packed,
+    /// U の行:`k` 番目の枢軸行の、枢軸以外の `(k' > k, u)`。
+    pub(super) u_rows: Packed,
+    /// U の列(`u_rows` の転置):`(k' < k, u)`。
+    pub(super) u_cols: Packed,
 }
 
 impl LuFactors {
-    /// 位置 `k` の列 `column(k)`(非ゼロの `(行, 値)`)を並べた m × m の行列を分解する。特異なら `None`。
-    pub(crate) fn factor(m: usize, column: impl Fn(usize) -> Vec<(usize, f64)>) -> Option<Self> {
-        let mut active = Active::new(m, column);
-        let mut lu = Self {
-            m,
-            pivot_row: Vec::with_capacity(m),
-            pivot_pos: Vec::with_capacity(m),
-            lower: Vec::with_capacity(m),
-            upper: Vec::with_capacity(m),
-            diag: Vec::with_capacity(m),
-        };
-        for _ in 0..m {
-            let (p, q) = active.choose_pivot()?;
-            let (pivot, lower, upper) = active.eliminate(p, q);
-            lu.pivot_row.push(p);
-            lu.pivot_pos.push(q);
-            lu.diag.push(pivot);
-            lu.lower.push(lower);
-            lu.upper.push(upper);
+    /// 位置 `k` の列を並べた m × m の行列を分解する。`column(k, out)` は列 `k` の `(行, 値)` を `out` の後ろに足す
+    /// (列ごとに Vec を作らない)。特異なら `None`。
+    pub(crate) fn factor(m: usize, column: impl Fn(usize, &mut Vec<(usize, f64)>)) -> Option<Self> {
+        let mut cols = Packed::with_capacity(m);
+        for k in 0..m {
+            cols.push_nonzeros(|out| column(k, out));
         }
-        Some(lu)
-    }
-
-    /// `B x = b` を解く。`b` は行の順、返す `x` は位置の順。
-    pub(crate) fn solve(&self, mut b: Vec<f64>) -> Vec<f64> {
-        for k in 0..self.m {
-            let v = b[self.pivot_row[k]];
-            if v != 0.0 {
-                for &(i, l) in &self.lower[k] {
-                    b[i] -= l * v;
-                }
-            }
+        let mut steps = Steps::with_capacity(m);
+        let remaining = lu_triangular::take(&cols, &mut steps);
+        lu_markowitz::eliminate(&cols, &remaining, &mut steps)?;
+        let (mut row_order, mut pos_order) = (vec![0; m], vec![0; m]);
+        for k in 0..m {
+            row_order[steps.row[k]] = k;
+            pos_order[steps.pos[k]] = k;
         }
-        let mut x = vec![0.0; self.m];
-        for k in (0..self.m).rev() {
-            let mut s = b[self.pivot_row[k]];
-            for &(j, u) in &self.upper[k] {
-                s -= u * x[j];
-            }
-            x[self.pivot_pos[k]] = s / self.diag[k];
-        }
-        x
-    }
-
-    /// `Bᵀ y = c` を解く。`c` は位置の順、返す `y` は行の順。
-    pub(crate) fn solve_transposed(&self, mut c: Vec<f64>) -> Vec<f64> {
-        // Uᵀ z = c(枢軸の順に前から)
-        let mut z = vec![0.0; self.m];
-        for k in 0..self.m {
-            let v = c[self.pivot_pos[k]] / self.diag[k];
-            z[k] = v;
-            if v != 0.0 {
-                for &(j, u) in &self.upper[k] {
-                    c[j] -= u * v;
-                }
-            }
-        }
-        // Lᵀ y = z(枢軸の順に後ろから)
-        let mut y = vec![0.0; self.m];
-        for k in (0..self.m).rev() {
-            let mut s = z[k];
-            for &(i, l) in &self.lower[k] {
-                s -= l * y[i];
-            }
-            y[self.pivot_row[k]] = s;
-        }
-        y
+        let Steps {
+            row,
+            pos,
+            diag,
+            lower: mut l_cols,
+            upper: mut u_rows,
+        } = steps;
+        l_cols.remap(&row_order);
+        u_rows.remap(&pos_order);
+        Some(Self {
+            row,
+            pos,
+            row_order,
+            pos_order,
+            diag,
+            l_rows: l_cols.transpose(m),
+            l_cols,
+            u_cols: u_rows.transpose(m),
+            u_rows,
+        })
     }
 }
 
-impl Active {
-    fn new(m: usize, column: impl Fn(usize) -> Vec<(usize, f64)>) -> Self {
-        let cols: Vec<Vec<(usize, f64)>> = (0..m)
-            .map(|k| column(k).into_iter().filter(|&(_, v)| v != 0.0).collect())
-            .collect();
-        let mut rows = vec![Vec::new(); m];
+#[cfg(test)]
+mod tests {
+    use super::LuFactors;
+    use crate::sparse::SparseVector;
+
+    fn solve(lu: &LuFactors, b: Vec<f64>) -> Vec<f64> {
+        let mut x = SparseVector::from_dense(b);
+        lu.solve_sparse(&mut x);
+        x.into_dense()
+    }
+
+    fn solve_transposed(lu: &LuFactors, c: Vec<f64>) -> Vec<f64> {
+        let mut y = SparseVector::from_dense(c);
+        lu.solve_transposed_sparse(&mut y);
+        y.into_dense()
+    }
+
+    /// 三角の部分(スラックの列と、行に 1 つだけの要素)と、密な 3 × 3 の核を混ぜた 6 × 6 の行列(列の並び)。
+    fn columns() -> Vec<Vec<(usize, f64)>> {
+        vec![
+            vec![(0, 2.0), (3, 1.0)],
+            vec![(1, -1.0)],
+            vec![(2, 4.0), (3, 1.0), (4, 2.0)],
+            vec![(3, 3.0), (4, 1.0), (5, -2.0)],
+            vec![(3, 1.0), (4, 5.0), (5, 1.0)],
+            vec![(0, 1.0), (3, -1.0), (4, 2.0), (5, 6.0)],
+        ]
+    }
+
+    fn multiply(cols: &[Vec<(usize, f64)>], x: &[f64]) -> Vec<f64> {
+        let mut b = vec![0.0; cols.len()];
         for (k, col) in cols.iter().enumerate() {
-            for &(i, _) in col {
-                rows[i].push(k);
-            }
-        }
-        let col_heap = cols
-            .iter()
-            .enumerate()
-            .map(|(k, c)| Reverse((c.len(), k)))
-            .collect();
-        let row_heap = rows
-            .iter()
-            .enumerate()
-            .map(|(i, r)| Reverse((r.len(), i)))
-            .collect();
-        Self {
-            cols,
-            rows,
-            row_done: vec![false; m],
-            col_done: vec![false; m],
-            col_heap,
-            row_heap,
-        }
-    }
-
-    /// 非ゼロの数が最小のまだ使っていない列(山の古い値を捨てながら)。
-    fn min_col(&mut self) -> Option<usize> {
-        while let Some(&Reverse((len, k))) = self.col_heap.peek() {
-            if !self.col_done[k] && self.cols[k].len() == len {
-                return Some(k);
-            }
-            self.col_heap.pop();
-        }
-        None
-    }
-
-    /// 非ゼロの数が最小のまだ使っていない行。
-    fn min_row(&mut self) -> Option<usize> {
-        while let Some(&Reverse((len, i))) = self.row_heap.peek() {
-            if !self.row_done[i] && self.rows[i].len() == len {
-                return Some(i);
-            }
-            self.row_heap.pop();
-        }
-        None
-    }
-
-    /// 枢軸 (行, 列)。非ゼロの数が最小の列と最小の行を候補にし、閾値を満たす中で Markowitz の数が最小のもの。
-    /// 列が空(残りの行列が特異)なら `None`。
-    fn choose_pivot(&mut self) -> Option<(usize, usize)> {
-        let mut best: Option<(usize, usize, usize)> = None;
-        let mut consider = |cost: usize, i: usize, k: usize| {
-            if best.is_none_or(|(c, _, _)| cost < c) {
-                best = Some((cost, i, k));
-            }
-        };
-        if let Some(k) = self.min_col() {
-            let col = &self.cols[k];
-            let largest = col.iter().fold(0.0f64, |m, &(_, v)| m.max(v.abs()));
             for &(i, v) in col {
-                if v.abs() >= LU_PIVOT_THRESHOLD * largest && v.abs() > SINGULAR_PIVOT {
-                    consider((self.rows[i].len() - 1) * (col.len() - 1), i, k);
-                }
+                b[i] += v * x[k];
             }
         }
-        if let Some(i) = self.min_row() {
-            for &k in &self.rows[i] {
-                let col = &self.cols[k];
-                let largest = col.iter().fold(0.0f64, |m, &(_, v)| m.max(v.abs()));
-                let v = col.iter().find(|&&(r, _)| r == i).map_or(0.0, |&(_, v)| v);
-                if v.abs() >= LU_PIVOT_THRESHOLD * largest && v.abs() > SINGULAR_PIVOT {
-                    consider((self.rows[i].len() - 1) * (col.len() - 1), i, k);
-                }
-            }
-        }
-        best.map(|(_, i, k)| (i, k))
+        b
     }
 
-    /// 枢軸 (p, q) で消去し、(枢軸の値, L の列, U の行) を返す。
-    fn eliminate(&mut self, p: usize, q: usize) -> (f64, Entries, Entries) {
-        let col_q = std::mem::take(&mut self.cols[q]);
-        let pivot = col_q
+    #[test]
+    fn solves_both_directions() {
+        let cols = columns();
+        let lu = LuFactors::factor(cols.len(), |k, out| out.extend_from_slice(&cols[k])).unwrap();
+        let x = [1.0, -2.0, 0.5, 3.0, 0.0, -1.5];
+        for (got, want) in solve(&lu, multiply(&cols, &x)).iter().zip(x) {
+            assert!((got - want).abs() < 1e-12, "{got} != {want}");
+        }
+        // Bᵀ y = c:c_k = Σ_i B_ik y_i
+        let y = [0.5, 1.0, -1.0, 2.0, -0.5, 0.25];
+        let c: Vec<f64> = cols
             .iter()
-            .find(|&&(i, _)| i == p)
-            .map_or(0.0, |&(_, v)| v);
-        // 枢軸行の残り(U の行)。その列から行 p を外す
-        let row_p = std::mem::take(&mut self.rows[p]);
-        let mut upper = Vec::with_capacity(row_p.len());
-        for &k in row_p.iter().filter(|&&k| k != q) {
-            let col = &mut self.cols[k];
-            if let Some(at) = col.iter().position(|&(i, _)| i == p) {
-                upper.push((k, col.swap_remove(at).1));
-            }
+            .map(|col| col.iter().map(|&(i, v)| v * y[i]).sum())
+            .collect();
+        for (got, want) in solve_transposed(&lu, c).iter().zip(y) {
+            assert!((got - want).abs() < 1e-12, "{got} != {want}");
         }
-        // 枢軸列の他の行を消去する(L の列)。埋まる(fill-in)ところは新しい非ゼロになる
-        let mut lower = Vec::with_capacity(col_q.len());
-        for &(i, v) in col_q.iter().filter(|&&(i, _)| i != p) {
-            let l = v / pivot;
-            lower.push((i, l));
-            self.rows[i].retain(|&k| k != q);
-            for &(k, u) in &upper {
-                let col = &mut self.cols[k];
-                if let Some(entry) = col.iter_mut().find(|(r, _)| *r == i) {
-                    entry.1 -= l * u;
-                } else {
-                    col.push((i, -l * u));
-                    self.rows[i].push(k);
-                }
-            }
-            self.row_heap.push(Reverse((self.rows[i].len(), i)));
-        }
-        for &(k, _) in &upper {
-            self.col_heap.push(Reverse((self.cols[k].len(), k)));
-        }
-        self.row_done[p] = true;
-        self.col_done[q] = true;
-        (pivot, lower, upper)
+    }
+
+    #[test]
+    fn singular_matrix_is_rejected() {
+        let mut cols = columns();
+        cols[4] = cols[3].iter().map(|&(i, v)| (i, 2.0 * v)).collect();
+        assert!(LuFactors::factor(cols.len(), |k, out| out.extend_from_slice(&cols[k])).is_none());
     }
 }

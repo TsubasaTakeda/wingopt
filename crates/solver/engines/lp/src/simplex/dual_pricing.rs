@@ -4,6 +4,7 @@
 //! 説明と数式は `docs/book/src/techniques/lp/dual-simplex.md`。関連:`dual.rs`(使う側)、`basis/`。
 
 use super::Basis;
+use crate::sparse::SparseVector;
 use crate::tolerance::STEEPEST_EDGE_MIN_WEIGHT;
 
 /// 双対単体法の出る変数の選び方。
@@ -15,9 +16,10 @@ pub enum DualPricing {
     SteepestEdge,
 }
 
-/// 出る変数の点数を付ける状態:最急辺なら位置ごとの重み `w_r = ‖(B⁻¹)_r‖²`。
+/// 出る変数の点数を付ける状態:最急辺なら位置ごとの重み `w_r = ‖(B⁻¹)_r‖²` と、更新に使う `τ` の作業領域。
 pub(crate) struct DualWeights {
     weights: Option<Vec<f64>>,
+    tau: SparseVector,
 }
 
 impl DualWeights {
@@ -34,7 +36,10 @@ impl DualWeights {
                 .map(|r| basis.inverse_row(r).iter().map(|v| v * v).sum())
                 .collect()
         });
-        Self { weights }
+        Self {
+            weights,
+            tau: SparseVector::new(m),
+        }
     }
 
     /// 最急辺の重み(次に同じ基底から解き直すときに渡す)。
@@ -55,18 +60,28 @@ impl DualWeights {
     ///
     /// 新しい B⁻¹ の行は `ρ_r' = ρ_r / α_r`、`ρ_i' = ρ_i − (α_i / α_r) ρ_r` なので、`τ = B⁻¹ ρ_rᵀ` を使って
     /// `w_i' = w_i − 2 (α_i / α_r) τ_i + (α_i / α_r)² w_r`、`w_r' = w_r / α_r²`(Forrest–Goldfarb)。
-    pub(crate) fn update(&mut self, basis: &Basis, rho: &[f64], r: usize, alpha: &[f64]) {
+    /// 手間は ρ・α・τ の非ゼロの数に比例する(長さ m のベクトルを回さない)。
+    pub(crate) fn update(
+        &mut self,
+        basis: &Basis,
+        rho: &SparseVector,
+        r: usize,
+        alpha: &SparseVector,
+    ) {
         let Some(w) = &mut self.weights else {
             return;
         };
-        let tau = basis.solve(rho);
-        let w_r: f64 = rho.iter().map(|v| v * v).sum();
-        let pivot = alpha[r];
-        for (i, (wi, &a)) in w.iter_mut().zip(alpha).enumerate() {
-            if i != r && a != 0.0 {
-                let k = a / pivot;
-                *wi = (*wi - 2.0 * k * tau[i] + k * k * w_r).max(STEEPEST_EDGE_MIN_WEIGHT);
-            }
+        let tau = &mut self.tau;
+        tau.clear();
+        for (i, v) in rho.nonzeros() {
+            tau.set(i, v);
+        }
+        basis.solve_into(tau);
+        let w_r: f64 = rho.nonzeros().map(|(_, v)| v * v).sum();
+        let pivot = alpha.values()[r];
+        for (i, a) in alpha.nonzeros().filter(|&(i, _)| i != r) {
+            let k = a / pivot;
+            w[i] = (w[i] - 2.0 * k * tau.values()[i] + k * k * w_r).max(STEEPEST_EDGE_MIN_WEIGHT);
         }
         w[r] = (w_r / (pivot * pivot)).max(STEEPEST_EDGE_MIN_WEIGHT);
     }
