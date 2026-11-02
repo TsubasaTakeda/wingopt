@@ -14,7 +14,7 @@
 | `lp.simplex.method` | enum | `auto` | `auto \| primal \| dual` | experimental | 0.0.0 | 単体法の種類(auto は dual) |
 | `lp.simplex.pricing` | enum | `auto` | `auto \| bland \| dantzig \| partial \| devex` | experimental | 0.0.0 | 単体法の入る変数の選び方(auto は partial) |
 | `lp.simplex.dual_pricing` | enum | `auto` | `auto \| largest_infeasibility \| steepest_edge` | experimental | 0.0.0 | 双対単体法の出る変数の選び方(auto は steepest_edge) |
-| `lp.simplex.reduced_costs` | enum | `auto` | `auto \| recompute \| update` | experimental | 0.0.0 | 単体法の被約費用の求め方(auto は recompute) |
+| `lp.simplex.reduced_costs` | enum | `auto` | `auto \| recompute \| update` | experimental | 0.0.0 | 単体法の被約費用の求め方(auto は主単体法なら recompute、双対単体法なら update) |
 | `lp.scaling` | enum | `auto` | `auto \| off \| geometric \| equilibration` | experimental | 0.0.0 | 係数の尺度の調整(auto は geometric) |
 | `lp.presolve` | feature | `on` | `on \| off` | experimental | 0.0.0 | 求解の前に presolve でモデルを縮小する(固定変数・空の行・単一要素の行・空の列) |
 | `lp.presolve.redundant_rows` | feature | `on` | `on \| off` | experimental | 0.0.0 | presolve で冗長な行(変数の上下限から常に満たされる行)を消す |

@@ -1,7 +1,7 @@
 //! [`LpData`] から単体法の標準形を作る:`A x − s = 0`、全変数(構造変数 x とスラック s)に上下限。
 //!
-//! スラック `s_i = a_i·x` の上下限が行 `i` の上下限になる。費用は最小化の向き(`LpData` のまま)。
-//! 関連:`problem.rs`、`simplex/`、`ipm/form.rs`。
+//! スラック `s_i = a_i·x` の上下限が行 `i` の上下限になる。費用は最小化の向き(`LpData` のまま)。係数は列ごと(CSC)と
+//! 行ごと(CSR)の両方で持ち、枢軸行 `ρᵀ A` は ρ の非ゼロの行だけから作る。関連:`problem.rs`、`simplex/`、`ipm/form.rs`。
 
 use crate::LpData;
 
@@ -15,6 +15,10 @@ pub(crate) struct StandardForm {
     col_start: Vec<usize>,
     col_row: Vec<usize>,
     col_val: Vec<f64>,
+    /// 構造変数の行(CSR)。
+    row_start: Vec<usize>,
+    row_col: Vec<usize>,
+    row_val: Vec<f64>,
     /// 全変数の下限・上限。
     pub(crate) lower: Vec<f64>,
     pub(crate) upper: Vec<f64>,
@@ -48,12 +52,16 @@ impl StandardForm {
         upper.extend_from_slice(&data.row_upper);
         let mut cost = data.cost.clone();
         cost.resize(n + m, 0.0);
+        let row_col = data.rows.var.iter().map(|v| v.index()).collect();
         Self {
             rows: m,
             structurals: n,
             col_start,
             col_row,
             col_val,
+            row_start: data.rows.start.clone(),
+            row_col,
+            row_val: data.rows.coef.clone(),
             lower,
             upper,
             cost,
@@ -74,6 +82,21 @@ impl StandardForm {
         } else {
             f(j - self.structurals, -1.0);
         }
+    }
+
+    /// 全変数の `ρᵀ a_j`(枢軸行 `α_r· = (B⁻¹)_r A` を作るのに使う。長さは n + m)。ρ の非ゼロの行だけを足し合わせる
+    /// ので、手間は ρ が触れる行の非ゼロの数に比例する(列ごとに内積を取ると、全ての非ゼロの数に比例する)。
+    pub(crate) fn row_combination(&self, rho: &[f64]) -> Vec<f64> {
+        let n = self.structurals;
+        let mut out = vec![0.0; n + self.rows];
+        for (i, &r) in rho.iter().enumerate().filter(|(_, r)| **r != 0.0) {
+            for k in self.row_start[i]..self.row_start[i + 1] {
+                out[self.row_col[k]] += r * self.row_val[k];
+            }
+            // スラック n + i の列は −e_i
+            out[n + i] = -r;
+        }
+        out
     }
 
     /// 列 `j` と密なベクトル `y` の内積 `y·a_j`。

@@ -42,7 +42,7 @@ macro_rules! ipm {
 }
 
 /// 全方式(ベース → 工夫を 1 つ足したもの → 既定の組み合わせ)。
-pub const VARIANTS: [Variant; 14] = [
+pub const VARIANTS: [Variant; 15] = [
     Variant {
         name: "bland",
         params: simplex!(),
@@ -74,6 +74,10 @@ pub const VARIANTS: [Variant; 14] = [
     Variant {
         name: "dual",
         params: simplex!("lp.simplex.method" => "dual"),
+    },
+    Variant {
+        name: "dual+update",
+        params: simplex!("lp.simplex.method" => "dual", "lp.simplex.reduced_costs" => "update"),
     },
     Variant {
         name: "dual+steepest_edge",

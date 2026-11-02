@@ -74,7 +74,7 @@ pub(crate) fn solve(
         .and_then(|w| Start::from_basis(sf, w))
         .unwrap_or_else(|| Start::slack(sf, dual));
     if dual && dual_feasible(sf, &start) {
-        return dual::solve(sf, start, options.dual_pricing, limits, on_phase);
+        return dual::solve(sf, start, options, limits, on_phase);
     }
     if dual {
         // 双対実行可能に始められない(費用の符号に合う側の上下限が無いなど)ので、主単体法で解く
@@ -146,8 +146,7 @@ fn dual_feasible(sf: &StandardForm, start: &Start) -> bool {
 
 /// 枢軸行 `α_r· = (B⁻¹)_r A`(全変数について。基底変数は 0、位置 `r` の基底変数は 1)。
 fn pivot_row(sf: &StandardForm, basis: &Basis, r: usize) -> Vec<f64> {
-    let rho = basis.inverse_row(r);
-    (0..sf.vars()).map(|j| sf.dot_column(j, rho)).collect()
+    sf.row_combination(basis.inverse_row(r))
 }
 
 /// 非基底変数の初期状態と値:下限が有限なら下限、なければ上限、どちらも無ければ 0(自由)。

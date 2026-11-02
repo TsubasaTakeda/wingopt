@@ -115,9 +115,9 @@ pub static PARAMS: [ParamSpec; 11] = [
     choice(
         SIMPLEX_REDUCED_COSTS,
         &["auto", "recompute", "update"],
-        "単体法の被約費用の求め方(auto は recompute)",
-        "recompute は毎反復で単体乗数から計算し直す(ベース)、update は枢軸行で前の値を更新する(第 2 段階のみ。\
-         一定の反復ごとに計算し直す)。",
+        "単体法の被約費用の求め方(auto は主単体法なら recompute、双対単体法なら update)",
+        "recompute は毎反復で単体乗数から計算し直す(ベース)、update は枢軸行で前の値を更新する(主単体法では\
+         第 2 段階のみ。一定の反復ごとに計算し直す)。",
     ),
     choice(
         SCALING,

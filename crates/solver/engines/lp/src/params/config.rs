@@ -102,11 +102,12 @@ impl LpConfig {
                 },
             })
         } else {
+            let method = match resolve(SIMPLEX_METHOD, "dual") {
+                "primal" => SimplexMethod::Primal,
+                _ => SimplexMethod::Dual,
+            };
             LpAlgorithm::Simplex(SimplexOptions {
-                method: match resolve(SIMPLEX_METHOD, "dual") {
-                    "primal" => SimplexMethod::Primal,
-                    _ => SimplexMethod::Dual,
-                },
+                method,
                 // auto は just lp-compare の実測で決める(docs/book/src/techniques/lp/simplex.md の比較表)
                 pricing: match resolve(SIMPLEX_PRICING, "partial") {
                     "bland" => Pricing::Bland,
@@ -118,7 +119,15 @@ impl LpConfig {
                     "largest_infeasibility" => DualPricing::LargestInfeasibility,
                     _ => DualPricing::SteepestEdge,
                 },
-                reduced_costs: match resolve(SIMPLEX_REDUCED_COSTS, "recompute") {
+                // 双対単体法は毎反復で枢軸行を作るので更新が安い。主単体法は部分 pricing の利点を消すので計算し直す
+                reduced_costs: match resolve(
+                    SIMPLEX_REDUCED_COSTS,
+                    if method == SimplexMethod::Dual {
+                        "update"
+                    } else {
+                        "recompute"
+                    },
+                ) {
                     "update" => ReducedCosts::Update,
                     _ => ReducedCosts::Recompute,
                 },
