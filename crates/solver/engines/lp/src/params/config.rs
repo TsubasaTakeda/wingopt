@@ -9,12 +9,12 @@ use wingopt_solver_api::{ParamKind, ParamValue, ParamValues};
 
 use super::{
     ALGORITHM, IPM_METHOD, IPM_STARTING_POINT, PARAMS, PRESOLVE, PRESOLVE_FORCING_ROWS,
-    PRESOLVE_REDUNDANT_ROWS, SCALING, SIMPLEX_DUAL_PRICING, SIMPLEX_METHOD, SIMPLEX_PRICING,
-    SIMPLEX_REDUCED_COSTS,
+    PRESOLVE_REDUNDANT_ROWS, SCALING, SIMPLEX_DUAL_PRICING, SIMPLEX_FACTORIZATION, SIMPLEX_METHOD,
+    SIMPLEX_PRICING, SIMPLEX_REDUCED_COSTS,
 };
 use crate::ipm::{Method as IpmMethod, StartingPoint};
 use crate::prepare::Scaling;
-use crate::simplex::{DualPricing, Pricing, ReducedCosts, SimplexMethod};
+use crate::simplex::{DualPricing, Factorization, Pricing, ReducedCosts, SimplexMethod};
 
 /// 単体法の設定。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -27,6 +27,8 @@ pub struct SimplexOptions {
     pub dual_pricing: DualPricing,
     /// 被約費用の求め方。
     pub reduced_costs: ReducedCosts,
+    /// 基底の持ち方。
+    pub factorization: Factorization,
 }
 
 /// 内点法の設定。
@@ -120,6 +122,10 @@ impl LpConfig {
                     _ => DualPricing::SteepestEdge,
                 },
                 // 双対単体法は毎反復で枢軸行を作るので更新が安い。主単体法は部分 pricing の利点を消すので計算し直す
+                factorization: match resolve(SIMPLEX_FACTORIZATION, "lu") {
+                    "dense_inverse" => Factorization::DenseInverse,
+                    _ => Factorization::Lu,
+                },
                 reduced_costs: match resolve(
                     SIMPLEX_REDUCED_COSTS,
                     if method == SimplexMethod::Dual {

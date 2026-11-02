@@ -91,7 +91,7 @@ $$
 (B')^{-1} = E\,B^{-1},\qquad E = I - \frac{(\alpha - e_r)\, e_r^\top}{\alpha_r}
 $$
 
-つまり、$B^{-1}$ の第 $r$ 行を $\alpha_r$ で割り、他の各行 $i$ からその $\alpha_i$ 倍を引きます(`simplex/basis.rs` の `replace`)。
+つまり、$B^{-1}$ の第 $r$ 行を $\alpha_r$ で割り、他の各行 $i$ からその $\alpha_i$ 倍を引きます(`simplex/basis/dense_inverse.rs` の `replace`)。
 
 ## 第 1 段階:実行可能な頂点を探す
 
@@ -248,7 +248,7 @@ $$
 | 被約費用(計算し直す・更新する) | `simplex/reduced.rs` | 計算し直す間隔 `REDUCED_COST_REFRESH` = 100 |
 | 退化が続いたときの Bland への切り替え | `simplex/mod.rs` | `DEGENERATE_BEFORE_BLAND` = 50 |
 | 比の検定 | `simplex/ratio.rs` | 枢軸の下限 `PIVOT` = 1e-9 |
-| 基底逆行列(更新・作り直し)と枢軸行 | `simplex/basis.rs`・`simplex/mod.rs` | 特異の判定 `SINGULAR_PIVOT` = 1e-11 |
+| 基底の持ち方(密な B⁻¹・疎な LU。[LP:基底の持ち方](basis-factorization.md))と枢軸行 | `simplex/basis/`・`simplex/mod.rs`・`standard_form.rs` | 特異の判定 `SINGULAR_PIVOT` = 1e-11 |
 
 ## 今後の工夫(選べる形で追加する予定)
 

@@ -1,7 +1,7 @@
 //! 双対単体法の出る変数の選択(dual pricing):主実行不能な基底変数から、規則 [`DualPricing`] で 1 つ選ぶための点数。
 //!
 //! 実行不能量の最大(ベース)と、双対の最急辺(`δ_r² / w_r`。`w_r = ‖(B⁻¹)_r‖²` を Forrest–Goldfarb の式で更新)。
-//! 説明と数式は `docs/book/src/techniques/lp/dual-simplex.md`。関連:`dual.rs`(使う側)、`basis.rs`。
+//! 説明と数式は `docs/book/src/techniques/lp/dual-simplex.md`。関連:`dual.rs`(使う側)、`basis/`。
 
 use super::Basis;
 use crate::tolerance::STEEPEST_EDGE_MIN_WEIGHT;
@@ -39,15 +39,15 @@ impl DualWeights {
         }
     }
 
-    /// 位置 `r` で枢軸を取る前に、重みを新しい基底のものへ更新する。`alpha = B⁻¹ a_q`(入る列)。
+    /// 位置 `r` で枢軸を取る前に、重みを新しい基底のものへ更新する。`rho = (B⁻¹)_r`(枢軸行に使った B⁻¹ の行)、
+    /// `alpha = B⁻¹ a_q`(入る列)。
     ///
     /// 新しい B⁻¹ の行は `ρ_r' = ρ_r / α_r`、`ρ_i' = ρ_i − (α_i / α_r) ρ_r` なので、`τ = B⁻¹ ρ_rᵀ` を使って
     /// `w_i' = w_i − 2 (α_i / α_r) τ_i + (α_i / α_r)² w_r`、`w_r' = w_r / α_r²`(Forrest–Goldfarb)。
-    pub(crate) fn update(&mut self, basis: &Basis, r: usize, alpha: &[f64]) {
+    pub(crate) fn update(&mut self, basis: &Basis, rho: &[f64], r: usize, alpha: &[f64]) {
         let Some(w) = &mut self.weights else {
             return;
         };
-        let rho = basis.inverse_row(r);
         let tau = basis.solve(rho);
         let w_r: f64 = rho.iter().map(|v| v * v).sum();
         let pivot = alpha[r];

@@ -87,16 +87,21 @@ impl StandardForm {
     /// 全変数の `ρᵀ a_j`(枢軸行 `α_r· = (B⁻¹)_r A` を作るのに使う。長さは n + m)。ρ の非ゼロの行だけを足し合わせる
     /// ので、手間は ρ が触れる行の非ゼロの数に比例する(列ごとに内積を取ると、全ての非ゼロの数に比例する)。
     pub(crate) fn row_combination(&self, rho: &[f64]) -> Vec<f64> {
+        let mut out = vec![0.0; self.vars()];
+        self.add_row_combination(rho, |j, v| out[j] += v);
+        out
+    }
+
+    /// `ρᵀ A` の項 `(変数 j, ρ_i a_ij)` を、ρ の非ゼロの行 i について順に渡す(同じ j が何度も来る)。
+    pub(crate) fn add_row_combination(&self, rho: &[f64], mut add: impl FnMut(usize, f64)) {
         let n = self.structurals;
-        let mut out = vec![0.0; n + self.rows];
         for (i, &r) in rho.iter().enumerate().filter(|(_, r)| **r != 0.0) {
             for k in self.row_start[i]..self.row_start[i + 1] {
-                out[self.row_col[k]] += r * self.row_val[k];
+                add(self.row_col[k], r * self.row_val[k]);
             }
             // スラック n + i の列は −e_i
-            out[n + i] = -r;
+            add(n + i, -r);
         }
-        out
     }
 
     /// 列 `j` と密なベクトル `y` の内積 `y·a_j`。

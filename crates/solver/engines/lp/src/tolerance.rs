@@ -49,7 +49,12 @@ pub(crate) const INEXACT_FEASIBILITY: f64 = 1e-6;
 /// presolve で「等しい」「範囲が空でない」とみなす誤差。
 pub(crate) const PRESOLVE_TOLERANCE: f64 = 1e-9;
 
-/// 渡された基底の B⁻¹ を作るとき、枢軸がこれより小さければ特異とみなす。
+/// LU 分解の閾値つき部分ピボット:枢軸は、その列の最大の絶対値のこの割合以上のものから選ぶ(小さいほど疎さを優先)。
+pub(crate) const LU_PIVOT_THRESHOLD: f64 = 0.1;
+/// LU 分解の後の積形式の更新(eta)がこの数たまったら、基底を分解し直す。
+pub(crate) const REFACTOR_INTERVAL: usize = 100;
+
+/// 渡された基底の B⁻¹ を作るとき(LU 分解の枢軸を選ぶときも)、枢軸がこれより小さければ特異とみなす。
 pub(crate) const SINGULAR_PIVOT: f64 = 1e-11;
 
 /// Dantzig の規則で、進まない(退化した)枢軸がこれだけ続いたら Bland の規則に切り替える。

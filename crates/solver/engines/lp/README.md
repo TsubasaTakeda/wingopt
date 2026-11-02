@@ -41,7 +41,12 @@ flowchart LR
 | `src/simplex/dual_pricing.rs` | 双対単体法の出る変数の選び方(実行不能量の最大・双対の最急辺の重み) |
 | `src/simplex/reduced.rs` | 被約費用の求め方(計算し直す・更新する) |
 | `src/simplex/ratio.rs` | 比の検定(出る変数と歩幅) |
-| `src/simplex/basis.rs` | 基底と密な基底逆行列(更新と、渡された基底からの作り直し) |
+| `src/simplex/basis/mod.rs` | 基底(基底変数の並びと持ち方の切り替え。FTRAN・BTRAN・B⁻¹ の行・入れ替え) |
+| `src/simplex/basis/dense_inverse.rs` | 基底の持ち方のベース:密な B⁻¹ |
+| `src/simplex/pivot_row.rs` | 枢軸行の作業領域(値と非ゼロの位置の一覧) |
+| `src/simplex/basis/factored.rs` | 基底の持ち方の発展形:疎な LU 分解と積形式の更新(eta)・分解し直し |
+| `src/sparse/mod.rs` | 疎な行列の部品(LP クレートの中だけで使う。ADR 0018) |
+| `src/sparse/lu.rs` | 疎な LU 分解(Markowitz の枢軸選択)と FTRAN・BTRAN |
 | `src/ipm/mod.rs` | 内点法の入口と共通の小さな計算 |
 | `src/ipm/form.rs` | 内点法の形 `Mz = b, z ≥ 0` への変換と戻し |
 | `src/ipm/affine.rs` | アフィンスケーリング法(2 段階、丸め誤差の補正) |

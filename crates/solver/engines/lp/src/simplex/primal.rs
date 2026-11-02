@@ -95,7 +95,7 @@ pub(super) fn solve(
                     .then(|| pivot_row(sf, &basis, row));
                 (state[leaving], x[leaving]) = (leaves_as, value);
                 state[entering_var] = VarState::Basic;
-                basis.replace(row, entering_var, &alpha);
+                basis.replace(sf, row, entering_var, &alpha);
                 if let Some(pivot_row) = pivot_row {
                     pricer.after_pivot(&state, entering_var, leaving, &pivot_row);
                     reduced.after_pivot(entering_var, &pivot_row);

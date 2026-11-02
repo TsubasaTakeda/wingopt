@@ -19,6 +19,8 @@ pub(crate) const SIMPLEX_METHOD: &str = "lp.simplex.method";
 pub(crate) const SIMPLEX_PRICING: &str = "lp.simplex.pricing";
 /// 双対単体法の出る変数の選び方。
 pub(crate) const SIMPLEX_DUAL_PRICING: &str = "lp.simplex.dual_pricing";
+/// 単体法の基底の持ち方。
+pub(crate) const SIMPLEX_FACTORIZATION: &str = "lp.simplex.factorization";
 /// 単体法の被約費用の求め方。
 pub(crate) const SIMPLEX_REDUCED_COSTS: &str = "lp.simplex.reduced_costs";
 /// 内点法の方式の選択。
@@ -71,7 +73,7 @@ const fn feature(
 }
 
 /// LP エンジンのパラメータ。
-pub static PARAMS: [ParamSpec; 11] = [
+pub static PARAMS: [ParamSpec; 12] = [
     choice(
         ALGORITHM,
         &["auto", "simplex", "ipm"],
@@ -111,6 +113,12 @@ pub static PARAMS: [ParamSpec; 11] = [
         "双対単体法の出る変数の選び方(auto は steepest_edge)",
         "largest_infeasibility は上下限からのはみ出しが最大の基底変数(ベース)、steepest_edge は はみ出しの 2 乗を\
          B⁻¹ の行のノルムの 2 乗で割った値が最大のもの(双対の最急辺。重みは Forrest–Goldfarb の式で更新)。",
+    ),
+    choice(
+        SIMPLEX_FACTORIZATION,
+        &["auto", "dense_inverse", "lu"],
+        "単体法の基底の持ち方(auto は lu)",
+        "dense_inverse は密な B⁻¹ を m × m で持ち枢軸ごとに更新する(ベース。メモリと 1 回の更新が m²)、lu は疎な LU 分解         (Markowitz の枢軸選択)と積形式の更新で、一定の枢軸ごとに分解し直す。",
     ),
     choice(
         SIMPLEX_REDUCED_COSTS,

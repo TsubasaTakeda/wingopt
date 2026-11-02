@@ -234,6 +234,18 @@ fn every_speedup_changes_the_work_or_keeps_the_path() {
     let (dual, dual_work) = run_set("dual", &models);
     let (bland, bland_work) = run_set("bland", &models);
     assert_ne!(dual_work, bland_work, "双対単体法で作業量が変わらない");
+    // 基底の持ち方(疎な LU)も、計算の手順だけが変わり、同じ枢軸を選ぶ
+    for (factored, dense, dense_work) in [("lu", &bland, bland_work), ("dual+lu", &dual, dual_work)]
+    {
+        let (values, work) = run_set(factored, &models);
+        assert_eq!(work, dense_work, "{factored}: LU で枢軸の選び方が変わった");
+        for (a, b) in values.iter().zip(dense) {
+            assert!(
+                (a - b).abs() <= 1e-7 * (1.0 + b.abs()),
+                "{factored}: {a} != {b}"
+            );
+        }
+    }
     // 双対単体法でも、被約費用と基底変数の値の更新は同じ枢軸を選ぶ(計算の手順だけが変わる)
     let (dual_updated, dual_update_work) = run_set("dual+update", &models);
     assert_eq!(

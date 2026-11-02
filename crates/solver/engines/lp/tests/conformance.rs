@@ -380,6 +380,7 @@ fn events_name_the_algorithm_and_auto_is_resolved() {
             ("lp.simplex.method", "dual".to_owned()),
             ("lp.simplex.pricing", "partial".to_owned()),
             ("lp.simplex.dual_pricing", "steepest_edge".to_owned()),
+            ("lp.simplex.factorization", "lu".to_owned()),
             ("lp.simplex.reduced_costs", "update".to_owned()),
             ("lp.scaling", "geometric".to_owned()),
         ]

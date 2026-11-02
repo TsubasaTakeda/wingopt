@@ -2,16 +2,18 @@
 //!
 //! 開始の基底は、渡された基底([`LpBasis`]。MIP の子ノードの再最適化など)か、スラックだけの基底。双対単体法は
 //! 開始の基底が双対実行可能なときだけ使い、そうでなければ主単体法に切り替える。
-//! 関連:`basis.rs`(B⁻¹)、`pricing.rs`・`dual_pricing.rs`、`reduced.rs`、`ratio.rs`、`../standard_form.rs`。
+//! 関連:`basis/`(基底の持ち方)、`pricing.rs`・`dual_pricing.rs`、`reduced.rs`、`ratio.rs`、`../standard_form.rs`。
 
 mod basis;
 mod dual;
 mod dual_pricing;
+mod pivot_row;
 mod pricing;
 mod primal;
 mod ratio;
 mod reduced;
 
+pub use basis::Factorization;
 pub use dual_pricing::DualPricing;
 pub use pricing::Pricing;
 pub use reduced::ReducedCosts;
@@ -71,8 +73,8 @@ pub(crate) fn solve(
 ) -> Run {
     let dual = options.method == SimplexMethod::Dual;
     let start = warm
-        .and_then(|w| Start::from_basis(sf, w))
-        .unwrap_or_else(|| Start::slack(sf, dual));
+        .and_then(|w| Start::from_basis(sf, w, options.factorization))
+        .unwrap_or_else(|| Start::slack(sf, dual, options.factorization));
     if dual && dual_feasible(sf, &start) {
         return dual::solve(sf, start, options, limits, on_phase);
     }
@@ -86,7 +88,7 @@ pub(crate) fn solve(
 impl Start {
     /// スラックだけの基底。構造変数は非基底で、`dual` なら費用の符号に合う側の上下限(双対実行可能になる側)に、
     /// そうでなければ下限(無ければ上限、どちらも無ければ 0)に置く。
-    fn slack(sf: &StandardForm, dual: bool) -> Self {
+    fn slack(sf: &StandardForm, dual: bool, kind: Factorization) -> Self {
         let n_all = sf.vars();
         let mut state = vec![VarState::Basic; n_all];
         let mut x = vec![0.0; n_all];
@@ -98,17 +100,17 @@ impl Start {
                 initial_nonbasic(lb, ub)
             };
         }
-        let basis = Basis::slack(sf);
+        let basis = Basis::slack(sf, kind);
         recompute_basic(sf, &basis, &mut x);
         Self { state, x, basis }
     }
 
     /// 渡された基底から始める。大きさが合わない・B が特異なら `None`(スラックの基底で始める)。
-    fn from_basis(sf: &StandardForm, warm: &LpBasis) -> Option<Self> {
+    fn from_basis(sf: &StandardForm, warm: &LpBasis, kind: Factorization) -> Option<Self> {
         if warm.state.len() != sf.vars() || warm.head.len() != sf.rows {
             return None;
         }
-        let basis = Basis::from_head(sf, warm.head.clone())?;
+        let basis = Basis::from_head(sf, warm.head.clone(), kind)?;
         let mut state = warm.state.clone();
         let mut x = vec![0.0; sf.vars()];
         for (j, s) in state.iter_mut().enumerate() {
@@ -146,7 +148,7 @@ fn dual_feasible(sf: &StandardForm, start: &Start) -> bool {
 
 /// 枢軸行 `α_r· = (B⁻¹)_r A`(全変数について。基底変数は 0、位置 `r` の基底変数は 1)。
 fn pivot_row(sf: &StandardForm, basis: &Basis, r: usize) -> Vec<f64> {
-    sf.row_combination(basis.inverse_row(r))
+    sf.row_combination(&basis.inverse_row(r))
 }
 
 /// 非基底変数の初期状態と値:下限が有限なら下限、なければ上限、どちらも無ければ 0(自由)。

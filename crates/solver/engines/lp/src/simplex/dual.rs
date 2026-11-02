@@ -5,8 +5,9 @@
 //! 基底の入れ替え」。被約費用は `reduced.rs`(更新か計算し直し)、基底変数の値は歩幅で更新する。第 1 段階は要らない。説明と数式は `docs/book/src/techniques/lp/dual-simplex.md`。関連:`mod.rs`、`primal.rs`。
 
 use super::dual_pricing::DualWeights;
+use super::pivot_row::PivotRow;
 use super::reduced::Reduced;
-use super::{Start, VarState, pivot_row, recompute_basic};
+use super::{Start, VarState, recompute_basic};
 use crate::SimplexOptions;
 use crate::run::{Limits, LpStatus, Run};
 use crate::standard_form::StandardForm;
@@ -43,6 +44,7 @@ pub(super) fn solve(
     on_phase("simplex.dual", 0);
     let mut weights = DualWeights::new(options.dual_pricing, &basis);
     let mut reduced = Reduced::new(options.reduced_costs, n_all);
+    let mut row = PivotRow::new(n_all);
     let outcome = loop {
         if let Some(stop) = limits.check(iterations, cap) {
             break stop;
@@ -53,7 +55,8 @@ pub(super) fn solve(
         };
         // 被約費用(`lp.simplex.reduced_costs`:計算し直すか、前の値を更新するか)と枢軸行 α_r· = (B⁻¹)_r A
         reduced.prepare(sf, &basis, &sf.cost, false);
-        let row = pivot_row(sf, &basis, leaving.row);
+        let rho = basis.inverse_row(leaving.row).into_owned();
+        row.fill(sf, &rho);
         let d = |j| reduced.get(sf, &sf.cost, j);
         let Some((entering, step)) = choose_entering(sf, &state, &row, d, &leaving, bland) else {
             // 枢軸行に動かせる変数が無い:この行はどうやっても満たせない(双対が非有界)
@@ -63,7 +66,7 @@ pub(super) fn solve(
         if alpha[leaving.row].abs() < PIVOT {
             break LpStatus::Failed("双対単体法の枢軸が小さすぎます(数値的な問題)".to_owned());
         }
-        weights.update(&basis, leaving.row, &alpha);
+        weights.update(&basis, &rho, leaving.row, &alpha);
         // 主の歩幅:入る変数を Δ 動かすと基底変数は −α Δ 動くので、出る変数がちょうど目標に着く Δ を選ぶ
         let out = basis.head[leaving.row];
         let delta = (x[out] - leaving.target) / alpha[leaving.row];
@@ -73,8 +76,8 @@ pub(super) fn solve(
         }
         (state[out], x[out]) = (leaving.leaves_as, leaving.target);
         state[entering] = VarState::Basic;
-        basis.replace(leaving.row, entering, &alpha);
-        reduced.after_pivot(entering, &row);
+        basis.replace(sf, leaving.row, entering, &alpha);
+        reduced.after_pivot_sparse(entering, row.values(), row.nonzeros());
         iterations += 1;
         // 歩幅での更新は丸めの誤差が溜まるので、一定の反復ごとに非基底変数の値から計算し直す
         if iterations.is_multiple_of(REDUCED_COST_REFRESH) {
@@ -130,12 +133,13 @@ fn choose_leaving(
 }
 
 /// 双対の比の検定:出る変数を目標へ動かせる非基底変数のうち、`|d_j| / |α_rj|` が最小のもの(双対実行可能性を保つ)。
-/// 同点は `|α_rj|` が大きい方(`bland` なら添字が小さい方)。`row[j] = α_rj`(枢軸行)、`reduced(j) = d_j`。
+/// 同点は `|α_rj|` が大きい方、それも同じなら添字が小さい方(`bland` なら添字が小さい方)。`row` は枢軸行で、
+/// その非ゼロの位置だけを調べる(順に依らない)。`reduced(j) = d_j`。
 /// 返すのは (入る変数, 双対の歩幅)。
 fn choose_entering(
     sf: &StandardForm,
     state: &[VarState],
-    row: &[f64],
+    row: &PivotRow,
     reduced: impl Fn(usize) -> f64,
     leaving: &Leaving,
     bland: bool,
@@ -143,11 +147,13 @@ fn choose_entering(
     // 非基底変数 j を Δ 動かすと、出る変数は −α_rj Δ だけ動く。増やしたいなら s = +1
     let s = if leaving.increase { 1.0 } else { -1.0 };
     let mut best: Option<(usize, f64, f64)> = None;
-    for (j, &st) in state.iter().enumerate() {
+    let values = row.values();
+    for &j in row.nonzeros() {
+        let st = state[j];
         if st == VarState::Basic || sf.upper[j] <= sf.lower[j] {
             continue;
         }
-        let a = row[j];
+        let a = values[j];
         if a.abs() < PIVOT {
             continue;
         }
@@ -166,7 +172,11 @@ fn choose_entering(
             if ratio < r - DUAL_FEASIBILITY {
                 true
             } else if ratio <= r + DUAL_FEASIBILITY {
-                if bland { j < k } else { a.abs() > pivot }
+                match a.abs().total_cmp(&pivot) {
+                    _ if bland => j < k,
+                    std::cmp::Ordering::Equal => j < k,
+                    order => order == std::cmp::Ordering::Greater,
+                }
             } else {
                 false
             }

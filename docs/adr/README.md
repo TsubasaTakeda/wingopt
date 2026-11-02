@@ -22,3 +22,4 @@
 | `0015-lp-warm-start-basis.md` | 基底から解き直す LP の API(`solve_lp_from`・`LpBasis`) |
 | `0016-lp-optimal-claim-check.md` | 最適と申告する前に、元の問題で違反を測る |
 | `0017-optimal-inexact-status.md` | 丸め誤差程度の違反がある最適解を `optimal_inexact` で返す |
+| `0018-lp-sparse-basis-factorization.md` | 単体法の基底を疎な LU 分解で持ち、疎行列の部品を LP クレートの中に置く |

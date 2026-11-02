@@ -6,6 +6,7 @@
 | --- | --- |
 | [LP:アルゴリズムの選び方と比べ方](lp/algorithms.md) | 単体法・内点法の切り替え、確かめ方と比べ方 |
 | [LP:単体法](lp/simplex.md) | 上下限付き変数の改訂単体法(2 段階)。pricing(Bland・Dantzig・部分・Devex)と被約費用の更新 |
+| [LP:基底の持ち方(疎な LU 分解)](lp/basis-factorization.md) | 単体法の基底を密な B⁻¹ か疎な LU 分解(Markowitz・積形式の更新)で持つ |
 | [LP:双対単体法](lp/dual-simplex.md) | 双対実行可能性を保つ単体法。出る変数の選び方(実行不能量の最大・双対の最急辺)と基底からの解き直し |
 | [LP:内点法](lp/ipm.md) | アフィンスケーリング法(ベース)・主双対パス追跡法・Mehrotra の予測子・修正子法 |
 | [LP:内点法の初期点](lp/ipm-starting-point.md) | 主双対法の初期点(`ones`・Mehrotra の初期点) |

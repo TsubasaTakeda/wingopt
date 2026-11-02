@@ -3,7 +3,7 @@
 //! 計算し直す(ベース):毎反復で単体乗数 `yᵀ = c_Bᵀ B⁻¹` を作り、必要な `d_j` をその都度計算する。
 //! 更新する(発展形):第 2 段階では `d` を全変数について持ち、枢軸行 `α_r·` で `d ← d − (d_q / α_rq) α_r·` と
 //! 更新する(単体乗数の計算 O(m²) を省く)。誤差が溜まらないよう、一定の反復ごとに計算し直す。
-//! 説明と数式は `docs/book/src/techniques/lp/simplex.md`。関連:`mod.rs`、`basis.rs`。
+//! 説明と数式は `docs/book/src/techniques/lp/simplex.md`。関連:`mod.rs`、`basis/`。
 
 use super::basis::Basis;
 use crate::standard_form::StandardForm;
@@ -69,6 +69,19 @@ impl Reduced {
     /// 枢軸行 `α_r·` が必要か(更新に使う)。
     pub(crate) fn needs_pivot_row(&self) -> bool {
         self.maintained
+    }
+
+    /// 枢軸の後に更新する(枢軸行の非ゼロの位置 `nonzeros` だけを回す。他の位置は `α_rj = 0` で変わらない)。
+    pub(crate) fn after_pivot_sparse(&mut self, q: usize, row: &[f64], nonzeros: &[usize]) {
+        if !self.maintained {
+            return;
+        }
+        let theta = self.values[q] / row[q];
+        for &j in nonzeros {
+            self.values[j] -= theta * row[j];
+        }
+        self.values[q] = 0.0;
+        self.since_refresh += 1;
     }
 
     /// 枢軸の後に更新する。`row[j] = α_rj`、`q` は入った変数。出た変数は `α_r,leaving = 1` なので同じ式で求まる。
