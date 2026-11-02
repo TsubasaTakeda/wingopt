@@ -286,6 +286,16 @@ fn every_speedup_changes_the_work_or_keeps_the_path() {
     for (a, b) in sparse_ipm.iter().zip(&dense_ipm) {
         assert!((a - b).abs() <= 1e-6 * (1.0 + b.abs()), "{a} != {b}");
     }
+    // 上限を対角で扱う:上限の行を Newton 方程式から消した形と同じなので、行が減っても同じ反復をたどる
+    // (初期点 ones でも t = s_w = 1 で一致する)
+    let (implicit, implicit_work) = run_set("mehrotra+implicit", &models);
+    assert_eq!(
+        implicit_work, dense_ipm_work,
+        "上限の扱いで反復回数が変わった"
+    );
+    for (a, b) in implicit.iter().zip(&dense_ipm) {
+        assert!((a - b).abs() <= 1e-6 * (1.0 + b.abs()), "{a} != {b}");
+    }
     let (_, ones) = run_set("mehrotra", &models);
     let (_, start) = run_set("mehrotra+start", &models);
     assert_ne!(ones, start, "初期点で作業量が変わらない");

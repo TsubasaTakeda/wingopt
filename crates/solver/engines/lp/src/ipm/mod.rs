@@ -1,6 +1,6 @@
 //! 内点法:標準形を `M z = b, z ≥ 0` の形に変換し、選んだ方式で解いて標準形の値に戻す。
 //!
-//! 方式はアフィンスケーリング法(`affine.rs`、ベース)・主双対パス追跡法(`path.rs`)・Mehrotra の予測子・修正子法
+//! 方式はアフィンスケーリング法(`affine.rs`、ベース。上限は常に行で足す)・主双対パス追跡法(`path.rs`)・Mehrotra の予測子・修正子法
 //! (`mehrotra.rs`。主双対の部品は `primal_dual.rs`、初期点は `start.rs`)。どれも正規方程式
 //! `M D Mᵀ Δy = r` を解く。解き方(密・疎な Cholesky 分解)は `normal.rs`。関連:`form.rs`、`../run.rs`。
 
@@ -13,6 +13,7 @@ mod primal_dual;
 mod start;
 
 use form::IpmForm;
+pub use form::UpperBounds;
 pub use normal::LinearSolver;
 pub use start::StartingPoint;
 
@@ -38,7 +39,12 @@ pub(crate) fn solve(
     limits: &Limits<'_>,
     on_phase: impl FnMut(&str, u64),
 ) -> Run {
-    let form = IpmForm::from_standard(sf);
+    // アフィンスケーリング法は主問題だけを扱うので、上限は行で足す(対角の項で扱うのは主双対法)
+    let upper_bounds = match options.method {
+        Method::AffineScaling => UpperBounds::Rows,
+        Method::PathFollowing | Method::Mehrotra => options.upper_bounds,
+    };
+    let form = IpmForm::from_standard(sf, upper_bounds);
     let (start, solver) = (options.starting_point, options.linear_solver);
     let (outcome, z, iterations) = match options.method {
         Method::AffineScaling => affine::solve(&form, solver, limits, on_phase),
@@ -56,19 +62,6 @@ pub(crate) fn solve(
 /// 最大値ノルム。
 fn norm_inf(v: &[f64]) -> f64 {
     v.iter().fold(0.0, |m, x| m.max(x.abs()))
-}
-
-/// 平均(空なら 0)。
-#[expect(
-    clippy::cast_precision_loss,
-    reason = "要素数は 2^52 を大きく下回る(密な正規方程式を作れる規模)"
-)]
-fn mean(v: &[f64]) -> f64 {
-    if v.is_empty() {
-        0.0
-    } else {
-        v.iter().sum::<f64>() / v.len() as f64
-    }
 }
 
 /// 内積。

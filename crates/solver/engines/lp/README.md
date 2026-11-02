@@ -52,9 +52,9 @@ flowchart LR
 | `src/sparse/dense_cholesky.rs` | 密な Cholesky 分解(エンベロープの外を飛ばす)と前進・後退代入 |
 | `src/sparse/lu.rs` | 疎な LU 分解(Markowitz の枢軸選択)と FTRAN・BTRAN |
 | `src/ipm/mod.rs` | 内点法の入口と共通の小さな計算 |
-| `src/ipm/form.rs` | 内点法の形 `Mz = b, z ≥ 0` への変換と戻し |
+| `src/ipm/form.rs` | 内点法の形 `Mz = b, z ≥ 0` への変換と戻し(上限を行で足すか、列の上限として持つか) |
 | `src/ipm/affine.rs` | アフィンスケーリング法(2 段階、丸め誤差の補正) |
-| `src/ipm/primal_dual.rs` | 主双対法の共通部品(残差・停止・Newton 方向・歩幅) |
+| `src/ipm/primal_dual.rs` | 主双対法の共通部品(残差・停止・Newton 方向・歩幅・上限の対角の項) |
 | `src/ipm/path.rs` | 主双対パス追跡法(σ 固定) |
 | `src/ipm/mehrotra.rs` | Mehrotra の予測子・修正子法 |
 | `src/ipm/start.rs` | 主双対法の初期点(ones・Mehrotra) |

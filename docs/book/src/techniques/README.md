@@ -10,6 +10,7 @@
 | [LP:双対単体法](lp/dual-simplex.md) | 双対実行可能性を保つ単体法。出る変数の選び方(実行不能量の最大・双対の最急辺)と基底からの解き直し |
 | [LP:内点法](lp/ipm.md) | アフィンスケーリング法(ベース)・主双対パス追跡法・Mehrotra の予測子・修正子法 |
 | [LP:内点法の初期点](lp/ipm-starting-point.md) | 主双対法の初期点(`ones`・Mehrotra の初期点) |
+| [LP:内点法の上限の扱い](lp/ipm-upper-bounds.md) | 主双対法の上限を行で足すか、正規方程式の対角の項で扱うか |
 | [LP:正規方程式の解き方](lp/normal-equations.md) | 内点法の正規方程式の解き方(密な Cholesky 分解・最小次数で並べ替えた疎な Cholesky 分解) |
 | [LP:presolve](lp/presolve.md) | 前処理(固定変数・空の行・単一要素の行・空の列・冗長な行・強制される行)と postsolve |
 | [LP:尺度の調整](lp/scaling.md) | 行と列の倍率で係数の大きさをそろえる(幾何平均・最大値) |

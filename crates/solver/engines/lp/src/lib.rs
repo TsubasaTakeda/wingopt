@@ -21,7 +21,7 @@ mod sparse;
 mod standard_form;
 mod tolerance;
 
-pub use ipm::{LinearSolver, Method as IpmMethod, StartingPoint};
+pub use ipm::{LinearSolver, Method as IpmMethod, StartingPoint, UpperBounds};
 pub use params::{IpmOptions, LpAlgorithm, LpConfig, PARAMS, PresolveOptions, SimplexOptions};
 pub use prepare::Scaling;
 pub use problem::{Infeasibility, LpData};

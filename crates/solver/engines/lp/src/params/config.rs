@@ -8,12 +8,12 @@ use std::borrow::Cow;
 use wingopt_solver_api::{ParamKind, ParamValue, ParamValues};
 
 use super::{
-    ALGORITHM, IPM_LINEAR_SOLVER, IPM_METHOD, IPM_STARTING_POINT, PARAMS, PRESOLVE,
-    PRESOLVE_FORCING_ROWS, PRESOLVE_REDUNDANT_ROWS, SCALING, SIMPLEX_DUAL_PRICING,
+    ALGORITHM, IPM_LINEAR_SOLVER, IPM_METHOD, IPM_STARTING_POINT, IPM_UPPER_BOUNDS, PARAMS,
+    PRESOLVE, PRESOLVE_FORCING_ROWS, PRESOLVE_REDUNDANT_ROWS, SCALING, SIMPLEX_DUAL_PRICING,
     SIMPLEX_DUAL_RATIO, SIMPLEX_FACTORIZATION, SIMPLEX_METHOD, SIMPLEX_PRICING,
     SIMPLEX_REDUCED_COSTS,
 };
-use crate::ipm::{LinearSolver, Method as IpmMethod, StartingPoint};
+use crate::ipm::{LinearSolver, Method as IpmMethod, StartingPoint, UpperBounds};
 use crate::prepare::Scaling;
 use crate::simplex::{DualPricing, DualRatio, Factorization, Pricing, ReducedCosts, SimplexMethod};
 
@@ -43,6 +43,8 @@ pub struct IpmOptions {
     pub starting_point: StartingPoint,
     /// 正規方程式の解き方。
     pub linear_solver: LinearSolver,
+    /// 両側の上限の扱い(主双対法)。
+    pub upper_bounds: UpperBounds,
 }
 
 /// LP のアルゴリズム。
@@ -110,6 +112,10 @@ impl LpConfig {
                 linear_solver: match resolve(IPM_LINEAR_SOLVER, "sparse") {
                     "dense" => LinearSolver::Dense,
                     _ => LinearSolver::Sparse,
+                },
+                upper_bounds: match resolve(IPM_UPPER_BOUNDS, "implicit") {
+                    "rows" => UpperBounds::Rows,
+                    _ => UpperBounds::Implicit,
                 },
             })
         } else {

@@ -16,6 +16,7 @@
   - [LP:基底の持ち方(疎な LU 分解)](techniques/lp/basis-factorization.md)
   - [LP:内点法](techniques/lp/ipm.md)
   - [LP:内点法の初期点](techniques/lp/ipm-starting-point.md)
+  - [LP:内点法の上限の扱い](techniques/lp/ipm-upper-bounds.md)
   - [LP:正規方程式の解き方](techniques/lp/normal-equations.md)
   - [LP:presolve](techniques/lp/presolve.md)
   - [LP:尺度の調整](techniques/lp/scaling.md)

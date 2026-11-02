@@ -42,6 +42,7 @@ wingopt のドキュメント・コード・図で使う用語の正本です。
 | 相補性 | 最適解で $z_j s_j = 0$(主変数と双対スラックの積が 0)となる性質 | `ipm/path.rs` の `products` | 相補条件(表記を揃える) |
 | 中心パス | $z_j s_j = \mu$ を全成分で満たす点の軌跡。$\mu \to 0$ で最適解に近づく | パス追跡法 | 中心曲線 |
 | エンベロープ | 対称行列の各行で、最初の非ゼロから対角までの範囲。Cholesky 分解はこの外を埋めない | `sparse/dense_cholesky.rs` の `first` | プロファイル(同じ意味だが表記を揃える) |
+| 上限の対角の扱い | 内点法で、上限 $z \le u$ を行で足さず、上限までの余裕とその双対を正規方程式の対角 $D$ に入れる扱い | `lp.ipm.upper_bounds = implicit`、`ipm/primal_dual.rs` | implicit upper bounds |
 | 最小次数の並べ替え | 対称な疎行列の Cholesky 分解の前に、消去のグラフで隣の数が最小の行から消す順に並べ替え、埋まりを減らす規則 | `lp.ipm.linear_solver = sparse`、`sparse/ordering.rs` | minimum degree ordering |
 | 正規方程式 | 内点法の 1 反復で解く $M D M^\top \Delta y = r$ | `normal_matrix`、`ipm/normal.rs` | 法線方程式 |
 | 双対ギャップ | 主問題と双対問題の目的値の差 $c^\top z - b^\top y$ | 停止条件 | Gap(Gap は暫定解と限界の相対差) |

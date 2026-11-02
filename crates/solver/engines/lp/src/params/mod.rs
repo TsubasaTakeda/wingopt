@@ -29,6 +29,8 @@ pub(crate) const SIMPLEX_REDUCED_COSTS: &str = "lp.simplex.reduced_costs";
 pub(crate) const IPM_METHOD: &str = "lp.ipm.method";
 /// 内点法の正規方程式の解き方。
 pub(crate) const IPM_LINEAR_SOLVER: &str = "lp.ipm.linear_solver";
+/// 主双対内点法の上限の扱い。
+pub(crate) const IPM_UPPER_BOUNDS: &str = "lp.ipm.upper_bounds";
 /// 主双対内点法の初期点。
 pub(crate) const IPM_STARTING_POINT: &str = "lp.ipm.starting_point";
 /// 係数の尺度の調整。
@@ -77,7 +79,7 @@ const fn feature(
 }
 
 /// LP エンジンのパラメータ。
-pub static PARAMS: [ParamSpec; 14] = [
+pub static PARAMS: [ParamSpec; 15] = [
     choice(
         ALGORITHM,
         &["auto", "simplex", "ipm"],
@@ -102,6 +104,13 @@ pub static PARAMS: [ParamSpec; 14] = [
         &["auto", "dense", "sparse"],
         "内点法の正規方程式の解き方(auto は sparse)",
         "dense は M D Mᵀ を密な m × m の行列にして Cholesky 分解する(ベース。1 反復が m³、メモリが m²)、sparse は最小次数で         並べ替えた疎な Cholesky 分解(並べ替えと非ゼロの位置は 1 回だけ求め、反復ごとに値だけを計算し直す)。",
+    ),
+    choice(
+        IPM_UPPER_BOUNDS,
+        &["auto", "rows", "implicit"],
+        "主双対内点法の、両側に上下限のある変数の上限の扱い(auto は implicit)",
+        "rows は上限ごとに行 z + w = u を足す(ベース。行の数が増える)、implicit は行を足さず、上限までの余裕とその双対を\
+         正規方程式の対角の項に入れる。affine_scaling は常に rows。",
     ),
     choice(
         SIMPLEX_METHOD,

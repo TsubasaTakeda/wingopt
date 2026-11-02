@@ -36,7 +36,7 @@ $$
 | $l = u$ | 定数 $v = l$ | 右辺へ移す |
 | $l$ だけ有限 | $v = l + z$ | — |
 | $u$ だけ有限 | $v = u - z$ | — |
-| 両側が有限 | $v = l + z$ | 上限の行 $z + w = u - l$($w \ge 0$) |
+| 両側が有限 | $v = l + z$ | 上限 $z \le u - l$(`lp.ipm.upper_bounds`:行 $z + w = u - l$($w \ge 0$)を足すか、対角の項で扱う) |
 | どちらも無限 | $v = z^+ - z^-$ | — |
 
 定数の部分は右辺に移します:$a_j$ を $v_j$ の列とすると、$v_j = l + z$ なら $b \leftarrow b - a_j l$ です。
@@ -240,13 +240,17 @@ $r_p$, $r_d$ は予測子と同じです。得た方向で、パス追跡法と�
 
 この形には、収束の理論的な保証がありません($\sigma$ と補正項はどちらも経験則)。実用の実装では、修正子の歩幅が極端に小さいときに補正を弱めるなどの安全策を足します。ここでは最も単純な形のまま実装し、`path_following` と比べられるようにしています。
 
+## 上限の扱い(主双対法の工夫)
+
+両側に上下限のある変数の上限を行で足すか、正規方程式の対角の項で扱うか(`lp.ipm.upper_bounds`)は [LP:内点法の上限の扱い](ipm-upper-bounds.md) にあります。
+
 ## 初期点(主双対法の工夫)
 
 主双対法の初期点の選び方(`lp.ipm.starting_point`)は [LP:内点法の初期点](ipm-starting-point.md) にあります。
 
 ## 正規方程式の解き方
 
-どの方式も、各反復で $N = M D M^\top$ を作り、密な Cholesky 分解で解きます。作り方と工夫(下三角だけ・エンベロープ)は [LP:正規方程式の解き方](normal-equations.md) にあります。
+どの方式も、各反復で $N = M D M^\top$ を分解して解きます。密な分解と、最小次数で並べ替えた疎な分解(`lp.ipm.linear_solver`)は [LP:正規方程式の解き方](normal-equations.md) にあります。
 
 ## ベースと発展形の比較
 
@@ -274,7 +278,7 @@ $r_p$, $r_d$ は予測子と同じです。得た方向で、パス追跡法と�
 | --- | --- | --- |
 | 内点法の形への変換・戻し | `ipm/form.rs` | — |
 | アフィンスケーリング法 | `ipm/affine.rs` | `AFFINE_STEP_FRACTION` = 0.9、`AFFINE_CORRECTION_ROUNDS` = 3、`AFFINE_PROGRESS` = 0.5、`AFFINE_UNBALANCED_LIMIT` = 5 |
-| 主双対法の共通部品(残差・停止・Newton 方向・歩幅) | `ipm/primal_dual.rs` | `PATH_STEP_FRACTION` = 0.99 |
+| 主双対法の共通部品(残差・停止・Newton 方向・歩幅、上限の対角の項) | `ipm/primal_dual.rs` | `PATH_STEP_FRACTION` = 0.99 |
 | パス追跡法 | `ipm/path.rs` | `PATH_CENTERING` = 0.1 |
 | Mehrotra 法 | `ipm/mehrotra.rs` | 予測子の歩幅の割合 1(境界まで) |
 | 初期点 | `ipm/start.rs` | ずらす割合 1.5 |

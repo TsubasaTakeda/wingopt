@@ -1,9 +1,19 @@
 //! 内点法の形 `min cᵀz  s.t. M z = b, z ≥ 0` と、単体法の標準形からの変換・逆変換。
 //!
 //! 標準形の各変数 v(上下限 [l, u])を非負の z に置き換える:固定は定数、下限だけは v = l + z、上限だけは
-//! v = u − z、両側は v = l + z と上限の行 z + w = u − l、自由は v = z⁺ − z⁻。関連:`mod.rs`、`normal.rs`。
+//! v = u − z、両側は v = l + z と上限 z ≤ u − l、自由は v = z⁺ − z⁻。両側の上限は [`UpperBounds`] で、行
+//! z + w = u − l を足すか、行を足さずに列の上限として持つ(主双対法が対角の項で扱う)。関連:`mod.rs`、`normal.rs`。
 
 use crate::standard_form::StandardForm;
+
+/// 内点法の形での、両側に上下限のある変数の上限の扱い。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UpperBounds {
+    /// 上限の行 z + w = u − l を足す(w は上限までの余裕。行の数が増える)。
+    Rows,
+    /// 行を足さず、列の上限 z ≤ u − l として持つ(主双対法が正規方程式の対角の項で扱う)。
+    Implicit,
+}
 
 /// 標準形の変数 1 つが、内点法の変数でどう表されるか。
 #[derive(Debug, Clone, Copy)]
@@ -18,26 +28,32 @@ enum VarMap {
     Split { plus: usize, minus: usize },
 }
 
-/// 内点法の形。列(CSC)・右辺 b・費用 c と、標準形への戻し方を持つ。
+/// 内点法の形。列(CSC)・右辺 b・費用 c・列の上限と、標準形への戻し方を持つ。
 pub(crate) struct IpmForm {
-    /// 行の数(標準形の行 + 両側の上下限を持つ変数の数)。
+    /// 行の数(標準形の行。上限を行で足すなら、両側の上下限を持つ変数の数を加える)。
     pub(crate) rows: usize,
     cols: Vec<Vec<(usize, f64)>>,
     /// 右辺。
     pub(crate) b: Vec<f64>,
     /// 費用(最小化)。
     pub(crate) c: Vec<f64>,
+    /// 上限 `z_j ≤ u_j` を持つ列 j(上限を行で足すなら空)。
+    pub(crate) bounded: Vec<usize>,
+    /// `bounded` の順の上限 `u_j`。
+    pub(crate) upper: Vec<f64>,
     map: Vec<VarMap>,
 }
 
 impl IpmForm {
-    /// 単体法の標準形から作る。
-    pub(crate) fn from_standard(sf: &StandardForm) -> Self {
+    /// 単体法の標準形から作る。両側の上限は `upper_bounds` に従って表す。
+    pub(crate) fn from_standard(sf: &StandardForm, upper_bounds: UpperBounds) -> Self {
         let mut form = Self {
             rows: sf.rows,
             cols: Vec::new(),
             b: vec![0.0; sf.rows],
             c: Vec::new(),
+            bounded: Vec::new(),
+            upper: Vec::new(),
             map: Vec::with_capacity(sf.vars()),
         };
         for j in 0..sf.vars() {
@@ -51,7 +67,10 @@ impl IpmForm {
             } else if l.is_finite() {
                 form.shift_rhs(&entries, l);
                 let z = form.push_col(entries, cost);
-                if u.is_finite() {
+                if u.is_finite() && upper_bounds == UpperBounds::Implicit {
+                    form.bounded.push(z);
+                    form.upper.push(u - l);
+                } else if u.is_finite() {
                     // 上限の行 z + w = u − l(w は上限までの余裕)
                     let row = form.rows;
                     form.rows += 1;
@@ -111,6 +130,8 @@ impl IpmForm {
             cols,
             b: self.b.clone(),
             c,
+            bounded: self.bounded.clone(),
+            upper: self.upper.clone(),
             map: self.map.clone(),
         }
     }

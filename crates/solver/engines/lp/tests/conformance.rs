@@ -402,6 +402,7 @@ fn events_name_the_algorithm_and_auto_is_resolved() {
             ("lp.ipm.method", "mehrotra".to_owned()),
             ("lp.ipm.starting_point", "mehrotra".to_owned()),
             ("lp.ipm.linear_solver", "sparse".to_owned()),
+            ("lp.ipm.upper_bounds", "implicit".to_owned()),
             ("lp.scaling", "geometric".to_owned()),
         ]
     );

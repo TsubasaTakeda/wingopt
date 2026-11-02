@@ -33,6 +33,7 @@ IPM: Params = {
     "lp.algorithm": "ipm",
     "lp.ipm.starting_point": "ones",
     "lp.ipm.linear_solver": "dense",
+    "lp.ipm.upper_bounds": "rows",
     "lp.scaling": "off",
 }
 
@@ -73,6 +74,10 @@ VARIANTS: list[tuple[str, Params]] = [
     (
         "ipm.mehrotra+sparse",
         {**IPM, "lp.ipm.method": "mehrotra", "lp.ipm.linear_solver": "sparse"},
+    ),
+    (
+        "ipm.mehrotra+implicit",
+        {**IPM, "lp.ipm.method": "mehrotra", "lp.ipm.upper_bounds": "implicit"},
     ),
     ("ipm.mehrotra+geometric", {**IPM, "lp.ipm.method": "mehrotra", "lp.scaling": "geometric"}),
     ("ipm.default", {"lp.algorithm": "ipm"}),

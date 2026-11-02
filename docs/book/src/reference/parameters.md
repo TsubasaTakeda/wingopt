@@ -12,6 +12,7 @@
 | `lp.ipm.method` | enum | `auto` | `auto \| affine_scaling \| path_following \| mehrotra` | experimental | 0.0.0 | 内点法の方式(auto は mehrotra) |
 | `lp.ipm.starting_point` | enum | `auto` | `auto \| ones \| mehrotra` | experimental | 0.0.0 | 主双対内点法の初期点(auto は mehrotra) |
 | `lp.ipm.linear_solver` | enum | `auto` | `auto \| dense \| sparse` | experimental | 0.0.0 | 内点法の正規方程式の解き方(auto は sparse) |
+| `lp.ipm.upper_bounds` | enum | `auto` | `auto \| rows \| implicit` | experimental | 0.0.0 | 主双対内点法の、両側に上下限のある変数の上限の扱い(auto は implicit) |
 | `lp.simplex.method` | enum | `auto` | `auto \| primal \| dual` | experimental | 0.0.0 | 単体法の種類(auto は dual) |
 | `lp.simplex.pricing` | enum | `auto` | `auto \| bland \| dantzig \| partial \| devex` | experimental | 0.0.0 | 単体法の入る変数の選び方(auto は partial) |
 | `lp.simplex.dual_pricing` | enum | `auto` | `auto \| largest_infeasibility \| steepest_edge` | experimental | 0.0.0 | 双対単体法の出る変数の選び方(auto は steepest_edge) |

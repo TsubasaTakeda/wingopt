@@ -5,10 +5,23 @@
 //! 密な塊にして `dense_cholesky.rs` で分解する。説明と数式は `docs/book/src/techniques/lp/normal-equations.md`。
 //! 関連:`../ipm/normal.rs`(使う側)、`../tolerance.rs`。
 
-use std::cmp::Reverse;
-
 use super::{dense_cholesky, ordering};
 use crate::tolerance::{CHOLESKY_HUGE_PIVOT, CHOLESKY_TINY_PIVOT};
+
+/// M の列を、並べ替えた行の番号で持ったもの(列 `c` は `start[c]..start[c + 1]` の行 `row` と値 `value`。行の昇順)。
+struct Columns {
+    start: Vec<usize>,
+    row: Vec<usize>,
+    value: Vec<f64>,
+}
+
+impl Columns {
+    /// 列 `c` の (行, 値) の並び。
+    fn entries(&self, c: usize) -> (&[usize], &[f64]) {
+        let range = self.start[c]..self.start[c + 1];
+        (&self.row[range.clone()], &self.value[range])
+    }
+}
 
 /// 疎な Cholesky 分解。添字は並べ替えた後の番号(段 `k` = 元の行 `order[k]`)。段 `dense` より前の列は疎に、
 /// 後ろの塊(t × t、t = 行の数 − `dense`)は密に持つ。
@@ -17,8 +30,8 @@ pub(crate) struct SparseCholesky {
     order: Vec<usize>,
     /// 密な塊が始まる段。
     dense: usize,
-    /// M の列ごとの (並べ替えた行, 値)。行の降順。
-    cols: Vec<Vec<(usize, f64)>>,
+    /// M の列(並べ替えた行の昇順)。
+    cols: Columns,
     /// 並べ替えた行ごとの (M の列, 値)。
     rows: Vec<Vec<(usize, f64)>>,
     /// 疎な列 `k` の対角より下の非ゼロ:`start[k]..start[k + 1]` の行 `index` と値 `value`(行の昇順)。
@@ -53,27 +66,28 @@ impl SparseCholesky {
             index.extend(column);
             start.push(index.len());
         }
-        let cols: Vec<Vec<(usize, f64)>> = cols
-            .iter()
-            .map(|col| {
-                let mut col: Vec<(usize, f64)> =
-                    col.iter().map(|&(i, a)| (position[i], a)).collect();
-                col.sort_unstable_by_key(|&(i, _)| Reverse(i));
-                col
-            })
-            .collect();
+        let mut permuted = Columns {
+            start: vec![0],
+            row: Vec::new(),
+            value: Vec::new(),
+        };
         let mut by_position: Vec<Vec<(usize, f64)>> = vec![Vec::new(); rows];
         for (c, col) in cols.iter().enumerate() {
-            for &(k, a) in col {
+            let mut col: Vec<(usize, f64)> = col.iter().map(|&(i, a)| (position[i], a)).collect();
+            col.sort_unstable_by_key(|&(k, _)| k);
+            for (k, a) in col {
                 by_position[k].push((c, a));
+                permuted.row.push(k);
+                permuted.value.push(a);
             }
+            permuted.start.push(permuted.row.len());
         }
         let (dense, nonzeros) = (elimination.dense_from, index.len());
         let t = rows - dense;
         Self {
             order: elimination.order,
             dense,
-            cols,
+            cols: permuted,
             rows: by_position,
             start,
             index,
@@ -88,15 +102,21 @@ impl SparseCholesky {
     pub(crate) fn factor(&mut self, d: &[f64]) {
         let (n, dense) = (self.order.len(), self.dense);
         let t = n - dense;
-        // 密な塊:N の値を入れ、疎な列を消すたびに L(塊, j) L(塊, j)ᵀ を引き、最後に密に分解する
-        self.block.fill(0.0);
-        for j in dense..n {
-            let block = &mut self.block;
-            scatter_column(&self.rows, &self.cols, j, d, |i, v| {
-                block[(i - dense) * t + (j - dense)] += v;
-            });
-        }
         let mut work = vec![0.0; n];
+        // 密な塊:M の列ごとに d_c a aᵀ を足し、疎な列を消すたびに L(塊, j) L(塊, j)ᵀ を引き、最後に密に分解する
+        self.block.fill(0.0);
+        for (c, &dc) in d.iter().enumerate() {
+            let (rows, values) = self.cols.entries(c);
+            let tail = rows.partition_point(|&i| i < dense);
+            dense_cholesky::subtract_outer(
+                &mut self.block,
+                t,
+                dense,
+                (&rows[tail..], &values[tail..]),
+                -dc,
+                &mut work,
+            );
+        }
         // 段 j で、L(j, k) ≠ 0 の疎な列 k の一覧。next[k] は列 k の、次に使う非ゼロの位置
         let mut pending: Vec<Vec<usize>> = vec![Vec::new(); dense];
         let mut next = self.start[..dense].to_vec();
@@ -136,7 +156,14 @@ impl SparseCholesky {
             let tail = begin + self.index[begin..end].partition_point(|&i| i < dense);
             let rows = &self.index[tail..end];
             let values = &self.value[tail..end];
-            update_block(&mut self.block, t, dense, rows, values, &mut work);
+            dense_cholesky::subtract_outer(
+                &mut self.block,
+                t,
+                dense,
+                (rows, values),
+                1.0,
+                &mut work,
+            );
         }
         dense_cholesky::factor(&mut self.block, t);
     }
@@ -169,56 +196,20 @@ impl SparseCholesky {
     }
 }
 
-/// 密な塊(t × t、段 `dense` から)から `l lᵀ` を引く。`l` は疎な列の塊の行の非ゼロ(行 `rows`・値 `values`、行の昇順)。
-/// 非ゼロが行の範囲の半分以上を埋めるなら、`work`(長さは行の数。使った後は 0 に戻す)に広げて行ごとに連続した範囲を
-/// 引く(添字を引かずに済むので速い)。そうでなければ非ゼロの組だけを引く。
-fn update_block(
-    block: &mut [f64],
-    t: usize,
-    dense: usize,
-    rows: &[usize],
-    values: &[f64],
-    work: &mut [f64],
-) {
-    let (Some(&first), Some(&last)) = (rows.first(), rows.last()) else {
-        return;
-    };
-    if 2 * rows.len() > last - first {
-        for (&i, &v) in rows.iter().zip(values) {
-            work[i] = v;
-        }
-        for (&i, &v) in rows.iter().zip(values) {
-            let row = (i - dense) * t;
-            let target = &mut block[row + first - dense..=row + i - dense];
-            for (b, &w) in target.iter_mut().zip(&work[first..=i]) {
-                *b -= v * w;
-            }
-        }
-        for &i in rows {
-            work[i] = 0.0;
-        }
-    } else {
-        for (p, (&i, &v)) in rows.iter().zip(values).enumerate() {
-            let row = (i - dense) * t;
-            for (&k, &w) in rows[..=p].iter().zip(values) {
-                block[row + k - dense] -= v * w;
-            }
-        }
-    }
-}
-
 /// N の列 `j` の対角とその下の値を `add(行, 値)` で渡す:M の列 c が行 j を含むなら `d_c a_jc a_ic`
-/// (`rows` は並べ替えた行ごとの M の列、`cols` は M の列ごとの行。列の行は降順なので、j より上に来たら止める)。
+/// (`rows` は並べ替えた行ごとの M の列。列の行は昇順なので、後ろから j まで)。
 fn scatter_column(
     rows: &[Vec<(usize, f64)>],
-    cols: &[Vec<(usize, f64)>],
+    cols: &Columns,
     j: usize,
     d: &[f64],
     mut add: impl FnMut(usize, f64),
 ) {
     for &(c, a_jc) in &rows[j] {
         let scale = d[c] * a_jc;
-        for &(i, a_ic) in cols[c].iter().take_while(|&&(i, _)| i >= j) {
+        let (col_rows, col_values) = cols.entries(c);
+        let below = col_rows.partition_point(|&i| i < j);
+        for (&i, &a_ic) in col_rows[below..].iter().zip(&col_values[below..]) {
             add(i, scale * a_ic);
         }
     }

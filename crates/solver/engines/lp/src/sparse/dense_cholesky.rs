@@ -1,8 +1,9 @@
 //! 密な Cholesky 分解 `N = L Lᵀ` と、それを使った連立一次方程式 `N v = r` の解法(前進・後退代入)。
 //!
-//! 内点法の密な正規方程式(`../ipm/normal.rs`)と、疎な分解の最後の密な塊(`cholesky.rs`)に使う。読み書きするのは
-//! 下三角だけ。各行の先頭のゼロ(エンベロープの外)は分解しても埋まらないので、内積はそこから始める。対角が非常に
-//! 小さくなったら(終盤に D が極端になると起きる)、その向きを捨てるため対角を大きな値に置き換える。関連:`../tolerance.rs`。
+//! 内点法の密な正規方程式(`../ipm/normal.rs`)と、疎な分解の最後の密な塊(`cholesky.rs`。塊の更新 `subtract_outer`
+//! も)に使う。読み書きするのは下三角だけ。各行の先頭のゼロ(エンベロープの外)は分解しても埋まらないので、内積は
+//! そこから始める。対角が非常に小さくなったら(終盤に D が極端になると起きる)、その向きを捨てるため対角を大きな値に
+//! 置き換える。関連:`../tolerance.rs`。
 
 use crate::tolerance::{CHOLESKY_HUGE_PIVOT, CHOLESKY_TINY_PIVOT};
 
@@ -62,5 +63,46 @@ pub(crate) fn backward(l: &[f64], n: usize, r: &mut [f64]) {
             v -= l[k * n + i] * r[k];
         }
         r[i] = v / l[i * n + i];
+    }
+}
+
+/// 密な塊(t × t、行優先。元の行列の行 `dense` から)から `weight · l lᵀ` の下三角を引く。`l` は塊の行の非ゼロ
+/// (元の行の番号・値、行の昇順)。疎な Cholesky 分解(`cholesky.rs`)が塊を作るのと更新するのに使う。非ゼロが
+/// 行の範囲の半分以上を埋めるなら、`work`(長さは行の数。使った後は 0 に戻す)に広げて行ごとに連続した範囲を引く
+/// (添字を引かずに済むので速い)。そうでなければ非ゼロの組だけを引く。
+pub(crate) fn subtract_outer(
+    block: &mut [f64],
+    t: usize,
+    dense: usize,
+    (rows, values): (&[usize], &[f64]),
+    weight: f64,
+    work: &mut [f64],
+) {
+    let (Some(&first), Some(&last)) = (rows.first(), rows.last()) else {
+        return;
+    };
+    if 2 * rows.len() > last - first {
+        for (&i, &v) in rows.iter().zip(values) {
+            work[i] = v;
+        }
+        for (&i, &v) in rows.iter().zip(values) {
+            let row = (i - dense) * t;
+            let scale = weight * v;
+            let target = &mut block[row + first - dense..=row + i - dense];
+            for (b, &w) in target.iter_mut().zip(&work[first..=i]) {
+                *b -= scale * w;
+            }
+        }
+        for &i in rows {
+            work[i] = 0.0;
+        }
+    } else {
+        for (p, (&i, &v)) in rows.iter().zip(values).enumerate() {
+            let row = (i - dense) * t;
+            let scale = weight * v;
+            for (&k, &w) in rows[..=p].iter().zip(values) {
+                block[row + k - dense] -= scale * w;
+            }
+        }
     }
 }

@@ -6,8 +6,7 @@
 
 use super::form::IpmForm;
 use super::normal::{LinearSolver, Normal};
-use super::primal_dual::Point;
-use super::start::StartingPoint;
+use super::start::{self, StartingPoint};
 use crate::run::{Limits, LpStatus};
 use crate::tolerance::PATH_CENTERING;
 
@@ -20,7 +19,7 @@ pub(super) fn solve(
     mut on_phase: impl FnMut(&str, u64),
 ) -> (LpStatus, Vec<f64>, u64) {
     let mut normal = Normal::new(form, solver);
-    let mut point = Point::initial(form, start, &mut normal);
+    let mut point = start::initial(form, start, &mut normal);
     on_phase("ipm.path_following", 0);
     let mut iterations = 0;
     loop {
@@ -30,12 +29,10 @@ pub(super) fn solve(
         }
         iterations += 1;
         let factor = point.factor(form, &mut normal);
-        let rc: Vec<f64> = res
-            .products
-            .iter()
-            .map(|p| PATH_CENTERING * res.mu - p)
-            .collect();
-        let dir = point.direction(form, &factor, &res, &rc);
+        let centered = |p: &f64| PATH_CENTERING * res.mu - p;
+        let target: Vec<f64> = res.products.iter().map(centered).collect();
+        let upper_target: Vec<f64> = res.upper_products.iter().map(centered).collect();
+        let dir = point.direction(form, &factor, &res, &target, &upper_target);
         point.advance(&dir);
     }
 }

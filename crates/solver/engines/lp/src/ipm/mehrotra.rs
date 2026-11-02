@@ -5,10 +5,8 @@
 //! 共通の部品は `primal_dual.rs`。説明と数式は `docs/book/src/techniques/lp/ipm.md`。関連:`path.rs`。
 
 use super::form::IpmForm;
-use super::mean;
 use super::normal::{LinearSolver, Normal};
-use super::primal_dual::Point;
-use super::start::StartingPoint;
+use super::start::{self, StartingPoint};
 use crate::run::{Limits, LpStatus};
 
 /// 予測子の歩幅を測るときに、境界までの距離に掛ける割合(1 で境界まで)。
@@ -23,7 +21,7 @@ pub(super) fn solve(
     mut on_phase: impl FnMut(&str, u64),
 ) -> (LpStatus, Vec<f64>, u64) {
     let mut normal = Normal::new(form, solver);
-    let mut point = Point::initial(form, start, &mut normal);
+    let mut point = start::initial(form, start, &mut normal);
     on_phase("ipm.mehrotra", 0);
     let mut iterations = 0;
     loop {
@@ -35,27 +33,27 @@ pub(super) fn solve(
         let factor = point.factor(form, &mut normal);
 
         // 予測子:中心化しない方向と、その歩幅で到達する相補性の平均 μ_aff
-        let rc_aff: Vec<f64> = res.products.iter().map(|p| -p).collect();
-        let aff = point.direction(form, &factor, &res, &rc_aff);
+        let target_aff: Vec<f64> = res.products.iter().map(|p| -p).collect();
+        let upper_target_aff: Vec<f64> = res.upper_products.iter().map(|p| -p).collect();
+        let aff = point.direction(form, &factor, &res, &target_aff, &upper_target_aff);
         let (alpha_p, alpha_d) = point.step_lengths(&aff, PREDICTOR_FRACTION);
-        let reached: Vec<f64> = (0..form.cols())
-            .map(|j| {
-                (point.primal[j] + alpha_p * aff.primal[j])
-                    * (point.dual_slack[j] + alpha_d * aff.dual_slack[j])
-            })
-            .collect();
-        let mu_aff = mean(&reached);
+        let mu_aff = point.mean_complementarity_after(&aff, alpha_p, alpha_d);
         let sigma = if res.mu > 0.0 {
             (mu_aff / res.mu).powi(3)
         } else {
             0.0
         };
 
-        // 修正子:中心化と 2 次の補正項 ΔZ_aff ΔS_aff を目標に入れる
-        let rc: Vec<f64> = (0..form.cols())
+        // 修正子:中心化と 2 次の補正項 ΔZ_aff ΔS_aff(上限は ΔW_aff ΔT_aff)を目標に入れる
+        let target: Vec<f64> = (0..form.cols())
             .map(|j| sigma * res.mu - res.products[j] - aff.primal[j] * aff.dual_slack[j])
             .collect();
-        let dir = point.direction(form, &factor, &res, &rc);
+        let upper_target: Vec<f64> = (0..res.upper_products.len())
+            .map(|k| {
+                sigma * res.mu - res.upper_products[k] - aff.upper_slack[k] * aff.upper_dual[k]
+            })
+            .collect();
+        let dir = point.direction(form, &factor, &res, &target, &upper_target);
         point.advance(&dir);
     }
 }

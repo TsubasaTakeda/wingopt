@@ -19,7 +19,7 @@ pub(super) enum Normal {
     /// 密な L(行優先の下三角)と次数。
     Dense { l: Vec<f64>, rows: usize },
     /// 疎な L。
-    Sparse(SparseCholesky),
+    Sparse(Box<SparseCholesky>),
 }
 
 impl Normal {
@@ -31,7 +31,7 @@ impl Normal {
                 rows: form.rows,
             },
             LinearSolver::Sparse => {
-                Self::Sparse(SparseCholesky::analyze(form.rows, form.columns()))
+                Self::Sparse(Box::new(SparseCholesky::analyze(form.rows, form.columns())))
             }
         }
     }
