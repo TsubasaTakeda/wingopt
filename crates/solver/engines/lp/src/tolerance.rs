@@ -58,6 +58,8 @@ pub(crate) const REFACTOR_INTERVAL: usize = 100;
 pub(crate) const SINGULAR_PIVOT: f64 = 1e-11;
 /// LU 分解で解くとき、右辺の非ゼロが行の数の 1 / これ 以下なら、非ゼロになりうる枢軸だけをたどって解く(超疎)。
 pub(crate) const HYPERSPARSE_DIVISOR: usize = 10;
+/// LU 分解の核で、残りの行列の非ゼロの割合がこれ % を超えたら、密な消去(部分ピボット)に切り替える。
+pub(crate) const LU_DENSE_PERCENT: usize = 30;
 
 /// Dantzig の規則で、進まない(退化した)枢軸がこれだけ続いたら Bland の規則に切り替える。
 pub(crate) const DEGENERATE_BEFORE_BLAND: u32 = 50;

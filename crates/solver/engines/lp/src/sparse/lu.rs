@@ -234,6 +234,22 @@ mod tests {
         }
     }
 
+    /// 三角の部分が無い疎な行列(巡回する 2 本対角)は、Markowitz の消去を通っても正しく解ける。
+    #[test]
+    fn sparse_nucleus_goes_through_markowitz() {
+        let size = 12;
+        let cols: Vec<Vec<(usize, f64)>> = (0..size)
+            .map(|k| vec![(k, 3.0), ((k + 1) % size, 1.0)])
+            .collect();
+        let lu = LuFactors::factor(size, |k, out| out.extend_from_slice(&cols[k])).unwrap();
+        let x: Vec<f64> = (0..size)
+            .map(|k| f64::from(u32::try_from(k).unwrap()) - 4.5)
+            .collect();
+        for (got, want) in solve(&lu, multiply(&cols, &x)).iter().zip(&x) {
+            assert!((got - want).abs() < 1e-12, "{got} != {want}");
+        }
+    }
+
     #[test]
     fn singular_matrix_is_rejected() {
         let mut cols = columns();

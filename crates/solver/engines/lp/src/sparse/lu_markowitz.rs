@@ -1,13 +1,15 @@
 //! LU 分解の核(三角の部分を取った残り)の消去:右から見た(right-looking)消去で、枢軸は Markowitz の数
 //! (行の非ゼロ − 1)(列の非ゼロ − 1) が最小のものを、列の最大の `LU_PIVOT_THRESHOLD` 倍以上の大きさから選ぶ
-//! (閾値つきの部分ピボット)。関連:`lu.rs`(使う側)、`lu_triangular.rs`(前の段)、`../tolerance.rs`。
+//! (閾値つきの部分ピボット)。残りの行列の非ゼロが `LU_DENSE_PERCENT` % を超えたら、密な消去(`lu_dense.rs`)に
+//! 切り替える。関連:`lu.rs`(使う側)、`lu_triangular.rs`(前の段)、`../tolerance.rs`。
 
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
 use super::lu::{Packed, Steps};
+use super::lu_dense;
 use super::lu_triangular::Remaining;
-use crate::tolerance::{LU_PIVOT_THRESHOLD, SINGULAR_PIVOT};
+use crate::tolerance::{LU_DENSE_PERCENT, LU_PIVOT_THRESHOLD, SINGULAR_PIVOT};
 
 /// 疎なベクトルの非ゼロの (添字, 値) の並び。
 type Entries = Vec<(usize, f64)>;
@@ -23,6 +25,8 @@ struct Active {
     /// 非ゼロの数が最小の列・行を取り出すための山(古い値は取り出すときに捨てる)。
     col_heap: BinaryHeap<Reverse<(usize, usize)>>,
     row_heap: BinaryHeap<Reverse<(usize, usize)>>,
+    /// 残りの行列の非ゼロの数。
+    nonzeros: usize,
 }
 
 /// 列 `cols` のうち `remaining` に残った行と列を消去し、`steps` に足す。特異なら `None`。
@@ -32,7 +36,12 @@ pub(super) fn eliminate(cols: &Packed, remaining: &Remaining, steps: &mut Steps)
         return Some(());
     }
     let mut active = Active::new(cols, remaining);
-    for _ in 0..left {
+    for done in 0..left {
+        let size = left - done;
+        if active.nonzeros * 100 > LU_DENSE_PERCENT * size * size {
+            let (rows, cols, dense) = active.into_dense();
+            return lu_dense::eliminate(&rows, &cols, dense, steps);
+        }
         let (p, q) = active.choose_pivot()?;
         let (pivot, lower, upper) = active.eliminate(p, q);
         steps.pivot((p, q, pivot), lower, upper);
@@ -67,14 +76,38 @@ impl Active {
             .filter(|&i| !remaining.row_done[i])
             .map(|i| Reverse((rows[i].len(), i)))
             .collect();
+        let nonzeros = cols.iter().map(Vec::len).sum();
         Self {
             cols,
             rows,
+            nonzeros,
             row_done: remaining.row_done.clone(),
             col_done: remaining.col_done.clone(),
             col_heap,
             row_heap,
         }
+    }
+
+    /// 残りの (行, 列, 行優先の密な行列)。
+    fn into_dense(self) -> (Vec<usize>, Vec<usize>, Vec<f64>) {
+        let rows: Vec<usize> = (0..self.row_done.len())
+            .filter(|&i| !self.row_done[i])
+            .collect();
+        let cols: Vec<usize> = (0..self.col_done.len())
+            .filter(|&k| !self.col_done[k])
+            .collect();
+        let mut local = vec![0; self.row_done.len()];
+        for (at, &i) in rows.iter().enumerate() {
+            local[i] = at;
+        }
+        let size = cols.len();
+        let mut dense = vec![0.0; rows.len() * size];
+        for (at, &k) in cols.iter().enumerate() {
+            for &(i, v) in &self.cols[k] {
+                dense[local[i] * size + at] = v;
+            }
+        }
+        (rows, cols, dense)
     }
 
     /// 非ゼロの数が最小のまだ使っていない列(山の古い値を捨てながら)。
@@ -133,6 +166,7 @@ impl Active {
     /// 枢軸 (p, q) で消去し、(枢軸の値, L の列, U の行) を返す。
     fn eliminate(&mut self, p: usize, q: usize) -> (f64, Entries, Entries) {
         let col_q = std::mem::take(&mut self.cols[q]);
+        self.nonzeros -= col_q.len();
         let pivot = col_q
             .iter()
             .find(|&&(i, _)| i == p)
@@ -144,6 +178,7 @@ impl Active {
             let col = &mut self.cols[k];
             if let Some(at) = col.iter().position(|&(i, _)| i == p) {
                 upper.push((k, col.swap_remove(at).1));
+                self.nonzeros -= 1;
             }
         }
         // 枢軸列の他の行を消去する(L の列)。埋まる(fill-in)ところは新しい非ゼロになる
@@ -158,6 +193,7 @@ impl Active {
                     entry.1 -= l * u;
                 } else {
                     col.push((i, -l * u));
+                    self.nonzeros += 1;
                     self.rows[i].push(k);
                 }
             }

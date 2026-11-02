@@ -7,6 +7,7 @@
 mod cholesky;
 pub(crate) mod dense_cholesky;
 mod lu;
+mod lu_dense;
 mod lu_markowitz;
 mod lu_solve;
 mod lu_triangular;

@@ -52,7 +52,8 @@ flowchart LR
 | `src/sparse/dense_cholesky.rs` | 密な Cholesky 分解(エンベロープの外を飛ばす)と前進・後退代入 |
 | `src/sparse/lu.rs` | 疎な LU 分解の手順と L・U の持ち方 |
 | `src/sparse/lu_triangular.rs` | LU 分解の三角の部分(列・行の 1 要素)を数え上げで取る |
-| `src/sparse/lu_markowitz.rs` | LU 分解の核の消去(Markowitz の枢軸選択) |
+| `src/sparse/lu_markowitz.rs` | LU 分解の核の消去(Markowitz の枢軸選択。密になったら `lu_dense.rs` へ) |
+| `src/sparse/lu_dense.rs` | LU 分解の密な残りの消去(部分ピボット) |
 | `src/sparse/lu_solve.rs` | LU 分解を使う FTRAN・BTRAN(散布の形、超疎) |
 | `src/sparse/vector.rs` | 疎なベクトルの作業領域(値と非ゼロの位置の一覧) |
 | `src/ipm/mod.rs` | 内点法の入口と共通の小さな計算 |
