@@ -304,18 +304,21 @@ fn stop_token_and_time_limit_stop_the_search() {
 #[test]
 fn factory_declares_integer_capabilities_and_node_selection() {
     assert_eq!(MipFactory.id(), "wingopt.mip");
+    // MIP のパラメータに続いて、LP 緩和に効く LP のパラメータを同じ ID のまま受け付ける(LP-13、ADR 0021)
     let ids: Vec<_> = MipFactory.params().iter().map(|p| p.id).collect();
-    assert_eq!(
-        ids,
-        [
-            "mip.node_selection",
-            "mip.warm_start",
-            "mip.branching",
-            "mip.rounding",
-            "mip.objective_integrality",
-        ]
-    );
-    // 既定(auto)は hybrid を選び、その選択を resolved で返す
+    let lp_ids = wingopt_solver_lp::PARAMS.iter().map(|p| p.id);
+    let expected: Vec<_> = [
+        "mip.node_selection",
+        "mip.warm_start",
+        "mip.branching",
+        "mip.rounding",
+        "mip.objective_integrality",
+    ]
+    .into_iter()
+    .chain(lp_ids)
+    .collect();
+    assert_eq!(ids, expected);
+    // 既定(auto)は hybrid を選び、その選択を resolved で返す(LP 緩和の auto の解決も続けて返す)
     let m = mip(&[BIN], &[], &[(0, 1.0)], Sense::Maximize);
     let out = solve(&m, SolveOptions::default(), &StopToken::default());
     let resolved: Vec<_> = out
@@ -324,16 +327,58 @@ fn factory_declares_integer_capabilities_and_node_selection() {
         .map(|(k, v)| (*k, v.to_string()))
         .collect();
     assert_eq!(
-        resolved,
+        resolved[..2],
         [
             ("mip.node_selection", "hybrid".to_owned()),
             ("mip.branching", "most_fractional".to_owned())
         ]
     );
+    assert!(resolved.contains(&("lp.simplex.dual_ratio", "textbook".to_owned())));
     let caps = MipFactory
         .create(SolveOptions::default())
         .unwrap()
         .capabilities();
     assert!(caps.continuous && caps.integer && caps.binary && caps.linear_constraints);
     assert!(!caps.native_lexicographic);
+}
+
+/// 効果テスト:`lp.*` のパラメータが LP 緩和に届く(LP-13)。単体法の比の検定を変えると、最適値は同じまま LP の
+/// 反復回数(作業量)が変わる。
+#[test]
+fn lp_params_reach_the_relaxation() {
+    // 上下限の幅の小さい 0-1 変数が多い問題(長い歩幅が効きうる):Σ a_j x_j ≤ b を満たして Σ c_j x_j を最大化
+    let weights = [3.0, 5.0, 4.0, 2.0, 6.0, 7.0, 3.0, 4.0];
+    let values = [4.0, 6.0, 5.0, 3.0, 8.0, 9.0, 4.0, 6.0];
+    let row: Vec<(u32, f64)> = (0u32..).zip(weights).collect();
+    let objective: Vec<(u32, f64)> = (0u32..).zip(values).collect();
+    let m = mip(
+        &[BIN; 8],
+        &[(&row, f64::NEG_INFINITY, 15.0)],
+        &objective,
+        Sense::Maximize,
+    );
+    let run = |ratio: &str| {
+        let raw = BTreeMap::from([(
+            "lp.simplex.dual_ratio".to_owned(),
+            ParamValue::Enum(ratio.to_owned().into()),
+        )]);
+        let params = ParamRegistry::new(MipFactory.params())
+            .unwrap()
+            .validate(&raw)
+            .unwrap();
+        let options = SolveOptions {
+            params,
+            ..SolveOptions::default()
+        };
+        solve(&m, options, &StopToken::default())
+    };
+    let (textbook, flipping) = (run("textbook"), run("bound_flipping"));
+    for out in [&textbook, &flipping] {
+        assert_eq!(out.status, Status::Optimal);
+        assert!((out.levels[0].value.unwrap() - 21.0).abs() <= 1e-6);
+    }
+    assert_ne!(
+        textbook.stats.work, flipping.stats.work,
+        "lp.simplex.dual_ratio が LP 緩和に届いていない"
+    );
 }

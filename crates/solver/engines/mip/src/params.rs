@@ -1,12 +1,15 @@
 //! MIP エンジンのパラメータの宣言([`PARAMS`])。パラメータの唯一の情報源。
 //!
 //! 工夫の段は `auto`(エンジンが選ぶ)を既定にし、ベースと発展形を切り替えて比べられるようにする。
+//! エンジンが受け付けるのは、これに LP のパラメータ(`lp.*`。LP 緩和に効く)を同じ ID のまま足したもの([`ACCEPTED`])。
 //! パラメータの値は [`MipConfig::from_params`] で解釈する(`auto` の解決もここ)。
 //! 追加の手順は skill: add-parameter。解説ページは `docs/book/src/techniques/mip/`。
 
 use std::borrow::Cow;
+use std::sync::LazyLock;
 
 use wingopt_solver_api::{ParamKind, ParamSpec, ParamValue, ParamValues, Stability};
+use wingopt_solver_lp::LpConfig;
 
 /// ノードの選び方の選択(`auto` は hybrid)。
 pub(crate) const NODE_SELECTION: &str = "mip.node_selection";
@@ -18,6 +21,15 @@ pub(crate) const BRANCHING: &str = "mip.branching";
 pub(crate) const ROUNDING: &str = "mip.rounding";
 /// 目的値の整数性で限界を切り上げるか。
 pub(crate) const OBJECTIVE_INTEGRALITY: &str = "mip.objective_integrality";
+
+/// MIP エンジンが受け付ける全てのパラメータ:MIP の [`PARAMS`] と、LP 緩和に渡す LP のパラメータ(ADR 0021)。
+pub(crate) static ACCEPTED: LazyLock<Vec<ParamSpec>> = LazyLock::new(|| {
+    PARAMS
+        .iter()
+        .chain(wingopt_solver_lp::PARAMS.iter())
+        .cloned()
+        .collect()
+});
 
 /// MIP エンジンのパラメータ。
 pub static PARAMS: [ParamSpec; 5] = [
@@ -102,12 +114,15 @@ pub(crate) struct MipConfig {
     pub(crate) branching: Branching,
     pub(crate) rounding: bool,
     pub(crate) objective_integrality: bool,
+    /// LP 緩和の解き方(`lp.*` のパラメータ。解き直しでは presolve を切る)。
+    pub(crate) lp: LpConfig,
 }
 
 impl MipConfig {
-    /// 検証済みのパラメータから設定を作り、`auto` をエンジンが選んだ値に置き換えた組を返す。
+    /// 検証済みのパラメータから設定を作り、`auto` をエンジンが選んだ値に置き換えた組を返す(LP のものも含む)。
     pub(crate) fn from_params(params: &ParamValues) -> (Self, Vec<(&'static str, ParamValue)>) {
         let mut resolved = Vec::new();
+        let (lp, lp_resolved) = LpConfig::from_params(params);
         let node_selection = match params.choice(NODE_SELECTION) {
             Some("depth_first") => NodeSelection::DepthFirst,
             Some("best_first") => NodeSelection::BestFirst,
@@ -135,8 +150,9 @@ impl MipConfig {
                 branching,
                 rounding: params.feature(ROUNDING).unwrap_or(true),
                 objective_integrality: params.feature(OBJECTIVE_INTEGRALITY).unwrap_or(true),
+                lp,
             },
-            resolved,
+            resolved.into_iter().chain(lp_resolved).collect(),
         )
     }
 }

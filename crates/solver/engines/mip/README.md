@@ -20,7 +20,7 @@ flowchart LR
 | --- | --- |
 | `Cargo.toml` | クレート定義 |
 | `src/lib.rs` | クレートの説明と公開項目 |
-| `src/params.rs` | パラメータの宣言と解釈(`MipConfig`。auto の解決もここ) |
+| `src/params.rs` | パラメータの宣言と解釈(`MipConfig`。auto の解決もここ。受け付けるのは LP のパラメータも足した `ACCEPTED`。ADR 0021) |
 | `src/solver.rs` | ファクトリ(ID `wingopt.mip`)と Solver の実装(IR → 探索 → 結果とイベント) |
 | `src/branch.rs` | 分枝限定法の探索(ノードの選び方・子ノードの解き直し・分枝変数の選び方・枝刈り・暫定解) |
 | `src/heuristic.rs` | 丸めのヒューリスティック(丸めた点が実行可能か確かめる) |

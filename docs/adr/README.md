@@ -25,3 +25,4 @@
 | `0018-lp-sparse-basis-factorization.md` | 単体法の基底を疎な LU 分解で持ち、疎行列の部品を LP クレートの中に置く |
 | `0019-ipm-sparse-cholesky.md` | 内点法の正規方程式を疎な Cholesky 分解で解き、部品は LP クレートの `sparse/` に置いたままにする |
 | `0020-simplex-hypersparse-vectors.md` | 双対単体法のベクトルを疎に持ち、LU 分解を三角の部分・密な残り・超疎な解き方にする(パラメータにしない) |
+| `0021-mip-accepts-lp-params.md` | MIP エンジンは LP のパラメータを同じ ID のまま受け付け、LP 緩和に渡す |

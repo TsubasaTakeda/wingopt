@@ -11,7 +11,7 @@ use std::time::Instant;
 
 use wingopt_ir::Termination;
 use wingopt_solver_api::StopToken;
-use wingopt_solver_lp::{LpBasis, LpConfig, LpData, LpStatus, solve_lp_from};
+use wingopt_solver_lp::{LpBasis, LpData, LpStatus, solve_lp_from};
 
 use crate::bound::BoundRounding;
 use crate::heuristic::{round_to_feasible, rounded};
@@ -76,8 +76,8 @@ pub(crate) fn search(
     let rule = options.node_selection;
     // 目的値が整数の刻みなら、緩和の値を切り上げた限界で枝刈りする(`mip.objective_integrality`)
     let rounding = BoundRounding::new(data, integer, options.objective_integrality);
-    // 解き直すときは、基底を受け渡せるよう LP 緩和の presolve を切る(ADR 0015)
-    let mut config = LpConfig::default();
+    // LP 緩和は `lp.*` のパラメータで解く。解き直すときは、基底を受け渡せるよう presolve を切る(ADR 0015)
+    let mut config = options.lp;
     config.presolve.enabled = !options.warm_start;
     let mut result = Search {
         end: End::Completed,

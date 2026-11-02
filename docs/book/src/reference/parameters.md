@@ -34,3 +34,19 @@
 | `mip.branching` | enum | `auto` | `auto \| first \| most_fractional` | experimental | 0.0.0 | 分枝する変数の選び方(auto は most_fractional) |
 | `mip.rounding` | feature | `on` | `on \| off` | experimental | 0.0.0 | 丸めのヒューリスティック:各ノードの LP 解を丸め、実行可能なら暫定解にする |
 | `mip.objective_integrality` | feature | `on` | `on \| off` | experimental | 0.0.0 | 目的値が整数の刻みになる問題で、LP 緩和の限界を切り上げて枝刈りする |
+| `lp.algorithm` | enum | `auto` | `auto \| simplex \| ipm` | experimental | 0.0.0 | LP のアルゴリズム(auto は simplex) |
+| `lp.ipm.method` | enum | `auto` | `auto \| affine_scaling \| path_following \| mehrotra` | experimental | 0.0.0 | 内点法の方式(auto は mehrotra) |
+| `lp.ipm.starting_point` | enum | `auto` | `auto \| ones \| mehrotra` | experimental | 0.0.0 | 主双対内点法の初期点(auto は mehrotra) |
+| `lp.ipm.linear_solver` | enum | `auto` | `auto \| dense \| sparse` | experimental | 0.0.0 | 内点法の正規方程式の解き方(auto は sparse) |
+| `lp.ipm.upper_bounds` | enum | `auto` | `auto \| rows \| implicit` | experimental | 0.0.0 | 主双対内点法の、両側に上下限のある変数の上限の扱い(auto は implicit) |
+| `lp.simplex.method` | enum | `auto` | `auto \| primal \| dual` | experimental | 0.0.0 | 単体法の種類(auto は dual) |
+| `lp.simplex.pricing` | enum | `auto` | `auto \| bland \| dantzig \| partial \| devex` | experimental | 0.0.0 | 単体法の入る変数の選び方(auto は partial) |
+| `lp.simplex.dual_pricing` | enum | `auto` | `auto \| largest_infeasibility \| steepest_edge` | experimental | 0.0.0 | 双対単体法の出る変数の選び方(auto は steepest_edge) |
+| `lp.simplex.dual_ratio` | enum | `auto` | `auto \| textbook \| bound_flipping` | experimental | 0.0.0 | 双対単体法の比の検定(auto は textbook) |
+| `lp.simplex.factorization` | enum | `auto` | `auto \| dense_inverse \| lu` | experimental | 0.0.0 | 単体法の基底の持ち方(auto は lu) |
+| `lp.simplex.reduced_costs` | enum | `auto` | `auto \| recompute \| update` | experimental | 0.0.0 | 単体法の被約費用の求め方(auto は主単体法なら recompute、双対単体法なら update) |
+| `lp.scaling` | enum | `auto` | `auto \| off \| geometric \| equilibration` | experimental | 0.0.0 | 係数の尺度の調整(auto は geometric) |
+| `lp.presolve` | feature | `on` | `on \| off` | experimental | 0.0.0 | 求解の前に presolve でモデルを縮小する(固定変数・空の行・単一要素の行・空の列) |
+| `lp.presolve.redundant_rows` | feature | `on` | `on \| off` | experimental | 0.0.0 | presolve で冗長な行(変数の上下限から常に満たされる行)を消す |
+| `lp.presolve.forcing_rows` | feature | `on` | `on \| off` | experimental | 0.0.0 | presolve で強制される行(上下限ぎりぎりでしか満たせない行)の変数を固定する |
+| `lp.presolve.parallel_rows` | feature | `on` | `on \| off` | experimental | 0.0.0 | presolve で平行な行(項が定数倍の 2 行)を 1 行にまとめる |

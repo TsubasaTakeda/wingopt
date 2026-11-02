@@ -14,7 +14,7 @@ use wingopt_solver_api::{
 use wingopt_solver_lp::LpData;
 
 use crate::branch::{End, Search, search};
-use crate::params::{MipConfig, PARAMS};
+use crate::params::{ACCEPTED, MipConfig};
 
 /// MIP エンジンのファクトリ。
 #[derive(Debug, Clone, Copy, Default)]
@@ -26,7 +26,7 @@ impl SolverFactory for MipFactory {
     }
 
     fn params(&self) -> &'static [ParamSpec] {
-        &PARAMS
+        &ACCEPTED
     }
 
     fn create(&self, options: SolveOptions) -> Result<Box<dyn Solver>, ConfigError> {

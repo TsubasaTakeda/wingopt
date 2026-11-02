@@ -176,6 +176,10 @@ $$
 
 ナップサック・施設配置ではどの方式も全て最適まで解け、hybrid は最良優先とほぼ同じ時間でした。`auto` は、解が無いまま止まることを防ぐため hybrid にしています。
 
+## LP 緩和の解き方(`lp.*`)
+
+各ノードの LP 緩和は LP エンジンと同じ部品で解くので、`wingopt.mip` は LP のパラメータ(`lp.simplex.method`・`lp.simplex.dual_ratio`・`lp.algorithm` など)を同じ ID のまま受け付け、全てのノードの LP 緩和に使います(ADR 0021)。既定は LP エンジンと同じです。ただし、下の解き直し(`mip.warm_start`)を使うときは、基底を受け渡すため LP 緩和の presolve を切ります(`lp.presolve` を on にしても効きません)。内点法(`lp.algorithm = ipm`)も選べますが、基底を返さないので解き直しは効きません。
+
 ## 子ノードの解き直し(発展形)
 
 <!-- wingopt:param mip.warm_start -->
