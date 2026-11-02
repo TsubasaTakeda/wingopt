@@ -28,6 +28,7 @@ fn factory_declares_algorithm_and_presolve_params() {
             "lp.presolve",
             "lp.presolve.redundant_rows",
             "lp.presolve.forcing_rows",
+            "lp.presolve.parallel_rows",
         ]
     );
     assert!(

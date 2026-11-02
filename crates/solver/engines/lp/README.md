@@ -30,6 +30,7 @@ flowchart LR
 | `src/problem.rs` | LP のメモリ上の形 `LpData`(IR から作る。MIP からも直接使う) |
 | `src/run.rs` | LP を解く入口 `solve_lp`(presolve → 標準形 → アルゴリズム → postsolve)と共通の結末・止める条件 |
 | `src/prepare/mod.rs` | 前処理の順序(presolve → 尺度の調整)と、解の戻し |
+| `src/prepare/parallel.rs` | presolve の規則:平行な行を 1 行にまとめる |
 | `src/prepare/presolve.rs` | presolve の規則(基本の 4 つ・冗長な行・強制される行)と繰り返し |
 | `src/prepare/postsolve.rs` | 縮小した LP の解を元の変数へ戻す |
 | `src/prepare/scaling.rs` | 尺度の調整(幾何平均・最大値)と解の戻し |

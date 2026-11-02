@@ -22,7 +22,9 @@ mod standard_form;
 mod tolerance;
 
 pub use ipm::{LinearSolver, Method as IpmMethod, StartingPoint, UpperBounds};
-pub use params::{IpmOptions, LpAlgorithm, LpConfig, PARAMS, PresolveOptions, SimplexOptions};
+pub use params::{
+    IpmOptions, LpAlgorithm, LpConfig, PARAMS, PresolveOptions, PresolveRules, SimplexOptions,
+};
 pub use prepare::Scaling;
 pub use problem::{Infeasibility, LpData};
 pub use run::{LpSolution, LpStatus, solve_lp, solve_lp_from};

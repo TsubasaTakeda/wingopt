@@ -9,9 +9,9 @@ use wingopt_solver_api::{ParamKind, ParamValue, ParamValues};
 
 use super::{
     ALGORITHM, IPM_LINEAR_SOLVER, IPM_METHOD, IPM_STARTING_POINT, IPM_UPPER_BOUNDS, PARAMS,
-    PRESOLVE, PRESOLVE_FORCING_ROWS, PRESOLVE_REDUNDANT_ROWS, SCALING, SIMPLEX_DUAL_PRICING,
-    SIMPLEX_DUAL_RATIO, SIMPLEX_FACTORIZATION, SIMPLEX_METHOD, SIMPLEX_PRICING,
-    SIMPLEX_REDUCED_COSTS,
+    PRESOLVE, PRESOLVE_FORCING_ROWS, PRESOLVE_PARALLEL_ROWS, PRESOLVE_REDUNDANT_ROWS, SCALING,
+    SIMPLEX_DUAL_PRICING, SIMPLEX_DUAL_RATIO, SIMPLEX_FACTORIZATION, SIMPLEX_METHOD,
+    SIMPLEX_PRICING, SIMPLEX_REDUCED_COSTS,
 };
 use crate::ipm::{LinearSolver, Method as IpmMethod, StartingPoint, UpperBounds};
 use crate::prepare::Scaling;
@@ -61,10 +61,19 @@ pub enum LpAlgorithm {
 pub struct PresolveOptions {
     /// presolve を使うか(基本の 4 つの規則)。
     pub enabled: bool,
+    /// 選べる規則。
+    pub rules: PresolveRules,
+}
+
+/// presolve の選べる規則(基本の 4 つの規則に足すもの)。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PresolveRules {
     /// 冗長な行を消すか。
     pub redundant_rows: bool,
     /// 強制される行の変数を固定するか。
     pub forcing_rows: bool,
+    /// 平行な行を 1 行にまとめるか。
+    pub parallel_rows: bool,
 }
 
 /// LP の解き方の設定(パラメータを解釈したもの)。
@@ -166,8 +175,11 @@ impl LpConfig {
         };
         let presolve = PresolveOptions {
             enabled: params.feature(PRESOLVE).unwrap_or(true),
-            redundant_rows: params.feature(PRESOLVE_REDUNDANT_ROWS).unwrap_or(true),
-            forcing_rows: params.feature(PRESOLVE_FORCING_ROWS).unwrap_or(true),
+            rules: PresolveRules {
+                redundant_rows: params.feature(PRESOLVE_REDUNDANT_ROWS).unwrap_or(true),
+                forcing_rows: params.feature(PRESOLVE_FORCING_ROWS).unwrap_or(true),
+                parallel_rows: params.feature(PRESOLVE_PARALLEL_ROWS).unwrap_or(true),
+            },
         };
         (
             Self {

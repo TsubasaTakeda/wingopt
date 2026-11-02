@@ -1,14 +1,16 @@
 //! presolve:LP を、解が対応する小さな LP に変換する。基本の規則は固定変数・空の行・単一要素の行・空の列の 4 つで、
-//! 選べる規則として冗長な行・強制される行(行の取りうる値の範囲を使う)がある。変化が無くなるまで繰り返す。
+//! 選べる規則として冗長な行・強制される行(行の取りうる値の範囲を使う)・平行な行(`parallel.rs`)がある。変化が
+//! 無くなるまで繰り返す。
 //!
 //! どの規則も等価な変換で、縮小した LP の最適解から元の最適解を `postsolve.rs` で戻せる。実行不能・非有界は
 //! その場で判定する。説明と数式は `docs/book/src/techniques/lp/presolve.md`。関連:`mod.rs`、`../problem.rs`。
 
 use wingopt_ir::{SparseRows, VarId};
 
+use super::parallel::{self, RowBounds};
 use super::postsolve::Postsolve;
 use crate::tolerance::PRESOLVE_TOLERANCE;
-use crate::{LpData, PresolveOptions};
+use crate::{LpData, PresolveRules};
 
 /// presolve の結果。
 pub(crate) enum Presolved {
@@ -36,8 +38,8 @@ struct Work {
     columns: Vec<Vec<(usize, f64)>>,
 }
 
-/// LP を縮小する。`options` の選べる規則(冗長な行・強制される行)も使う。
-pub(crate) fn presolve(data: &LpData, options: PresolveOptions) -> Presolved {
+/// LP を縮小する。`options` の選べる規則(冗長な行・強制される行・平行な行)も使う。
+pub(crate) fn presolve(data: &LpData, options: PresolveRules) -> Presolved {
     let (var_count, row_count) = (data.vars(), data.rows_len());
     let mut columns = vec![Vec::new(); var_count];
     for i in 0..row_count {
@@ -96,6 +98,12 @@ pub(crate) fn presolve(data: &LpData, options: PresolveOptions) -> Presolved {
             state.row_alive[i] = false;
             changed = true;
         }
+        if options.parallel_rows {
+            match state.merge_parallel_rows(data) {
+                Ok(merged) => changed |= merged,
+                Err(reason) => return Presolved::Infeasible(reason),
+            }
+        }
         for j in 0..var_count {
             if state.fixed[j].is_some() || state.columns[j].iter().any(|&(i, _)| state.row_alive[i])
             {
@@ -129,6 +137,26 @@ pub(crate) fn presolve(data: &LpData, options: PresolveOptions) -> Presolved {
 }
 
 impl Work {
+    /// 平行な行をまとめる(`parallel.rs`)。生きている行のうち、固定していない変数の項が 2 つ以上のものを比べる。
+    fn merge_parallel_rows(&mut self, data: &LpData) -> Result<bool, String> {
+        let rows = (0..data.rows_len())
+            .filter(|&i| self.row_alive[i])
+            .map(|i| {
+                let live = data.row_terms(i).filter(|&(j, _)| self.fixed[j].is_none());
+                (i, live.collect::<Vec<_>>())
+            })
+            .filter(|(_, live)| live.len() >= 2)
+            .collect();
+        parallel::merge(
+            rows,
+            &mut RowBounds {
+                lower: &mut self.row_lower,
+                upper: &mut self.row_upper,
+                alive: &mut self.row_alive,
+            },
+        )
+    }
+
     /// 変数 `j` を値 `value` に固定し、行の上下限と目的の定数項へ移す。
     fn fix(&mut self, j: usize, value: f64) {
         self.fixed[j] = Some(value);
@@ -162,7 +190,7 @@ impl Work {
         &mut self,
         i: usize,
         live: &[(usize, f64)],
-        options: PresolveOptions,
+        options: PresolveRules,
     ) -> Result<bool, String> {
         let (low, high) = self.activity(live);
         let (lo_i, up_i) = (self.row_lower[i], self.row_upper[i]);

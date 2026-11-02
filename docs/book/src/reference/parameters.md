@@ -23,6 +23,7 @@
 | `lp.presolve` | feature | `on` | `on \| off` | experimental | 0.0.0 | 求解の前に presolve でモデルを縮小する(固定変数・空の行・単一要素の行・空の列) |
 | `lp.presolve.redundant_rows` | feature | `on` | `on \| off` | experimental | 0.0.0 | presolve で冗長な行(変数の上下限から常に満たされる行)を消す |
 | `lp.presolve.forcing_rows` | feature | `on` | `on \| off` | experimental | 0.0.0 | presolve で強制される行(上下限ぎりぎりでしか満たせない行)の変数を固定する |
+| `lp.presolve.parallel_rows` | feature | `on` | `on \| off` | experimental | 0.0.0 | presolve で平行な行(項が定数倍の 2 行)を 1 行にまとめる |
 
 ## wingopt.mip
 

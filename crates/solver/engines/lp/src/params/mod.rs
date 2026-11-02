@@ -8,7 +8,9 @@ mod config;
 
 use std::borrow::Cow;
 
-pub use config::{IpmOptions, LpAlgorithm, LpConfig, PresolveOptions, SimplexOptions};
+pub use config::{
+    IpmOptions, LpAlgorithm, LpConfig, PresolveOptions, PresolveRules, SimplexOptions,
+};
 use wingopt_solver_api::{ParamKind, ParamSpec, ParamValue, Stability};
 
 /// アルゴリズムの選択(`auto` は単体法)。
@@ -41,6 +43,8 @@ pub(crate) const PRESOLVE: &str = "lp.presolve";
 pub(crate) const PRESOLVE_REDUNDANT_ROWS: &str = "lp.presolve.redundant_rows";
 /// presolve の規則:強制される行による変数の固定。
 pub(crate) const PRESOLVE_FORCING_ROWS: &str = "lp.presolve.forcing_rows";
+/// presolve の規則:平行な行をまとめる。
+pub(crate) const PRESOLVE_PARALLEL_ROWS: &str = "lp.presolve.parallel_rows";
 
 /// 列挙型のパラメータを宣言する(既定は `auto`、experimental)。
 const fn choice(
@@ -79,7 +83,7 @@ const fn feature(
 }
 
 /// LP エンジンのパラメータ。
-pub static PARAMS: [ParamSpec; 15] = [
+pub static PARAMS: [ParamSpec; 16] = [
     choice(
         ALGORITHM,
         &["auto", "simplex", "ipm"],
@@ -179,5 +183,12 @@ pub static PARAMS: [ParamSpec; 15] = [
         "presolve で強制される行(上下限ぎりぎりでしか満たせない行)の変数を固定する",
         "行の取りうる値の最大(最小)が行の下限(上限)に等しいなら、全変数をその値を作る上下限に固定する。\
          lp.presolve が off なら効かない。",
+    ),
+    feature(
+        PRESOLVE_PARALLEL_ROWS,
+        true,
+        "presolve で平行な行(項が定数倍の 2 行)を 1 行にまとめる",
+        "行 k の項が行 i の λ 倍なら、行 k の範囲を λ で割って行 i の範囲と重ね、行 k を消す(同じ係数の下限の行と\
+         上限の行が 1 本の範囲の行になる)。lp.presolve が off なら効かない。",
     ),
 ];

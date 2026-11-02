@@ -511,3 +511,42 @@ fn activity_presolve_rules_remove_and_force_rows() {
     assert_eq!(out.status, Status::Infeasible);
     assert!(out.reason.is_some());
 }
+
+/// 効果テスト:平行な行(項が定数倍の 2 行)を 1 行にまとめる。範囲が重ならなければ presolve だけで実行不能と分かり、
+/// 重なれば同じ最適値になる(下限の行と、係数を −2 倍した上限の行)。
+#[test]
+fn parallel_rows_are_merged() {
+    let model = |upper: f64| {
+        lp(
+            &[(0.0, 5.0); 2],
+            &[
+                (&[(0, 1.0), (1, 1.0)], 3.0, INF),
+                (&[(0, -2.0), (1, -2.0)], -2.0 * upper, INF),
+            ],
+            &[(0, 1.0), (1, 2.0)],
+            Sense::Minimize,
+        )
+    };
+    let mut params = with_presolve(VARIANTS[0].params, "on");
+    params.push(("lp.presolve.redundant_rows", "off"));
+    params.push(("lp.presolve.forcing_rows", "off"));
+    params.push(("lp.presolve.parallel_rows", "off"));
+    let off = solve_with(&model(2.0), options(&params), &StopToken::default());
+    params.push(("lp.presolve.parallel_rows", "on"));
+    let on = solve_with(&model(2.0), options(&params), &StopToken::default());
+    assert_eq!(on.status, Status::Infeasible);
+    assert_eq!(on.stats.work, 0, "presolve だけで実行不能と分かる");
+    assert!(on.reason.unwrap().contains("平行"));
+    assert_eq!(off.status, Status::Infeasible);
+    assert!(off.stats.work > 0, "規則なしでは反復が要る");
+    // 範囲が重なる(3 ≤ x + y ≤ 4)なら、どちらも最適値 3(x = 3, y = 0)
+    for setting in ["on", "off"] {
+        params.push(("lp.presolve.parallel_rows", setting));
+        let out = solve_with(&model(4.0), options(&params), &StopToken::default());
+        assert_eq!(out.status, Status::Optimal, "{setting}");
+        assert!(
+            (out.levels[0].value.unwrap() - 3.0).abs() <= TOL,
+            "{setting}"
+        );
+    }
+}

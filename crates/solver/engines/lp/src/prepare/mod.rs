@@ -3,6 +3,7 @@
 //!
 //! どの変換もパラメータで on / off でき、off なら元の LP をそのまま使う。関連:`../run.rs`(使う側)、`postsolve.rs`。
 
+mod parallel;
 mod postsolve;
 mod presolve;
 mod scaling;
@@ -39,7 +40,7 @@ pub(crate) fn prepare(
 ) -> Preparation<'_> {
     let (reduced, postsolve) = if presolve_options.enabled {
         on_phase("presolve", 0);
-        match presolve::presolve(data, presolve_options) {
+        match presolve::presolve(data, presolve_options.rules) {
             Presolved::Reduced(reduced, post) => (Cow::Owned(*reduced), Some(post)),
             Presolved::Infeasible(r) => return Preparation::Decided(LpStatus::Infeasible, r),
             Presolved::InfeasibleOrUnbounded(r) => {
