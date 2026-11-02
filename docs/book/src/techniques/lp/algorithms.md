@@ -7,7 +7,7 @@ flowchart LR
     data["LP"] --> pre["presolve<br/>lp.presolve・.redundant_rows・.forcing_rows"]
     pre --> scale["尺度の調整<br/>lp.scaling"]
     scale --> alg{"lp.algorithm"}
-    alg -- "simplex(auto)" --> sx["単体法<br/>lp.simplex.method<br/>lp.simplex.pricing<br/>lp.simplex.dual_pricing<br/>lp.simplex.factorization<br/>lp.simplex.reduced_costs"]
+    alg -- "simplex(auto)" --> sx["単体法<br/>lp.simplex.method<br/>lp.simplex.pricing<br/>lp.simplex.dual_pricing<br/>lp.simplex.dual_ratio<br/>lp.simplex.factorization<br/>lp.simplex.reduced_costs"]
     alg -- ipm --> ipm["内点法<br/>lp.ipm.method<br/>lp.ipm.starting_point"]
     sx --> back["尺度を戻す → postsolve"]
     ipm --> back
@@ -26,6 +26,7 @@ flowchart LR
 | アルゴリズム | `lp.algorithm` | — | **`simplex`**・`ipm` | 下の各ページ |
 | 単体法 | `lp.simplex.method` | `primal` | **`dual`**(始められなければ primal) | [LP:双対単体法](dual-simplex.md) |
 | 単体法 | `lp.simplex.dual_pricing` | `largest_infeasibility` | **`steepest_edge`**(双対単体法の出る変数) | [LP:双対単体法](dual-simplex.md) |
+| 単体法 | `lp.simplex.dual_ratio` | **`textbook`** | `bound_flipping`(双対単体法の長い歩幅) | [LP:双対単体法](dual-simplex.md) |
 | 単体法 | `lp.simplex.pricing` | `bland` | `dantzig`・**`partial`**・`devex`(主単体法の入る変数) | [LP:単体法](simplex.md) |
 | 単体法 | `lp.simplex.factorization` | `dense_inverse` | **`lu`**(疎な LU 分解と積形式の更新) | [LP:基底の持ち方](basis-factorization.md) |
 | 単体法 | `lp.simplex.reduced_costs` | `recompute`(主単体法の既定) | `update`(双対単体法の既定) | [LP:単体法](simplex.md) |

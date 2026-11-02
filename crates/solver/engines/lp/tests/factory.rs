@@ -19,6 +19,7 @@ fn factory_declares_algorithm_and_presolve_params() {
             "lp.simplex.method",
             "lp.simplex.pricing",
             "lp.simplex.dual_pricing",
+            "lp.simplex.dual_ratio",
             "lp.simplex.factorization",
             "lp.simplex.reduced_costs",
             "lp.scaling",

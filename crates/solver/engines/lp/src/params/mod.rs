@@ -19,6 +19,8 @@ pub(crate) const SIMPLEX_METHOD: &str = "lp.simplex.method";
 pub(crate) const SIMPLEX_PRICING: &str = "lp.simplex.pricing";
 /// 双対単体法の出る変数の選び方。
 pub(crate) const SIMPLEX_DUAL_PRICING: &str = "lp.simplex.dual_pricing";
+/// 双対単体法の比の検定。
+pub(crate) const SIMPLEX_DUAL_RATIO: &str = "lp.simplex.dual_ratio";
 /// 単体法の基底の持ち方。
 pub(crate) const SIMPLEX_FACTORIZATION: &str = "lp.simplex.factorization";
 /// 単体法の被約費用の求め方。
@@ -73,7 +75,7 @@ const fn feature(
 }
 
 /// LP エンジンのパラメータ。
-pub static PARAMS: [ParamSpec; 12] = [
+pub static PARAMS: [ParamSpec; 13] = [
     choice(
         ALGORITHM,
         &["auto", "simplex", "ipm"],
@@ -115,10 +117,18 @@ pub static PARAMS: [ParamSpec; 12] = [
          B⁻¹ の行のノルムの 2 乗で割った値が最大のもの(双対の最急辺。重みは Forrest–Goldfarb の式で更新)。",
     ),
     choice(
+        SIMPLEX_DUAL_RATIO,
+        &["auto", "textbook", "bound_flipping"],
+        "双対単体法の比の検定(auto は textbook)",
+        "textbook は双対の歩幅が最小の折れ点で止める(ベース)、bound_flipping は双対の目的の傾きが正の間は折れ点を\
+         越え、越えた変数(両側に上下限のあるもの)を反対の上下限へ移す(長い歩幅)。",
+    ),
+    choice(
         SIMPLEX_FACTORIZATION,
         &["auto", "dense_inverse", "lu"],
         "単体法の基底の持ち方(auto は lu)",
-        "dense_inverse は密な B⁻¹ を m × m で持ち枢軸ごとに更新する(ベース。メモリと 1 回の更新が m²)、lu は疎な LU 分解         (Markowitz の枢軸選択)と積形式の更新で、一定の枢軸ごとに分解し直す。",
+        "dense_inverse は密な B⁻¹ を m × m で持ち枢軸ごとに更新する(ベース。メモリと 1 回の更新が m²)、lu は疎な LU 分解\
+         (Markowitz の枢軸選択)と積形式の更新で、一定の枢軸ごとに分解し直す。",
     ),
     choice(
         SIMPLEX_REDUCED_COSTS,

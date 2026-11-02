@@ -36,9 +36,10 @@ flowchart LR
 | `src/tolerance.rs` | 許容誤差と反復の上限 |
 | `src/simplex/mod.rs` | 単体法の入口:開始の基底(スラック・渡された基底)と、主・双対の切り替え |
 | `src/simplex/primal.rs` | 主単体法の反復(2 段階) |
-| `src/simplex/dual.rs` | 双対単体法の反復(出る変数・双対の比の検定) |
+| `src/simplex/dual.rs` | 双対単体法の反復(出る変数 → 枢軸行 → 比の検定 → 上下限を移す → 入れ替え) |
 | `src/simplex/pricing.rs` | 入る変数の選択(Bland・Dantzig・部分 pricing・Devex) |
 | `src/simplex/dual_pricing.rs` | 双対単体法の出る変数の選び方(実行不能量の最大・双対の最急辺の重み) |
+| `src/simplex/dual_ratio.rs` | 双対単体法の比の検定(教科書どおり・上下限を跨ぐ長い歩幅) |
 | `src/simplex/reduced.rs` | 被約費用の求め方(計算し直す・更新する) |
 | `src/simplex/ratio.rs` | 比の検定(出る変数と歩幅) |
 | `src/simplex/basis/mod.rs` | 基底(基底変数の並びと持ち方の切り替え。FTRAN・BTRAN・B⁻¹ の行・入れ替え) |

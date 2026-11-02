@@ -2,11 +2,13 @@
 //!
 //! 開始の基底は、渡された基底([`LpBasis`]。MIP の子ノードの再最適化など)か、スラックだけの基底。双対単体法は
 //! 開始の基底が双対実行可能なときだけ使い、そうでなければ主単体法に切り替える。
-//! 関連:`basis/`(基底の持ち方)、`pricing.rs`・`dual_pricing.rs`、`reduced.rs`、`ratio.rs`、`../standard_form.rs`。
+//! 関連:`basis/`(基底の持ち方)、`pricing.rs`・`dual_pricing.rs`、`ratio.rs`・`dual_ratio.rs`、`reduced.rs`、
+//! `../standard_form.rs`。
 
 mod basis;
 mod dual;
 mod dual_pricing;
+mod dual_ratio;
 mod pivot_row;
 mod pricing;
 mod primal;
@@ -15,6 +17,7 @@ mod reduced;
 
 pub use basis::Factorization;
 pub use dual_pricing::DualPricing;
+pub use dual_ratio::DualRatio;
 pub use pricing::Pricing;
 pub use reduced::ReducedCosts;
 

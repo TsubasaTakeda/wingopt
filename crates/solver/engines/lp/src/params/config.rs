@@ -9,12 +9,12 @@ use wingopt_solver_api::{ParamKind, ParamValue, ParamValues};
 
 use super::{
     ALGORITHM, IPM_METHOD, IPM_STARTING_POINT, PARAMS, PRESOLVE, PRESOLVE_FORCING_ROWS,
-    PRESOLVE_REDUNDANT_ROWS, SCALING, SIMPLEX_DUAL_PRICING, SIMPLEX_FACTORIZATION, SIMPLEX_METHOD,
-    SIMPLEX_PRICING, SIMPLEX_REDUCED_COSTS,
+    PRESOLVE_REDUNDANT_ROWS, SCALING, SIMPLEX_DUAL_PRICING, SIMPLEX_DUAL_RATIO,
+    SIMPLEX_FACTORIZATION, SIMPLEX_METHOD, SIMPLEX_PRICING, SIMPLEX_REDUCED_COSTS,
 };
 use crate::ipm::{Method as IpmMethod, StartingPoint};
 use crate::prepare::Scaling;
-use crate::simplex::{DualPricing, Factorization, Pricing, ReducedCosts, SimplexMethod};
+use crate::simplex::{DualPricing, DualRatio, Factorization, Pricing, ReducedCosts, SimplexMethod};
 
 /// 単体法の設定。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -25,6 +25,8 @@ pub struct SimplexOptions {
     pub pricing: Pricing,
     /// 出る変数の選び方(双対単体法)。
     pub dual_pricing: DualPricing,
+    /// 比の検定(双対単体法)。
+    pub dual_ratio: DualRatio,
     /// 被約費用の求め方。
     pub reduced_costs: ReducedCosts,
     /// 基底の持ち方。
@@ -121,11 +123,16 @@ impl LpConfig {
                     "largest_infeasibility" => DualPricing::LargestInfeasibility,
                     _ => DualPricing::SteepestEdge,
                 },
-                // 双対単体法は毎反復で枢軸行を作るので更新が安い。主単体法は部分 pricing の利点を消すので計算し直す
+                // 長い歩幅は反復の増減が問題によって分かれた(dual-simplex.md の表)ので、auto は教科書どおり
+                dual_ratio: match resolve(SIMPLEX_DUAL_RATIO, "textbook") {
+                    "bound_flipping" => DualRatio::BoundFlipping,
+                    _ => DualRatio::Textbook,
+                },
                 factorization: match resolve(SIMPLEX_FACTORIZATION, "lu") {
                     "dense_inverse" => Factorization::DenseInverse,
                     _ => Factorization::Lu,
                 },
+                // 双対単体法は毎反復で枢軸行を作るので更新が安い。主単体法は部分 pricing の利点を消すので計算し直す
                 reduced_costs: match resolve(
                     SIMPLEX_REDUCED_COSTS,
                     if method == SimplexMethod::Dual {

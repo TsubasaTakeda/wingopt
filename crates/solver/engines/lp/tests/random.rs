@@ -264,6 +264,15 @@ fn every_speedup_changes_the_work_or_keeps_the_path() {
     for (a, b) in edge.iter().zip(&dual_scaled) {
         assert!((a - b).abs() <= 1e-6 * (1.0 + b.abs()), "{a} != {b}");
     }
+    // 長い歩幅の比の検定:上下限を跨ぐので反復が減る(全ての変数に上下限がある)。最適値は同じ
+    let (flipped, flipped_work) = run_set("dual+bound_flipping", &models);
+    assert!(
+        flipped_work < dual_work,
+        "bound flipping で反復が減らない:{flipped_work} >= {dual_work}"
+    );
+    for (a, b) in flipped.iter().zip(&dual) {
+        assert!((a - b).abs() <= 1e-6 * (1.0 + b.abs()), "{a} != {b}");
+    }
     for (a, b) in dual.iter().zip(&bland) {
         assert!((a - b).abs() <= 1e-6 * (1.0 + b.abs()), "{a} != {b}");
     }
