@@ -26,6 +26,7 @@ pub(super) fn solve(
         mut state,
         mut x,
         mut basis,
+        ..
     } = start;
     let mut pricer = Pricer::new(options.pricing, n_all);
     let mut reduced = Reduced::new(options.reduced_costs, n_all);
@@ -112,7 +113,7 @@ pub(super) fn solve(
     };
     // 枢軸ごとの更新で溜まった誤差を減らすため、非基底変数の値から基底変数の値を計算し直して返す
     recompute_basic(sf, &basis, &mut x);
-    Run::with_basis(outcome, x, iterations, &basis, state)
+    Run::with_basis(outcome, x, iterations, &basis, state, None)
 }
 
 /// 基底変数が上下限を外れている量の和(第 1 段階の目的値)。

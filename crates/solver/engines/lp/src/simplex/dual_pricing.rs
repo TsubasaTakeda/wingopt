@@ -21,14 +21,25 @@ pub(crate) struct DualWeights {
 }
 
 impl DualWeights {
-    /// 規則 `rule` の状態を作る。最急辺の重みは、開始の基底の B⁻¹ の行から正確に計算する(スラックの基底なら全て 1)。
-    pub(crate) fn new(rule: DualPricing, basis: &Basis) -> Self {
+    /// 規則 `rule` の状態を作る。最急辺の重みは、同じ基底の重み `warm`(前に解いたときのもの)があればそれを使い、
+    /// 無ければ開始の基底の B⁻¹ の行から正確に計算する(スラックの基底なら全て 1。LU では行ごとに BTRAN が要る)。
+    pub(crate) fn new(rule: DualPricing, basis: &Basis, warm: Option<Vec<f64>>) -> Self {
+        let m = basis.head.len();
+        let warm = warm.filter(|w| w.len() == m);
         let weights = (rule == DualPricing::SteepestEdge).then(|| {
+            if let Some(w) = warm {
+                return w;
+            }
             (0..basis.head.len())
                 .map(|r| basis.inverse_row(r).iter().map(|v| v * v).sum())
                 .collect()
         });
         Self { weights }
+    }
+
+    /// 最急辺の重み(次に同じ基底から解き直すときに渡す)。
+    pub(crate) fn into_weights(self) -> Option<Vec<f64>> {
+        self.weights
     }
 
     /// 位置 `row` の基底変数の実行不能量 `amount` に付ける点数(大きいほど選ばれる)。

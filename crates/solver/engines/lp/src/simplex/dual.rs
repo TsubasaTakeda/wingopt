@@ -38,11 +38,12 @@ pub(super) fn solve(
         mut state,
         mut x,
         mut basis,
+        edge_weights,
     } = start;
     let cap = iteration_cap(sf.rows, n_all);
     let (mut iterations, mut degenerate) = (0u64, 0u32);
     on_phase("simplex.dual", 0);
-    let mut weights = DualWeights::new(options.dual_pricing, &basis);
+    let mut weights = DualWeights::new(options.dual_pricing, &basis, edge_weights);
     let mut reduced = Reduced::new(options.reduced_costs, n_all);
     let mut row = PivotRow::new(n_all);
     let outcome = loop {
@@ -92,7 +93,14 @@ pub(super) fn solve(
     };
     // 歩幅での更新で溜まった誤差を捨て、非基底変数の値から基底変数の値を計算し直して返す
     recompute_basic(sf, &basis, &mut x);
-    Run::with_basis(outcome, x, iterations, &basis, state)
+    Run::with_basis(
+        outcome,
+        x,
+        iterations,
+        &basis,
+        state,
+        weights.into_weights(),
+    )
 }
 
 /// 実行不能量 `max(l − x, x − u)` に `weights` で点数を付け、最大の基底変数(`bland` なら添字が最小のもの)。

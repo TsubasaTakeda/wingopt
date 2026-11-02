@@ -49,18 +49,21 @@ pub(crate) enum VarState {
 /// 単体法の基底(標準形の全変数の状態と、位置ごとの基底変数)。別の上下限で解き直すときの開始点に使う。
 ///
 /// 中身は標準形の添字に結びつくので、同じ係数の LP(上下限だけ違う)にしか使えない。presolve を使う設定では
-/// 縮小のされ方が変わるため、`solve_lp` は presolve を切ったときだけ基底を返し、受け取る。
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// 縮小のされ方が変わるため、`solve_lp` は presolve を切ったときだけ基底を返し、受け取る。双対単体法の最急辺の重み
+/// も一緒に持つ(B は上下限によらないので、解き直しでも正しい。開始のたびに計算し直す手間を省く)。
+#[derive(Debug, Clone, PartialEq)]
 pub struct LpBasis {
     pub(crate) head: Vec<usize>,
     pub(crate) state: Vec<VarState>,
+    pub(crate) edge_weights: Option<Vec<f64>>,
 }
 
-/// 反復を始める状態:変数の状態・値と基底。
+/// 反復を始める状態:変数の状態・値と基底(渡された基底から始めるなら、その最急辺の重みも)。
 pub(crate) struct Start {
     pub(crate) state: Vec<VarState>,
     pub(crate) x: Vec<f64>,
     pub(crate) basis: Basis,
+    pub(crate) edge_weights: Option<Vec<f64>>,
 }
 
 /// 標準形を設定 `options` で解く。`warm` があればその基底から始める。段階が切り替わるたびに `on_phase` を呼ぶ。
@@ -102,7 +105,12 @@ impl Start {
         }
         let basis = Basis::slack(sf, kind);
         recompute_basic(sf, &basis, &mut x);
-        Self { state, x, basis }
+        Self {
+            state,
+            x,
+            basis,
+            edge_weights: None,
+        }
     }
 
     /// 渡された基底から始める。大きさが合わない・B が特異なら `None`(スラックの基底で始める)。
@@ -125,7 +133,12 @@ impl Start {
             };
         }
         recompute_basic(sf, &basis, &mut x);
-        Some(Self { state, x, basis })
+        Some(Self {
+            state,
+            x,
+            basis,
+            edge_weights: warm.edge_weights.clone(),
+        })
     }
 }
 

@@ -94,6 +94,7 @@ impl Run {
         iterations: u64,
         basis: &Basis,
         state: Vec<VarState>,
+        edge_weights: Option<Vec<f64>>,
     ) -> Self {
         Self {
             outcome,
@@ -102,6 +103,7 @@ impl Run {
             basis: Some(LpBasis {
                 head: basis.head.clone(),
                 state,
+                edge_weights,
             }),
         }
     }
