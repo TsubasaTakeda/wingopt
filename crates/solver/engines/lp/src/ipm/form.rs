@@ -1,7 +1,7 @@
 //! 内点法の形 `min cᵀz  s.t. M z = b, z ≥ 0` と、単体法の標準形からの変換・逆変換。
 //!
 //! 標準形の各変数 v(上下限 [l, u])を非負の z に置き換える:固定は定数、下限だけは v = l + z、上限だけは
-//! v = u − z、両側は v = l + z と上限の行 z + w = u − l、自由は v = z⁺ − z⁻。関連:`mod.rs`、`cholesky.rs`。
+//! v = u − z、両側は v = l + z と上限の行 z + w = u − l、自由は v = z⁺ − z⁻。関連:`mod.rs`、`normal.rs`。
 
 use crate::standard_form::StandardForm;
 
@@ -89,6 +89,11 @@ impl IpmForm {
         self.cols.len() - 1
     }
 
+    /// 列ごとの非ゼロの `(行, 値)`。
+    pub(crate) fn columns(&self) -> &[Vec<(usize, f64)>] {
+        &self.cols
+    }
+
     /// 列の数。
     pub(crate) fn cols(&self) -> usize {
         self.cols.len()
@@ -129,7 +134,7 @@ impl IpmForm {
             .collect()
     }
 
-    /// 正規方程式の行列 `M diag(d) Mᵀ` の下三角(密、行優先。上三角は 0 のまま。`cholesky.rs` は下三角だけを読む)。
+    /// 正規方程式の行列 `M diag(d) Mᵀ` の下三角(密、行優先。上三角は 0 のまま。`../sparse/dense_cholesky.rs` は下三角だけを読む)。
     pub(crate) fn normal_matrix(&self, d: &[f64]) -> Vec<f64> {
         let m = self.rows;
         let mut out = vec![0.0; m * m];

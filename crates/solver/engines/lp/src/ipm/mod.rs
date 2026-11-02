@@ -2,17 +2,18 @@
 //!
 //! 方式はアフィンスケーリング法(`affine.rs`、ベース)・主双対パス追跡法(`path.rs`)・Mehrotra の予測子・修正子法
 //! (`mehrotra.rs`。主双対の部品は `primal_dual.rs`、初期点は `start.rs`)。どれも正規方程式
-//! `M D Mᵀ Δy = r` を密な Cholesky 分解(`cholesky.rs`)で解く。関連:`form.rs`、`../run.rs`。
+//! `M D Mᵀ Δy = r` を解く。解き方(密・疎な Cholesky 分解)は `normal.rs`。関連:`form.rs`、`../run.rs`。
 
 mod affine;
-mod cholesky;
 mod form;
 mod mehrotra;
+mod normal;
 mod path;
 mod primal_dual;
 mod start;
 
 use form::IpmForm;
+pub use normal::LinearSolver;
 pub use start::StartingPoint;
 
 use crate::IpmOptions;
@@ -38,11 +39,11 @@ pub(crate) fn solve(
     on_phase: impl FnMut(&str, u64),
 ) -> Run {
     let form = IpmForm::from_standard(sf);
-    let start = options.starting_point;
+    let (start, solver) = (options.starting_point, options.linear_solver);
     let (outcome, z, iterations) = match options.method {
-        Method::AffineScaling => affine::solve(&form, limits, on_phase),
-        Method::PathFollowing => path::solve(&form, start, limits, on_phase),
-        Method::Mehrotra => mehrotra::solve(&form, start, limits, on_phase),
+        Method::AffineScaling => affine::solve(&form, solver, limits, on_phase),
+        Method::PathFollowing => path::solve(&form, start, solver, limits, on_phase),
+        Method::Mehrotra => mehrotra::solve(&form, start, solver, limits, on_phase),
     };
     Run {
         outcome,

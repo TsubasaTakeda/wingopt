@@ -6,6 +6,7 @@
 
 use super::form::IpmForm;
 use super::mean;
+use super::normal::{LinearSolver, Normal};
 use super::primal_dual::Point;
 use super::start::StartingPoint;
 use crate::run::{Limits, LpStatus};
@@ -17,10 +18,12 @@ const PREDICTOR_FRACTION: f64 = 1.0;
 pub(super) fn solve(
     form: &IpmForm,
     start: StartingPoint,
+    solver: LinearSolver,
     limits: &Limits<'_>,
     mut on_phase: impl FnMut(&str, u64),
 ) -> (LpStatus, Vec<f64>, u64) {
-    let mut point = Point::initial(form, start);
+    let mut normal = Normal::new(form, solver);
+    let mut point = Point::initial(form, start, &mut normal);
     on_phase("ipm.mehrotra", 0);
     let mut iterations = 0;
     loop {
@@ -29,7 +32,7 @@ pub(super) fn solve(
             return (status, point.primal, iterations);
         }
         iterations += 1;
-        let factor = point.factor(form);
+        let factor = point.factor(form, &mut normal);
 
         // 予測子:中心化しない方向と、その歩幅で到達する相補性の平均 μ_aff
         let rc_aff: Vec<f64> = res.products.iter().map(|p| -p).collect();

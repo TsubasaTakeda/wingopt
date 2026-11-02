@@ -41,8 +41,9 @@ wingopt のドキュメント・コード・図で使う用語の正本です。
 | 内点法 | 実行可能領域の内側を通って最適解へ近づく LP のアルゴリズム | `lp.algorithm = ipm`、`ipm/` | 内部点法、バリア法(バリア法は内点法の一種として区別する) |
 | 相補性 | 最適解で $z_j s_j = 0$(主変数と双対スラックの積が 0)となる性質 | `ipm/path.rs` の `products` | 相補条件(表記を揃える) |
 | 中心パス | $z_j s_j = \mu$ を全成分で満たす点の軌跡。$\mu \to 0$ で最適解に近づく | パス追跡法 | 中心曲線 |
-| エンベロープ | 対称行列の各行で、最初の非ゼロから対角までの範囲。Cholesky 分解はこの外を埋めない | `cholesky.rs` の `first` | プロファイル(同じ意味だが表記を揃える) |
-| 正規方程式 | 内点法の 1 反復で解く $M D M^\top \Delta y = r$ | `normal_matrix`、`cholesky.rs` | 法線方程式 |
+| エンベロープ | 対称行列の各行で、最初の非ゼロから対角までの範囲。Cholesky 分解はこの外を埋めない | `sparse/dense_cholesky.rs` の `first` | プロファイル(同じ意味だが表記を揃える) |
+| 最小次数の並べ替え | 対称な疎行列の Cholesky 分解の前に、消去のグラフで隣の数が最小の行から消す順に並べ替え、埋まりを減らす規則 | `lp.ipm.linear_solver = sparse`、`sparse/ordering.rs` | minimum degree ordering |
+| 正規方程式 | 内点法の 1 反復で解く $M D M^\top \Delta y = r$ | `normal_matrix`、`ipm/normal.rs` | 法線方程式 |
 | 双対ギャップ | 主問題と双対問題の目的値の差 $c^\top z - b^\top y$ | 停止条件 | Gap(Gap は暫定解と限界の相対差) |
 | ベース・発展形 | アルゴリズムの最も単純な形と、工夫を 1 つずつ足した形 | `lp.ipm.method` など | 標準版・改良版 |
 | 式(Expr) | 形を持つ線形式の配列。演算子で組み立て、比較すると制約になる | `wingopt.Expr`、`ExprArray` | 変数オブジェクト、テンソル |

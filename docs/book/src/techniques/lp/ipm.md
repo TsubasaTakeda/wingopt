@@ -278,6 +278,6 @@ $r_p$, $r_d$ は予測子と同じです。得た方向で、パス追跡法と�
 | パス追跡法 | `ipm/path.rs` | `PATH_CENTERING` = 0.1 |
 | Mehrotra 法 | `ipm/mehrotra.rs` | 予測子の歩幅の割合 1(境界まで) |
 | 初期点 | `ipm/start.rs` | ずらす割合 1.5 |
-| Cholesky 分解 | `ipm/cholesky.rs` | `CHOLESKY_TINY_PIVOT` = 1e-30 |
+| Cholesky 分解(密・疎、[LP:正規方程式の解き方](normal-equations.md)) | `ipm/normal.rs`・`sparse/` | `CHOLESKY_TINY_PIVOT` = 1e-30 |
 | 収束・発散・上限 | 全方式 | `IPM_TOLERANCE` = 1e-9、`IPM_DIVERGENCE` = 1e12、`IPM_ITERATION_CAP` = 5000 |
 | 最適と申告する前の検査 | `run.rs`(単体法も同じ) | `OPTIMAL_FEASIBILITY` = 5e-7、`INEXACT_FEASIBILITY` = 1e-6(相対) |

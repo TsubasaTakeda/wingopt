@@ -23,3 +23,4 @@
 | `0016-lp-optimal-claim-check.md` | 最適と申告する前に、元の問題で違反を測る |
 | `0017-optimal-inexact-status.md` | 丸め誤差程度の違反がある最適解を `optimal_inexact` で返す |
 | `0018-lp-sparse-basis-factorization.md` | 単体法の基底を疎な LU 分解で持ち、疎行列の部品を LP クレートの中に置く |
+| `0019-ipm-sparse-cholesky.md` | 内点法の正規方程式を疎な Cholesky 分解で解き、部品は LP クレートの `sparse/` に置いたままにする |

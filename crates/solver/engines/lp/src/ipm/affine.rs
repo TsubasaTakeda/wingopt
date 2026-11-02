@@ -2,10 +2,11 @@
 //!
 //! 現在の内点 x で変数を X = diag(x) により尺度変換し、変換後の空間で費用の最急降下方向を {M d = 0} へ射影して進む。
 //! 第 1 段階は人工変数 1 本で実行可能な内点を作り、第 2 段階で本来の目的を最小化する。
-//! 説明と数式は `docs/book/src/techniques/lp/ipm.md`。関連:`mod.rs`、`form.rs`、`cholesky.rs`。
+//! 説明と数式は `docs/book/src/techniques/lp/ipm.md`。関連:`mod.rs`、`form.rs`、`normal.rs`。
 
 use super::form::IpmForm;
-use super::{axpy, cholesky, dot, max_step, norm_inf};
+use super::normal::{LinearSolver, Normal};
+use super::{axpy, dot, max_step, norm_inf};
 use crate::run::{Limits, LpStatus};
 use crate::tolerance::{
     AFFINE_CORRECTION_ROUNDS, AFFINE_PROGRESS, AFFINE_STEP_FRACTION, AFFINE_UNBALANCED_LIMIT,
@@ -27,6 +28,7 @@ enum Step {
 /// アフィンスケーリング法で解き、(結末, z, 反復回数) を返す。
 pub(super) fn solve(
     form: &IpmForm,
+    solver: LinearSolver,
     limits: &Limits<'_>,
     mut on_phase: impl FnMut(&str, u64),
 ) -> (LpStatus, Vec<f64>, u64) {
@@ -45,6 +47,7 @@ pub(super) fn solve(
     if norm_inf(&residual) > feasible_enough {
         on_phase("ipm.affine_scaling.phase1", iterations);
         let aug = form.with_column(&residual);
+        let mut normal = Normal::new(&aug, solver);
         let mut x = z.clone();
         x.push(1.0);
         let mut cost = vec![0.0; n + 1];
@@ -58,7 +61,7 @@ pub(super) fn solve(
                 return (stop, x[..n].to_vec(), iterations);
             }
             iterations += 1;
-            match step(&aug, &cost, &mut x) {
+            match step(&aug, &mut normal, &cost, &mut x) {
                 Step::Moved => {}
                 // 収束したとき、人工変数が許容内まで下がっていれば実行可能な内点が得られている
                 Step::Converged | Step::Unbalanced(_)
@@ -76,6 +79,7 @@ pub(super) fn solve(
         z = x;
     }
     on_phase("ipm.affine_scaling.phase2", iterations);
+    let mut normal = Normal::new(form, solver);
     // 目的は収束したが等式のずれが残るとき:これまでの最小のずれと、ずれが十分に減らなかった反復の数
     let (mut best, mut stalled) = (f64::INFINITY, 0);
     loop {
@@ -83,7 +87,7 @@ pub(super) fn solve(
             return (stop, z, iterations);
         }
         iterations += 1;
-        match step(form, &form.c, &mut z) {
+        match step(form, &mut normal, &form.c, &mut z) {
             Step::Moved => {}
             Step::Converged => return (LpStatus::Optimal, z, iterations),
             // 目的は収束したのに等式のずれが残る:ずれが減り続ける間は補正を続け、十分に減らない反復が続いたら
@@ -108,11 +112,10 @@ pub(super) fn solve(
 ///
 /// 補正:`r_p = b − Mz` が許容を超えたら `δ = X² Mᵀ (M X² Mᵀ)⁻¹ r_p` だけ戻す(`M δ = r_p`、内点に留まる範囲)。
 /// 移動:`w = (M X² Mᵀ)⁻¹ M X² c`、被約費用 `r = c − Mᵀ w`、方向 `dz = −X² r`(`M dz = 0`)に、境界までの
-/// 一定割合だけ進む。2 つは同じ分解を使う。
-fn step(form: &IpmForm, cost: &[f64], z: &mut [f64]) -> Step {
+/// 一定割合だけ進む。2 つは同じ分解(`normal`)を使う。
+fn step(form: &IpmForm, normal: &mut Normal, cost: &[f64], z: &mut [f64]) -> Step {
     let d2: Vec<f64> = z.iter().map(|v| v * v).collect();
-    let mut normal = form.normal_matrix(&d2);
-    cholesky::factor(&mut normal, form.rows);
+    normal.factor(form, &d2);
 
     let mut rp = primal_residual(form, z);
     let feasible_enough = IPM_TOLERANCE * (1.0 + norm_inf(&form.b));
@@ -123,7 +126,7 @@ fn step(form: &IpmForm, cost: &[f64], z: &mut [f64]) -> Step {
         if residual <= feasible_enough {
             break;
         }
-        cholesky::solve(&normal, form.rows, &mut rp);
+        normal.solve(&mut rp);
         let back = form.mul_t(&rp);
         let delta: Vec<f64> = d2.iter().zip(&back).map(|(d, a)| d * a).collect();
         let beta = (AFFINE_STEP_FRACTION * max_step(z, &delta)).min(1.0);
@@ -134,7 +137,7 @@ fn step(form: &IpmForm, cost: &[f64], z: &mut [f64]) -> Step {
 
     let weighted: Vec<f64> = d2.iter().zip(cost).map(|(d, c)| d * c).collect();
     let mut w = form.mul(&weighted);
-    cholesky::solve(&normal, form.rows, &mut w);
+    normal.solve(&mut w);
     let mtw = form.mul_t(&w);
     let reduced: Vec<f64> = cost.iter().zip(&mtw).map(|(c, a)| c - a).collect();
     // 尺度変換した空間での方向の長さ ‖X r‖₁ が目的値に比べて十分小さければ収束。ただし等式のずれが残るうちは

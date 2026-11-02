@@ -16,6 +16,7 @@ fn factory_declares_algorithm_and_presolve_params() {
             "lp.algorithm",
             "lp.ipm.method",
             "lp.ipm.starting_point",
+            "lp.ipm.linear_solver",
             "lp.simplex.method",
             "lp.simplex.pricing",
             "lp.simplex.dual_pricing",

@@ -276,6 +276,16 @@ fn every_speedup_changes_the_work_or_keeps_the_path() {
     for (a, b) in dual.iter().zip(&bland) {
         assert!((a - b).abs() <= 1e-6 * (1.0 + b.abs()), "{a} != {b}");
     }
+    // 疎な正規方程式も計算の手順だけが変わり、同じ反復をたどる
+    let (dense_ipm, dense_ipm_work) = run_set("mehrotra", &models);
+    let (sparse_ipm, sparse_ipm_work) = run_set("mehrotra+sparse", &models);
+    assert_eq!(
+        sparse_ipm_work, dense_ipm_work,
+        "疎な正規方程式で反復回数が変わった"
+    );
+    for (a, b) in sparse_ipm.iter().zip(&dense_ipm) {
+        assert!((a - b).abs() <= 1e-6 * (1.0 + b.abs()), "{a} != {b}");
+    }
     let (_, ones) = run_set("mehrotra", &models);
     let (_, start) = run_set("mehrotra+start", &models);
     assert_ne!(ones, start, "初期点で作業量が変わらない");

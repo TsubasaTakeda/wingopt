@@ -47,6 +47,9 @@ flowchart LR
 | `src/simplex/pivot_row.rs` | 枢軸行の作業領域(値と非ゼロの位置の一覧) |
 | `src/simplex/basis/factored.rs` | 基底の持ち方の発展形:疎な LU 分解と積形式の更新(eta)・分解し直し |
 | `src/sparse/mod.rs` | 疎な行列の部品(LP クレートの中だけで使う。ADR 0018) |
+| `src/sparse/cholesky.rs` | 正規方程式の疎な Cholesky 分解(left-looking・最後の密な塊)と解法 |
+| `src/sparse/ordering.rs` | 最小次数の並べ替えと記号分解 |
+| `src/sparse/dense_cholesky.rs` | 密な Cholesky 分解(エンベロープの外を飛ばす)と前進・後退代入 |
 | `src/sparse/lu.rs` | 疎な LU 分解(Markowitz の枢軸選択)と FTRAN・BTRAN |
 | `src/ipm/mod.rs` | 内点法の入口と共通の小さな計算 |
 | `src/ipm/form.rs` | 内点法の形 `Mz = b, z ≥ 0` への変換と戻し |
@@ -55,7 +58,7 @@ flowchart LR
 | `src/ipm/path.rs` | 主双対パス追跡法(σ 固定) |
 | `src/ipm/mehrotra.rs` | Mehrotra の予測子・修正子法 |
 | `src/ipm/start.rs` | 主双対法の初期点(ones・Mehrotra) |
-| `src/ipm/cholesky.rs` | 密な Cholesky 分解(エンベロープの外を飛ばす)と解法 |
+| `src/ipm/normal.rs` | 正規方程式の解き方の切り替え(密・疎な Cholesky 分解) |
 | `tests/variants/mod.rs` | テストで共有する方式の一覧(ベース + 工夫 1 つ)と設定の作り方 |
 | `tests/conformance.rs` | 共通の問題集を全方式で解くテスト(presolve の規則の効果テストを含む) |
 | `tests/random.rs` | 生成した LP で全方式の結果を突き合わせるテスト(尺度のばらつき・最適と申告した解の検査・工夫の効果テストを含む) |

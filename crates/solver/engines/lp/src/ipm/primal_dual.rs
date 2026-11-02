@@ -5,8 +5,9 @@
 //! (パス追跡法は `path.rs`、Mehrotra 法は `mehrotra.rs`)。説明と数式は `docs/book/src/techniques/lp/ipm.md`。
 
 use super::form::IpmForm;
+use super::normal::Normal;
 use super::start::{self, StartingPoint};
-use super::{axpy, cholesky, dot, max_step, mean, norm_inf};
+use super::{axpy, dot, max_step, mean, norm_inf};
 use crate::run::{Limits, LpStatus};
 use crate::tolerance::{IPM_DIVERGENCE, IPM_ITERATION_CAP, IPM_TOLERANCE, PATH_STEP_FRACTION};
 
@@ -36,16 +37,16 @@ pub(super) struct Direction {
     pub(super) dual_slack: Vec<f64>,
 }
 
-/// 正規方程式の分解(同じ点で何度でも解ける)。
-pub(super) struct Factor {
-    l: Vec<f64>,
+/// 正規方程式の分解(同じ点で何度でも解ける)と、その `D` の対角。
+pub(super) struct Factor<'a> {
+    normal: &'a Normal,
     scaling: Vec<f64>,
 }
 
 impl Point {
-    /// 初期点(主・双対とも実行不能でよい)。選び方は `start.rs`。
-    pub(super) fn initial(form: &IpmForm, rule: StartingPoint) -> Self {
-        let (primal, dual, dual_slack) = start::initial(form, rule);
+    /// 初期点(主・双対とも実行不能でよい)。選び方は `start.rs`(正規方程式の分解に `normal` を使う)。
+    pub(super) fn initial(form: &IpmForm, rule: StartingPoint, normal: &mut Normal) -> Self {
+        let (primal, dual, dual_slack) = start::initial(form, rule, normal);
         Self {
             primal,
             dual,
@@ -100,23 +101,22 @@ impl Point {
     }
 
     /// 正規方程式 `M D Mᵀ` を作って分解する(`D = Z S⁻¹`)。
-    pub(super) fn factor(&self, form: &IpmForm) -> Factor {
+    pub(super) fn factor<'a>(&self, form: &IpmForm, normal: &'a mut Normal) -> Factor<'a> {
         let scaling: Vec<f64> = self
             .primal
             .iter()
             .zip(&self.dual_slack)
             .map(|(z, s)| z / s)
             .collect();
-        let mut l = form.normal_matrix(&scaling);
-        cholesky::factor(&mut l, form.rows);
-        Factor { l, scaling }
+        normal.factor(form, &scaling);
+        Factor { normal, scaling }
     }
 
     /// 相補性の目標 `r_c` に対する Newton 方向を、分解 `factor` を使って解く。
     pub(super) fn direction(
         &self,
         form: &IpmForm,
-        factor: &Factor,
+        factor: &Factor<'_>,
         res: &Residuals,
         rc: &[f64],
     ) -> Direction {
@@ -130,7 +130,7 @@ impl Point {
             .zip(form.mul(&inner))
             .map(|(p, q)| p + q)
             .collect();
-        cholesky::solve(&factor.l, form.rows, &mut dual);
+        factor.normal.solve(&mut dual);
         // Δs = r_d − Mᵀ Δy、 Δz = S⁻¹ (r_c − Z Δs)
         let dual_slack = sub(&res.rd, &form.mul_t(&dual));
         let primal = (0..cols)

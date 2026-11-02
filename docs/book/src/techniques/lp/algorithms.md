@@ -32,6 +32,7 @@ flowchart LR
 | 単体法 | `lp.simplex.reduced_costs` | `recompute`(主単体法の既定) | `update`(双対単体法の既定) | [LP:単体法](simplex.md) |
 | 内点法 | `lp.ipm.method` | `affine_scaling` | `path_following`・**`mehrotra`** | [LP:内点法](ipm.md) |
 | 内点法 | `lp.ipm.starting_point` | `ones` | **`mehrotra`** | [LP:内点法の初期点](ipm-starting-point.md) |
+| 内点法 | `lp.ipm.linear_solver` | `dense` | **`sparse`**(最小次数で並べ替えた疎な Cholesky 分解) | [LP:正規方程式の解き方](normal-equations.md) |
 
 `auto` の既定は `just lp-compare` の実測で決めています。被約費用の更新(`update`)は、主単体法では既定の部分 pricing と組み合わせると遅くなるので `recompute`、双対単体法では `update` が既定です(理由は [LP:単体法](simplex.md) の「被約費用の求め方」)。
 

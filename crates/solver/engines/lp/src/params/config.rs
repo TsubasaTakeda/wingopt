@@ -8,11 +8,12 @@ use std::borrow::Cow;
 use wingopt_solver_api::{ParamKind, ParamValue, ParamValues};
 
 use super::{
-    ALGORITHM, IPM_METHOD, IPM_STARTING_POINT, PARAMS, PRESOLVE, PRESOLVE_FORCING_ROWS,
-    PRESOLVE_REDUNDANT_ROWS, SCALING, SIMPLEX_DUAL_PRICING, SIMPLEX_DUAL_RATIO,
-    SIMPLEX_FACTORIZATION, SIMPLEX_METHOD, SIMPLEX_PRICING, SIMPLEX_REDUCED_COSTS,
+    ALGORITHM, IPM_LINEAR_SOLVER, IPM_METHOD, IPM_STARTING_POINT, PARAMS, PRESOLVE,
+    PRESOLVE_FORCING_ROWS, PRESOLVE_REDUNDANT_ROWS, SCALING, SIMPLEX_DUAL_PRICING,
+    SIMPLEX_DUAL_RATIO, SIMPLEX_FACTORIZATION, SIMPLEX_METHOD, SIMPLEX_PRICING,
+    SIMPLEX_REDUCED_COSTS,
 };
-use crate::ipm::{Method as IpmMethod, StartingPoint};
+use crate::ipm::{LinearSolver, Method as IpmMethod, StartingPoint};
 use crate::prepare::Scaling;
 use crate::simplex::{DualPricing, DualRatio, Factorization, Pricing, ReducedCosts, SimplexMethod};
 
@@ -40,6 +41,8 @@ pub struct IpmOptions {
     pub method: IpmMethod,
     /// 主双対法の初期点。
     pub starting_point: StartingPoint,
+    /// 正規方程式の解き方。
+    pub linear_solver: LinearSolver,
 }
 
 /// LP のアルゴリズム。
@@ -103,6 +106,10 @@ impl LpConfig {
                 starting_point: match resolve(IPM_STARTING_POINT, "mehrotra") {
                     "ones" => StartingPoint::Ones,
                     _ => StartingPoint::Mehrotra,
+                },
+                linear_solver: match resolve(IPM_LINEAR_SOLVER, "sparse") {
+                    "dense" => LinearSolver::Dense,
+                    _ => LinearSolver::Sparse,
                 },
             })
         } else {

@@ -29,7 +29,12 @@ SIMPLEX: Params = {
     "lp.simplex.dual_ratio": "textbook",
     "lp.scaling": "off",
 }
-IPM: Params = {"lp.algorithm": "ipm", "lp.ipm.starting_point": "ones", "lp.scaling": "off"}
+IPM: Params = {
+    "lp.algorithm": "ipm",
+    "lp.ipm.starting_point": "ones",
+    "lp.ipm.linear_solver": "dense",
+    "lp.scaling": "off",
+}
 
 VARIANTS: list[tuple[str, Params]] = [
     ("simplex.bland", SIMPLEX),
@@ -64,6 +69,10 @@ VARIANTS: list[tuple[str, Params]] = [
     (
         "ipm.mehrotra+start",
         {**IPM, "lp.ipm.method": "mehrotra", "lp.ipm.starting_point": "mehrotra"},
+    ),
+    (
+        "ipm.mehrotra+sparse",
+        {**IPM, "lp.ipm.method": "mehrotra", "lp.ipm.linear_solver": "sparse"},
     ),
     ("ipm.mehrotra+geometric", {**IPM, "lp.ipm.method": "mehrotra", "lp.scaling": "geometric"}),
     ("ipm.default", {"lp.algorithm": "ipm"}),

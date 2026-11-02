@@ -27,6 +27,8 @@ pub(crate) const SIMPLEX_FACTORIZATION: &str = "lp.simplex.factorization";
 pub(crate) const SIMPLEX_REDUCED_COSTS: &str = "lp.simplex.reduced_costs";
 /// 内点法の方式の選択。
 pub(crate) const IPM_METHOD: &str = "lp.ipm.method";
+/// 内点法の正規方程式の解き方。
+pub(crate) const IPM_LINEAR_SOLVER: &str = "lp.ipm.linear_solver";
 /// 主双対内点法の初期点。
 pub(crate) const IPM_STARTING_POINT: &str = "lp.ipm.starting_point";
 /// 係数の尺度の調整。
@@ -75,7 +77,7 @@ const fn feature(
 }
 
 /// LP エンジンのパラメータ。
-pub static PARAMS: [ParamSpec; 13] = [
+pub static PARAMS: [ParamSpec; 14] = [
     choice(
         ALGORITHM,
         &["auto", "simplex", "ipm"],
@@ -94,6 +96,12 @@ pub static PARAMS: [ParamSpec; 13] = [
         &["auto", "ones", "mehrotra"],
         "主双対内点法の初期点(auto は mehrotra)",
         "ones は z = s = 1、y = 0(ベース)、mehrotra は最小ノルムの解を正の側へずらした点。affine_scaling には効かない。",
+    ),
+    choice(
+        IPM_LINEAR_SOLVER,
+        &["auto", "dense", "sparse"],
+        "内点法の正規方程式の解き方(auto は sparse)",
+        "dense は M D Mᵀ を密な m × m の行列にして Cholesky 分解する(ベース。1 反復が m³、メモリが m²)、sparse は最小次数で         並べ替えた疎な Cholesky 分解(並べ替えと非ゼロの位置は 1 回だけ求め、反復ごとに値だけを計算し直す)。",
     ),
     choice(
         SIMPLEX_METHOD,
