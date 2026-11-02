@@ -16,9 +16,11 @@ pub(crate) const WARM_START: &str = "mip.warm_start";
 pub(crate) const BRANCHING: &str = "mip.branching";
 /// 丸めのヒューリスティックを使うか。
 pub(crate) const ROUNDING: &str = "mip.rounding";
+/// 目的値の整数性で限界を切り上げるか。
+pub(crate) const OBJECTIVE_INTEGRALITY: &str = "mip.objective_integrality";
 
 /// MIP エンジンのパラメータ。
-pub static PARAMS: [ParamSpec; 4] = [
+pub static PARAMS: [ParamSpec; 5] = [
     ParamSpec {
         id: NODE_SELECTION,
         kind: ParamKind::Enum {
@@ -60,6 +62,16 @@ pub static PARAMS: [ParamSpec; 4] = [
         since: "0.0.0",
         stability: Stability::Experimental,
     },
+    ParamSpec {
+        id: OBJECTIVE_INTEGRALITY,
+        kind: ParamKind::Feature,
+        default: ParamValue::Feature(true),
+        summary: "目的値が整数の刻みになる問題で、LP 緩和の限界を切り上げて枝刈りする",
+        doc: "off なら限界は LP 緩和の値のまま(ベース)。on なら、整数変数の費用が全て整数で連続変数の費用が全て 0 のとき、\
+          限界 z を c0 + ⌈z − c0⌉ に強める(c0 は目的の定数項)。",
+        since: "0.0.0",
+        stability: Stability::Experimental,
+    },
 ];
 
 /// 次に調べるノードの選び方。
@@ -89,6 +101,7 @@ pub(crate) struct MipConfig {
     pub(crate) warm_start: bool,
     pub(crate) branching: Branching,
     pub(crate) rounding: bool,
+    pub(crate) objective_integrality: bool,
 }
 
 impl MipConfig {
@@ -121,6 +134,7 @@ impl MipConfig {
                 warm_start: params.feature(WARM_START).unwrap_or(true),
                 branching,
                 rounding: params.feature(ROUNDING).unwrap_or(true),
+                objective_integrality: params.feature(OBJECTIVE_INTEGRALITY).unwrap_or(true),
             },
             resolved,
         )

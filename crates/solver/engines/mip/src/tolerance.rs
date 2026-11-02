@@ -8,5 +8,11 @@ pub(crate) const INTEGRALITY: f64 = 1e-6;
 /// 枝刈りの許容誤差(相対):緩和の値が `暫定値 − PRUNE · (1 + |暫定値|)` 以上なら、その先に改善は無いとみなす。
 pub(crate) const PRUNE: f64 = 1e-9;
 
+/// 目的関数の係数が整数かの許容誤差(絶対):`|c − round(c)|` がこれ以下なら整数とみなす。
+pub(crate) const OBJECTIVE_INTEGRALITY: f64 = 1e-9;
+
+/// 限界を切り上げる前に引く量:LP 緩和の丸めの誤差(例:5.0000001)で、整数の限界を 1 つ上げてしまわないため。
+pub(crate) const BOUND_ROUNDING: f64 = 1e-6;
+
 /// 丸めた点が上下限と制約を満たすかの許容誤差(相対):`v ≥ l − ε (1 + |l|)` など。
 pub(crate) const ROUNDING_FEASIBILITY: f64 = 1e-9;

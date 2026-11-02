@@ -78,6 +78,25 @@ $$
 
 2 つ目の判定は、ノードを取り出したとき(親の緩和の値で)と、緩和を解いた後(自分の値で)の 2 回します。暫定解が後から良くなると、積んでおいたノードを解かずに捨てられるからです。
 
+### 目的値の整数性による限定(発展形)
+
+<!-- wingopt:param mip.objective_integrality -->
+
+| `mip.objective_integrality` | 段 | 限定に使う限界 |
+| --- | --- | --- |
+| off | ベース | $z_{\mathrm{LP}}$ |
+| on | 発展形(既定) | 目的値が整数の刻みなら $\lceil z_{\mathrm{LP}} \rceil$(下の式)、そうでなければ $z_{\mathrm{LP}}$ |
+
+**考え方**:整数変数の費用 $c_j$ が全て整数で、連続変数の費用が全て 0 なら、どの実行可能な整数解でも目的値は $c_0 + (\text{整数})$ です($c_0$ は目的の定数項)。なので、緩和の値 $z_{\mathrm{LP}}$ より大きい最小の「刻みの上の値」も下界になります。
+
+$$
+z \;\ge\; z_{\mathrm{LP}} \quad\Longrightarrow\quad z \;\ge\; c_0 + \bigl\lceil z_{\mathrm{LP}} - c_0 - \eta \bigr\rceil
+$$
+
+$\eta$ = `BOUND_ROUNDING` = $10^{-6}$ は、LP 緩和の丸めの誤差($z_{\mathrm{LP}} = 5.0000001$ など)で限界を 1 つ上げすぎないための余裕です。強めた限界は、ノードの限界(子に引き継ぐ値)と、緩和を解いた後の限定の判定の両方に使い、時間切れのときに返す限界も締まります。
+
+**効果**:箱詰め(使う箱の数を最小にする)では、緩和の値が 5.1 のノードの限界は 6 になります。暫定解が箱 6 個なら、限界が 5 を超える全てのノードを解かずに捨てられ、最適を示せます(wingopt-bench の MIP-1:緩和の限界が 5.1〜5.6 のまま止まっていた)。係数が整数でない問題では何もしないので、正しさは変わりません。
+
 ## 探索の順序:ノードの選び方
 
 <!-- wingopt:param mip.node_selection -->
@@ -163,7 +182,7 @@ $$
 \underbrace{\bar x_j = v}_{\text{親の解}} \;\notin\; [\,l_j,\ \lfloor v \rfloor\,] \quad (\text{下の子})
 $$
 
-双対単体法は、双対実行可能性を保ったまま主実行不能な基底変数を戻していくアルゴリズム([LP:単体法](../lp/simplex.md) の「双対単体法」)なので、外れた分だけの数回の反復で子ノードの最適に着きます。
+双対単体法は、双対実行可能性を保ったまま主実行不能な基底変数を戻していくアルゴリズム([LP:双対単体法](../lp/dual-simplex.md))なので、外れた分だけの数回の反復で子ノードの最適に着きます。
 
 **受け渡し**:各ノードは、親の最適基底(標準形の全変数の状態と、位置ごとの基底変数。$n + 2m$ 程度の大きさ)を持ち、2 つの子で共有します。B⁻¹ は持たず、子ノードを解くときに基底から作り直します($O(m^3)$)。基底の添字が対応するよう、LP 緩和は presolve を切って解きます(ADR 0015)。
 
@@ -209,6 +228,7 @@ $$
 | --- | --- | --- |
 | 整数とみなす | $\lvert x_j - \mathrm{round}(x_j) \rvert \le \varepsilon$ | `INTEGRALITY` = 1e-6 |
 | 枝刈り | $z \ge \bar z - \delta (1 + \lvert \bar z \rvert)$ | `PRUNE` = 1e-9 |
+| 費用が整数とみなす・限界を切り上げる前に引く量 | $\lvert c_j - \mathrm{round}(c_j) \rvert \le 10^{-9}$、$\eta$ | `OBJECTIVE_INTEGRALITY` = 1e-9、`BOUND_ROUNDING` = 1e-6 |
 
 暫定解の整数変数は丸めた値で返します。LP 緩和は wingopt-solver-lp の既定(Dantzig の規則の単体法、presolve あり)で解きます。
 
@@ -228,6 +248,7 @@ $$
 | --- | --- |
 | IR → `LpData` と整数変数の印、結果とイベント | `crates/solver/engines/mip/src/solver.rs` |
 | ノード・分枝・枝刈り・暫定解 | `crates/solver/engines/mip/src/branch.rs` |
+| 目的値の整数性による限界の切り上げ | `crates/solver/engines/mip/src/bound.rs` |
 | LP 緩和(IR を経由せずに呼ぶ、ADR 0011) | `wingopt_solver_lp::solve_lp` |
 
 ## 今後の段(選べる形で追加する予定)

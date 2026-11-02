@@ -311,7 +311,8 @@ fn factory_declares_integer_capabilities_and_node_selection() {
             "mip.node_selection",
             "mip.warm_start",
             "mip.branching",
-            "mip.rounding"
+            "mip.rounding",
+            "mip.objective_integrality",
         ]
     );
     // 既定(auto)は hybrid を選び、その選択を resolved で返す

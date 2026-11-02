@@ -1,7 +1,7 @@
 //! 全列挙との突き合わせ:シード付きで生成した小さな整数計画(変数は 0〜3 の整数)を分枝限定法で解き、
 //! すべての整数点を調べた最適値と一致することを確かめる(ノードの選び方の全段で)。正解を手で持てない問題で、
 //! 枝刈りの誤りを見つけるためのテスト。あわせて、選び方を変えると作業量と最初の暫定解までのノード数が
-//! 変わることを確かめる(効果テスト)。工夫(解き直し・分枝変数の選び方・丸め)ごとの効果テストも置く。
+//! 変わることを確かめる(効果テスト)。工夫(解き直し・分枝変数の選び方・丸め・目的値の整数性)ごとの効果テストも置く。
 //!
 //! 乱数生成器は依存を増やさないよう xorshift を自作する。関連:`conformance.rs`(手計算の問題集)。
 
@@ -95,7 +95,7 @@ fn enumerate(p: &Problem) -> f64 {
 }
 
 /// 設定:ノードの選び方 `rule`・解き直し `warm` に加え、`extra` の工夫(分枝変数の選び方・丸め)。工夫を
-/// 指定しなければベース(first・丸めなし)。
+/// 指定しなければベース(first・丸めなし・目的値の整数性なし)。
 fn options_with(rule: &str, warm: bool, extra: &[(&str, ParamValue)]) -> SolveOptions {
     let mut raw = BTreeMap::from([
         (
@@ -108,6 +108,10 @@ fn options_with(rule: &str, warm: bool, extra: &[(&str, ParamValue)]) -> SolveOp
             ParamValue::Enum("first".to_owned().into()),
         ),
         ("mip.rounding".to_owned(), ParamValue::Feature(false)),
+        (
+            "mip.objective_integrality".to_owned(),
+            ParamValue::Feature(false),
+        ),
     ]);
     for (k, v) in extra {
         raw.insert((*k).to_owned(), v.clone());
@@ -240,5 +244,41 @@ fn branching_and_rounding_match_enumeration_and_change_the_search() {
         "丸めで最初の暫定解が早くならない: {} / {}",
         rounding.1,
         base.1
+    );
+}
+
+/// 効果テスト:目的値の整数性(費用が整数なので有効)で限界を切り上げても全列挙と一致し、LP を解くノードが減る。
+#[test]
+fn objective_integrality_matches_enumeration_with_fewer_nodes() {
+    let on = [("mip.objective_integrality", ParamValue::Feature(true))];
+    let (mut plain, mut rounded_up) = (0u64, 0u64);
+    for seed in 1..=40u64 {
+        let rows = 1 + usize::try_from(seed % 4).unwrap();
+        let cols = 2 + usize::try_from(seed % 4).unwrap();
+        let problem = random_problem(seed, rows, cols);
+        let expected = enumerate(&problem);
+        let model = to_model(&problem);
+        for (extra, total) in [(&[][..], &mut plain), (&on[..], &mut rounded_up)] {
+            let label = format!("seed {seed}/{extra:?}");
+            let mut solver = MipFactory
+                .create(options_with("best_first", false, extra))
+                .unwrap();
+            let out = solver.solve(
+                &model,
+                &mut RecordingObserver::default(),
+                &StopToken::default(),
+            );
+            assert_eq!(out.status, Status::Optimal, "{label}: {out:?}");
+            let got = out.levels[0].value.unwrap();
+            assert!(
+                (got - expected).abs() <= TOL,
+                "{label}: {got} != {expected}"
+            );
+            *total += out.stats.nodes.unwrap();
+        }
+    }
+    assert!(
+        rounded_up < plain,
+        "目的値の整数性でノードが減らない: {rounded_up} / {plain}"
     );
 }

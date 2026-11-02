@@ -13,6 +13,7 @@ use wingopt_ir::Termination;
 use wingopt_solver_api::StopToken;
 use wingopt_solver_lp::{LpBasis, LpConfig, LpData, LpStatus, solve_lp_from};
 
+use crate::bound::BoundRounding;
 use crate::heuristic::{round_to_feasible, rounded};
 use crate::params::{Branching, MipConfig, NodeSelection};
 use crate::tolerance::{INTEGRALITY, PRUNE};
@@ -73,6 +74,8 @@ pub(crate) fn search(
 ) -> Search {
     let mut relaxation = data.clone();
     let rule = options.node_selection;
+    // 目的値が整数の刻みなら、緩和の値を切り上げた限界で枝刈りする(`mip.objective_integrality`)
+    let rounding = BoundRounding::new(data, integer, options.objective_integrality);
     // 解き直すときは、基底を受け渡せるよう LP 緩和の presolve を切る(ADR 0015)
     let mut config = LpConfig::default();
     config.presolve.enabled = !options.warm_start;
@@ -129,7 +132,8 @@ pub(crate) fn search(
             }
         }
         let value = min_objective(data, &lp.x);
-        if pruned(value, result.incumbent.as_ref()) {
+        let bound = rounding.tighten(value);
+        if pruned(bound, result.incumbent.as_ref()) {
             continue;
         }
         match fractional(&lp.x, integer, options.branching) {
@@ -159,12 +163,12 @@ pub(crate) fn search(
                 let mut up = Node {
                     lower: node.lower.clone(),
                     upper: node.upper.clone(),
-                    bound: value,
+                    bound,
                     basis: basis.clone(),
                 };
                 up.lower[j] = v.ceil();
                 let mut down = Node {
-                    bound: value,
+                    bound,
                     basis,
                     ..node
                 };

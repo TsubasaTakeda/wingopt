@@ -4,6 +4,7 @@
 //! 依存してよい先は wingopt-ir・wingopt-solver-api・wingopt-solver-lp だけ。I/O は行わない。
 //! 説明と数式は `docs/book/src/techniques/mip/branch-and-bound.md`。関連:`solver.rs`、`branch.rs`。
 
+mod bound;
 mod branch;
 mod heuristic;
 mod params;
