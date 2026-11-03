@@ -8,8 +8,10 @@ mod bound;
 mod branch;
 mod heuristic;
 mod implied;
+mod node;
 mod params;
 mod propagate;
+mod relax;
 mod solver;
 mod tolerance;
 

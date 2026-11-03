@@ -10,6 +10,7 @@ mod dual;
 mod dual_pricing;
 mod dual_ratio;
 mod infeasible_rows;
+mod perturbation;
 mod pivot_row;
 mod pricing;
 mod primal;
@@ -23,7 +24,7 @@ pub use pricing::Pricing;
 pub use reduced::ReducedCosts;
 
 use crate::SimplexOptions;
-use crate::run::{Limits, Run};
+use crate::run::{Limits, LpStatus, Run};
 use crate::standard_form::StandardForm;
 use crate::tolerance::DUAL_FEASIBILITY;
 pub(crate) use basis::Basis;
@@ -83,13 +84,40 @@ pub(crate) fn solve(
         .and_then(|w| Start::from_basis(sf, w, options.factorization))
         .unwrap_or_else(|| Start::slack(sf, dual, options.factorization));
     if dual && dual_feasible(sf, &start) {
-        return dual::solve(sf, start, options, limits, on_phase);
+        let (run, perturbed) = dual::solve(sf, start, options, limits, &mut on_phase);
+        return if perturbed {
+            finish_unperturbed(sf, run, options, limits, on_phase)
+        } else {
+            run
+        };
     }
     if dual {
         // 双対実行可能に始められない(費用の符号に合う側の上下限が無いなど)ので、主単体法で解く
         on_phase("simplex.dual.not_dual_feasible", 0);
     }
     primal::solve(sf, start, options, limits, on_phase)
+}
+
+/// 費用を摂動した双対単体法の結果を、元の費用で仕上げる。最適で終わった基底は主実行可能なので、元の費用で双対実行
+/// 可能でなければ、その基底から主単体法(第 2 段階だけ)で解き直す。最適以外の結末は費用によらないので、そのまま返す。
+fn finish_unperturbed(
+    sf: &StandardForm,
+    run: Run,
+    options: SimplexOptions,
+    limits: &Limits<'_>,
+    mut on_phase: impl FnMut(&str, u64),
+) -> Run {
+    let start = match (&run.outcome, &run.basis) {
+        (LpStatus::Optimal, Some(basis)) => Start::from_basis(sf, basis, options.factorization),
+        _ => None,
+    };
+    let Some(start) = start.filter(|s| !dual_feasible(sf, s)) else {
+        return run;
+    };
+    on_phase("simplex.dual.cleanup", run.iterations);
+    let mut cleaned = primal::solve(sf, start, options, limits, |_, _| {});
+    cleaned.iterations += run.iterations;
+    cleaned
 }
 
 impl Start {

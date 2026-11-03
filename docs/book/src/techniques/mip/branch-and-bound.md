@@ -227,7 +227,10 @@ $$
 | 根の緩和が非有界(または実行不能か非有界) | `infeasible_or_unbounded` | — |
 | 時間制限・中断、暫定解がある | `feasible` | 値 = $\bar z$、限界 = $\min(\bar z, \min_{\text{残ったノード}} z_{\mathrm{LP}})$ |
 | 時間制限・中断、暫定解が無い | `not_found` | 限界だけ(根を解いていれば) |
-| LP 緩和が解けない(反復の上限など) | `error` | — |
+| 根の LP 緩和が解き直しても解けない(反復の上限など) | `error` | — |
+| ノードが無くなったが、未解決のノードが暫定解で刈れない | 暫定解があれば `feasible`、無ければ `not_found`(終了理由は `failed`、理由に未解決のノードの数) | 値 = $\bar z$、限界 = $\min(\bar z, \min_{\text{未解決のノード}} z_{\mathrm{LP}})$ |
+
+**LP 緩和が数値で失敗したとき**(双対単体法の枢軸が小さすぎる・反復の上限。MIP-5):親の基底から解き直していたなら基底を捨てて最初から、それでも駄目なら主単体法で、同じノードを解き直します(`relax.rs`)。それでも解けないノードは、親の緩和の値を下界とする**未解決のノード**として残し、探索を続けます。未解決のノードの下界が最後の暫定値以上なら(枝刈りできるなら)最適性は示せているので `optimal` です。そうでなければ、未解決のノードの下界を限界に含めて上の表のとおり返します。根の緩和は分枝の元になる解が無いので、解き直しても解けなければ `error` です。
 
 最適で終わったときは、LP と同じ基準で暫定解の違反を元の問題で測ります([LP:アルゴリズムの選び方と比べ方](../lp/algorithms.md) の「最適と申告する条件」。LP 緩和の微小な違反や、整数変数を整数へ丸めた分が残りうるため)。相対 $10^{-6}$ を超えれば `error` です。LP 緩和の結果が `optimal_inexact` でも、緩和の値と分枝には効かないので、最適と同じに扱います。
 
@@ -261,6 +264,8 @@ $$
 | --- | --- |
 | IR → `LpData` と整数変数の印、結果とイベント | `crates/solver/engines/mip/src/solver.rs` |
 | ノード・分枝・枝刈り・暫定解 | `crates/solver/engines/mip/src/branch.rs` |
+| ノードの作り方・選び方・残ったノードの下界 | `crates/solver/engines/mip/src/node.rs` |
+| ノードの LP 緩和の解き直し(数値の失敗のとき) | `crates/solver/engines/mip/src/relax.rs` |
 | 目的値の整数性による限界の切り上げ | `crates/solver/engines/mip/src/bound.rs` |
 | 暗黙の整数変数の検出 | `crates/solver/engines/mip/src/implied.rs` |
 | LP 緩和(IR を経由せずに呼ぶ、ADR 0011) | `wingopt_solver_lp::solve_lp` |

@@ -5,11 +5,14 @@
 //! 入る変数と上下限を移す変数 → 基底の入れ替え」。ρ・α は疎なベクトルで持ち、基底変数の値と行ごとの実行不能量は
 //! 変わった位置だけを更新する。出る変数は、点数の大きい順に並べた実行不能な行の集まり(`infeasible_rows.rs`)から
 //! 取り出す(1 反復の手間が行の数 m に比例しない)。被約費用は `reduced.rs`。第 1 段階は要らない。
+//! 退化した枢軸が続いたら、`lp.simplex.dual_perturbation` なら費用を摂動し(`perturbation.rs`)、そうでなければ
+//! Bland の規則に切り替える。
 //! 説明と数式は `docs/book/src/techniques/lp/dual-simplex.md`。関連:`mod.rs`、`primal.rs`。
 
 use super::dual_pricing::DualWeights;
 use super::dual_ratio::{self, Push};
 use super::infeasible_rows::InfeasibleRows;
+use super::perturbation;
 use super::pivot_row::PivotRow;
 use super::reduced::Reduced;
 use super::{Basis, Start, VarState, recompute_basic};
@@ -31,14 +34,15 @@ struct Leaving {
 }
 
 /// 双対単体法で解く。`start` は双対実行可能であること(`mod.rs` の `dual_feasible` で確かめる)。出る変数の選び方・
-/// 比の検定・被約費用の求め方は `options` に従う。
+/// 比の検定・被約費用の求め方は `options` に従う。費用を摂動したら 2 つ目の値が true(最後の基底は摂動した費用での
+/// 最適で、元の費用では双対実行可能とは限らない)。
 pub(super) fn solve(
     sf: &StandardForm,
     start: Start,
     options: SimplexOptions,
     limits: &Limits<'_>,
     mut on_phase: impl FnMut(&str, u64),
-) -> Run {
+) -> (Run, bool) {
     let n_all = sf.vars();
     let Start {
         mut state,
@@ -59,19 +63,28 @@ pub(super) fn solve(
     );
     let mut infeasible = InfeasibleRows::new(sf.rows);
     refresh(sf, &basis.head, &x, &weights, &mut infeasible, 0..sf.rows);
+    let mut cost = sf.cost.clone();
+    let mut perturbed = false;
     let outcome = loop {
         if let Some(stop) = limits.check(iterations, cap) {
             break stop;
+        }
+        // 退化が続いたら、1 度だけ費用を摂動して同点を崩す(被約費用は計算し直す)。それでも続けば Bland の規則
+        if options.dual_perturbation && !perturbed && degenerate > DEGENERATE_BEFORE_BLAND {
+            perturbation::perturb(sf, &state, &mut cost);
+            reduced = Reduced::new(options.reduced_costs, n_all);
+            on_phase("simplex.dual.perturbed", iterations);
+            (perturbed, degenerate) = (true, 0);
         }
         let bland = degenerate > DEGENERATE_BEFORE_BLAND;
         let Some(leaving) = choose_leaving(sf, &basis.head, &x, &infeasible, bland) else {
             break LpStatus::Optimal;
         };
         // 被約費用(`lp.simplex.reduced_costs`:計算し直すか、前の値を更新するか)と枢軸行 α_r· = (B⁻¹)_r A
-        reduced.prepare(sf, &basis, &sf.cost, false);
+        reduced.prepare(sf, &basis, &cost, false);
         basis.inverse_row_into(leaving.row, &mut rho);
         row.fill(sf, &rho);
-        let d = |j| reduced.get(sf, &sf.cost, j);
+        let d = |j| reduced.get(sf, &cost, j);
         let choice = dual_ratio::choose(
             options.dual_ratio,
             sf,
@@ -122,14 +135,15 @@ pub(super) fn solve(
     };
     // 歩幅での更新で溜まった誤差を捨て、非基底変数の値から基底変数の値を計算し直して返す
     recompute_basic(sf, &basis, &mut x);
-    Run::with_basis(
+    let run = Run::with_basis(
         outcome,
         x,
         iterations,
         &basis,
         state,
         weights.into_weights(),
-    )
+    );
+    (run, perturbed)
 }
 
 /// 基底変数 `b` の実行不能量 `max(l − x, x − u)`(`PRIMAL_FEASIBILITY` 以下なら 0)。

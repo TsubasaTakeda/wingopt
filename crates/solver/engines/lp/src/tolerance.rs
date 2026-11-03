@@ -65,6 +65,10 @@ pub(crate) const LU_DENSE_PERCENT: usize = 30;
 /// Dantzig の規則で、進まない(退化した)枢軸がこれだけ続いたら Bland の規則に切り替える。
 pub(crate) const DEGENERATE_BEFORE_BLAND: u32 = 50;
 
+/// 双対単体法の費用の摂動の大きさ(`(1 + |c_j|)` に掛ける)。`DUAL_FEASIBILITY` より十分大きく、目的値への影響は
+/// 小さくする(摂動を外したあとの主単体法の仕上げは、ふつう数反復で済む)。
+pub(crate) const DUAL_PERTURBATION: f64 = 5e-7;
+
 /// 双対の最急辺の重み `‖(B⁻¹)_r‖²` の下限(更新の丸め誤差で 0 や負にならないようにする)。
 pub(crate) const STEEPEST_EDGE_MIN_WEIGHT: f64 = 1e-12;
 

@@ -10,8 +10,8 @@ use wingopt_solver_api::{ParamKind, ParamValue, ParamValues};
 use super::{
     ALGORITHM, IPM_LINEAR_SOLVER, IPM_METHOD, IPM_STARTING_POINT, IPM_UPPER_BOUNDS, PARAMS,
     PRESOLVE, PRESOLVE_FORCING_ROWS, PRESOLVE_PARALLEL_ROWS, PRESOLVE_REDUNDANT_ROWS, SCALING,
-    SIMPLEX_DUAL_PRICING, SIMPLEX_DUAL_RATIO, SIMPLEX_FACTORIZATION, SIMPLEX_METHOD,
-    SIMPLEX_PRICING, SIMPLEX_REDUCED_COSTS,
+    SIMPLEX_DUAL_PERTURBATION, SIMPLEX_DUAL_PRICING, SIMPLEX_DUAL_RATIO, SIMPLEX_FACTORIZATION,
+    SIMPLEX_METHOD, SIMPLEX_PRICING, SIMPLEX_REDUCED_COSTS,
 };
 use crate::ipm::{LinearSolver, Method as IpmMethod, StartingPoint, UpperBounds};
 use crate::prepare::Scaling;
@@ -28,6 +28,8 @@ pub struct SimplexOptions {
     pub dual_pricing: DualPricing,
     /// 比の検定(双対単体法)。
     pub dual_ratio: DualRatio,
+    /// 退化した枢軸が続いたら費用を摂動するか(双対単体法。false なら Bland の規則に切り替える)。
+    pub dual_perturbation: bool,
     /// 被約費用の求め方。
     pub reduced_costs: ReducedCosts,
     /// 基底の持ち方。
@@ -150,6 +152,7 @@ impl LpConfig {
                     "bound_flipping" => DualRatio::BoundFlipping,
                     _ => DualRatio::Textbook,
                 },
+                dual_perturbation: params.feature(SIMPLEX_DUAL_PERTURBATION).unwrap_or(true),
                 factorization: match resolve(SIMPLEX_FACTORIZATION, "lu") {
                     "dense_inverse" => Factorization::DenseInverse,
                     _ => Factorization::Lu,

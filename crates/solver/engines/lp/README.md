@@ -42,6 +42,7 @@ flowchart LR
 | `src/simplex/infeasible_rows.rs` | 双対単体法の主実行不能な行の集まり(点数の大きい順のヒープ。変わった行だけを入れ直す) |
 | `src/simplex/dual_pricing.rs` | 双対単体法の出る変数の選び方(実行不能量の最大・双対の最急辺の重み) |
 | `src/simplex/dual_ratio.rs` | 双対単体法の比の検定(教科書どおり・上下限を跨ぐ長い歩幅) |
+| `src/simplex/perturbation.rs` | 双対単体法の費用の摂動(退化が続いたとき、非基底変数の費用を少しずつずらして同点を崩す) |
 | `src/simplex/reduced.rs` | 被約費用の求め方(計算し直す・更新する) |
 | `src/simplex/ratio.rs` | 比の検定(出る変数と歩幅) |
 | `src/simplex/basis/mod.rs` | 基底(基底変数の並びと持ち方の切り替え。FTRAN・BTRAN・B⁻¹ の行・入れ替え) |
@@ -70,4 +71,5 @@ flowchart LR
 | `tests/conformance.rs` | 共通の問題集を全方式で解くテスト(presolve の規則の効果テストを含む) |
 | `tests/random.rs` | 生成した LP で全方式の結果を突き合わせるテスト(尺度のばらつき・最適と申告した解の検査・工夫の効果テストを含む) |
 | `tests/warm_start.rs` | 基底からの解き直し(`solve_lp_from`)のテスト |
+| `tests/degenerate.rs` | 双対の退化のテスト(費用 0 の LP で、費用の摂動の効果テスト) |
 | `tests/factory.rs` | ファクトリ・パラメータ・Capability のテスト |

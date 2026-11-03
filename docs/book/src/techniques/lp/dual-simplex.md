@@ -55,7 +55,7 @@ $$
 
 **更新**:出る変数を目標の上下限に置いて非基底にし、$q$ を基底に入れ、基底変数の値を計算し直します。目的値(双対の目的)は $\lvert \theta \rvert \cdot (\text{外れていた量})$ だけ単調に増えます。
 
-**巡回を防ぐ**:双対の歩幅 $\theta$ が 0 の(退化した)枢軸が `DEGENERATE_BEFORE_BLAND` = 50 回続いたら、出る変数・入る変数とも添字最小(Bland の規則)に切り替えます。
+**巡回を防ぐ**:双対の歩幅 $\theta$ が 0 の(退化した)枢軸が `DEGENERATE_BEFORE_BLAND` = 50 回続いたら、出る変数・入る変数とも添字最小(Bland の規則)に切り替えます。既定(`lp.simplex.dual_perturbation` = on)では、先に費用を摂動して同点を崩します(「双対の退化と費用の摂動」)。
 
 ## 出る変数の選び方(dual pricing)
 
@@ -193,6 +193,43 @@ $$
 - 配合 2000×400 の反復回数は、最急辺(`lp.simplex.dual_pricing`)の時点で Clp(939 回)と同じ水準です。
 - そのため `auto` は `textbook` のままにしています。上下限の幅の小さい変数が多い問題では `bound_flipping` を試せます。
 
+## 双対の退化と費用の摂動
+
+<!-- wingopt:param lp.simplex.dual_perturbation -->
+
+| `lp.simplex.dual_perturbation` | 段 | 退化が続いたとき |
+| --- | --- | --- |
+| `off` | ベース | 出る変数・入る変数とも Bland の規則に切り替える |
+| `on` | 発展形(既定) | 非基底変数の費用を少しずつ違う量だけずらし、最適になったら元の費用に戻して主単体法で仕上げる |
+
+**問題**:比の検定の比 $\lvert d_j \rvert / \lvert \alpha_{rj} \rvert$ が 0 の候補があると、双対の歩幅 $\theta = 0$ で、双対の目的は増えません(双対の退化)。目的が無い(費用が全て 0 の)LP では、どの基底でも全ての $d_j = 0$ なので、全ての反復が退化します。双対の目的という進み具合の物差しが使えないので、主の実行不能量が減らない反復が続き、Bland の規則でも有限ではあるものの非常に長くかかります(費用 0 の 30 クイーンの LP 緩和は 134,800 回の上限に達した。MIP-9)。
+
+**考え方**:同点を崩せば $\theta > 0$ になり、双対の目的が毎反復で増えるので、同じ基底に戻りません。費用 $c$ を、双対実行可能性を保つ向きに小さくずらします。非基底変数 $j$ について
+
+$$
+\tilde c_j = c_j + s_j\, \varepsilon_j, \qquad
+s_j = \begin{cases} +1 & (j \text{ が下限}) \ -1 & (j \text{ が上限}) \end{cases}, \qquad
+\varepsilon_j = \varepsilon_0\, (1 + \lvert c_j \rvert)\, (1 + u_j)
+$$
+
+とします($\varepsilon_0$ = `DUAL_PERTURBATION` = 5e-7、$u_j \in [0, 1)$ は添字 $j$ から決まる擬似乱数)。基底変数の費用は変えないので単体乗数 $y$ は変わらず、$\tilde d_j = d_j + s_j \varepsilon_j$ です。下限にある $j$ は $d_j \ge 0$ から $\tilde d_j > 0$、上限にある $j$ は $\tilde d_j < 0$ になり、双対実行可能なまま $\tilde d_j$ が互いに違う値になります。固定された変数と自由な変数($d_j = 0$ が条件)はずらしません。
+
+**仕上げ**:摂動した費用 $\tilde c$ で最適になった基底は主実行可能です(主実行可能性は費用によらない)。元の費用 $c$ で被約費用を計算し直し、双対実行可能ならそのまま最適です。そうでなければ、その基底から主単体法(第 2 段階だけ)で解き直します。$\lvert \tilde c - c \rvert$ は小さいので、ふつうは数反復で済みます。実行不能の判定(枢軸行に動かせる変数が無い)は費用によらないので、摂動したままでも正しいです。
+
+**いつ摂動するか**:退化した枢軸が `DEGENERATE_BEFORE_BLAND` = 50 回続いたときに 1 度だけです。退化しない問題では何も変わりません。摂動したあとも退化が続けば、Bland の規則に切り替えます。
+
+**効果**:費用 0 の n クイーンの LP 緩和(リリースビルド、既定の設定で `lp.simplex.dual_perturbation` だけを変える)。
+
+| n | `on` | `off` |
+| ---: | ---: | ---: |
+| 12 | 70 回 | 8,926 回 |
+| 14 | 90 回 | 13,655 回 |
+| 16 | 102 回 | 53,600 回の上限に達する |
+| 30 | 323 回 | 134,800 回の上限に達する |
+| 60 | 601 回(0.11 s) | 30 秒で未完 |
+
+効果テストは `crates/solver/engines/lp/tests/degenerate.rs`(14 クイーンで、摂動ありの反復回数が 10 分の 1 未満)です。
+
 ## 実装との対応
 
 | 手順 | ファイル | 許容誤差・定数(`tolerance.rs`) |
@@ -203,3 +240,5 @@ $$
 | 越えた変数を反対の上下限へ移す | `simplex/dual.rs`(`flip_bounds`) | — |
 | 双対実行可能性の判定と開始の基底 | `simplex/mod.rs` | `DUAL_FEASIBILITY` = 1e-9 |
 | 退化が続いたときの Bland への切り替え | `simplex/dual.rs` | `DEGENERATE_BEFORE_BLAND` = 50 |
+| 費用の摂動 | `simplex/perturbation.rs`(`perturb`) | `DUAL_PERTURBATION` = 5e-7 |
+| 摂動を外したあとの主単体法の仕上げ | `simplex/mod.rs`(`finish_unperturbed`) | `DUAL_FEASIBILITY` = 1e-9 |

@@ -66,6 +66,8 @@ wingopt のドキュメント・コード・図で使う用語の正本です。
 | FTRAN・BTRAN | 基底 B について `B x = b`(FTRAN)と `Bᵀ y = c`(BTRAN)を解く操作 | `Basis::ftran`・`Basis::btran` | 前進代入・後退代入(三角行列の解き方と区別する) |
 | 長い歩幅の比の検定 | 双対単体法の比の検定で、双対の目的の傾きが正の間は折れ点を越え、越えた変数を反対の上下限へ移す規則 | `lp.simplex.dual_ratio = bound_flipping`、`simplex/dual_ratio.rs` | bound flipping ratio test |
 | 双対の最急辺 | 双対単体法で、はみ出しの 2 乗を B⁻¹ の行のノルムの 2 乗で割った値が最大の基底変数を出す規則 | `lp.simplex.dual_pricing = steepest_edge`、`simplex/dual_pricing.rs` | dual Devex(近似とは区別する) |
+| 費用の摂動 | 双対単体法で退化した枢軸が続いたとき、非基底変数の費用を双対実行可能性を保つ向きに少しずつ違う量だけずらし、被約費用の同点を崩す工夫 | `lp.simplex.dual_perturbation`、`simplex/perturbation.rs` | コストシフト(表記を揃える) |
+| 未解決のノード | 分枝限定法で、解き直しても LP 緩和が数値の問題で解けず、親の下界のまま残したノード。残れば最適性は示せない | `Search::unresolved`(`mip/src/branch.rs`) | 失敗ノード |
 | 目的値の整数性 | 整数変数の費用が全て整数で連続変数の費用が 0 のとき、目的値が「定数項 + 整数」に限られる性質。限界の切り上げに使う | `mip.objective_integrality`、`bound.rs` | 目的の整数化 |
 | 枢軸行 | 基底逆行列の行 r と係数行列の積 $\alpha_{r\cdot} = (B^{-1})_{r\cdot} \bar A$ | `pivot_row` | ピボット行 |
 | 行の取りうる範囲 | 変数の上下限の範囲で、行の値が取りうる最小と最大 $[L_i, U_i]$ | `activity` | 活動範囲 |

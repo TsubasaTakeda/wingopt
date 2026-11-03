@@ -22,7 +22,9 @@ flowchart LR
 | `src/lib.rs` | クレートの説明と公開項目 |
 | `src/params.rs` | パラメータの宣言と解釈(`MipConfig`。auto の解決もここ。受け付けるのは LP のパラメータも足した `ACCEPTED`。ADR 0021) |
 | `src/solver.rs` | ファクトリ(ID `wingopt.mip`)と Solver の実装(IR → 探索 → 結果とイベント) |
-| `src/branch.rs` | 分枝限定法の探索(ノードの選び方・子ノードの解き直し・分枝変数の選び方・枝刈り・暫定解) |
+| `src/branch.rs` | 分枝限定法の探索(分枝変数の選び方・枝刈り・暫定解・未解決のノード) |
+| `src/node.rs` | 探索木のノード(根の作り方・2 つの子への分け方・次に調べるノードの選び方・残ったノードの下界) |
+| `src/relax.rs` | ノードの LP 緩和を解く(数値で失敗したら基底を捨てて・主単体法で解き直す。MIP-5) |
 | `src/heuristic.rs` | 丸めのヒューリスティック(丸めた点が実行可能か確かめる) |
 | `src/bound.rs` | 目的値の整数性による限界の切り上げ(`mip.objective_integrality`) |
 | `src/propagate.rs` | ノードの上下限の伝播(行の取りうる範囲から上下限を詰める。暫定値より良い解の条件も目的の行として使う) |

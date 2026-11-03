@@ -161,17 +161,13 @@ fn conclusion(found: &Search, data: &LpData) -> (Status, Termination, Option<f64
             None,
         ),
         End::Stopped(termination) => {
-            let status = if value.is_some() {
-                Status::Feasible
-            } else {
-                Status::NotFound
-            };
-            // 残ったノードの下界と暫定値の小さい方が、全体の下界
-            let bound = match (found.open_bound, value) {
-                (Some(b), Some(v)) => Some(b.min(v)),
-                (b, _) => b,
-            };
-            (status, *termination, bound, None)
+            let (status, bound) = partial(found, value);
+            (status, *termination, bound, unresolved_reason(found))
+        }
+        // 未解決のノードが残った:暫定解と限界は返すが、結論には達していない
+        End::Incomplete => {
+            let (status, bound) = partial(found, value);
+            (status, Termination::Failed, bound, unresolved_reason(found))
         }
         End::Failed(reason) => (
             Status::Error,
@@ -180,4 +176,28 @@ fn conclusion(found: &Search, data: &LpData) -> (Status, Termination, Option<f64
             Some(reason.clone()),
         ),
     }
+}
+
+/// 途中で終わったときのステータスと限界(残ったノードの下界と暫定値の小さい方が、全体の下界)。
+fn partial(found: &Search, value: Option<f64>) -> (Status, Option<f64>) {
+    let status = if value.is_some() {
+        Status::Feasible
+    } else {
+        Status::NotFound
+    };
+    let bound = match (found.open_bound, value) {
+        (Some(b), Some(v)) => Some(b.min(v)),
+        (b, _) => b,
+    };
+    (status, bound)
+}
+
+/// 未解決のノードがあれば、その数を理由に書く。
+fn unresolved_reason(found: &Search) -> Option<String> {
+    (found.unresolved > 0).then(|| {
+        format!(
+            "LP 緩和が数値の問題で解けなかったノードが {} 個あります(未解決として残しました)",
+            found.unresolved
+        )
+    })
 }

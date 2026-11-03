@@ -1,6 +1,6 @@
 //! テストで共有する方式の一覧と設定の作り方。各方式は「ベース + 工夫 1 つ」で、工夫ごとに確かめられるようにする。
 //!
-//! ベースは単体法なら主単体法・Bland・被約費用の計算し直し・出る変数は実行不能量の最大・教科書どおりの比の検定・密な B⁻¹・尺度の調整なし、内点法なら初期点 ones・密な正規方程式・上限は行で足す・尺度の調整なし。
+//! ベースは単体法なら主単体法・Bland・被約費用の計算し直し・出る変数は実行不能量の最大・教科書どおりの比の検定・費用の摂動なし・密な B⁻¹・尺度の調整なし、内点法なら初期点 ones・密な正規方程式・上限は行で足す・尺度の調整なし。
 //! 関連:`../conformance.rs`、`../random.rs`。
 
 use std::collections::BTreeMap;
@@ -24,6 +24,7 @@ macro_rules! simplex {
             ("lp.simplex.reduced_costs", "recompute"),
             ("lp.simplex.dual_pricing", "largest_infeasibility"),
             ("lp.simplex.dual_ratio", "textbook"),
+            ("lp.simplex.dual_perturbation", "off"),
             ("lp.simplex.factorization", "dense_inverse"),
             ("lp.scaling", "off"),
             $(($k, $v)),*
@@ -46,7 +47,7 @@ macro_rules! ipm {
 }
 
 /// 全方式(ベース → 工夫を 1 つ足したもの → 既定の組み合わせ)。
-pub const VARIANTS: [Variant; 20] = [
+pub const VARIANTS: [Variant; 21] = [
     Variant {
         name: "bland",
         params: simplex!(),
@@ -98,6 +99,10 @@ pub const VARIANTS: [Variant; 20] = [
     Variant {
         name: "dual+bound_flipping",
         params: simplex!("lp.simplex.method" => "dual", "lp.simplex.dual_ratio" => "bound_flipping"),
+    },
+    Variant {
+        name: "dual+perturbation",
+        params: simplex!("lp.simplex.method" => "dual", "lp.simplex.dual_perturbation" => "on"),
     },
     Variant {
         name: "affine_scaling",

@@ -23,6 +23,8 @@ pub(crate) const SIMPLEX_PRICING: &str = "lp.simplex.pricing";
 pub(crate) const SIMPLEX_DUAL_PRICING: &str = "lp.simplex.dual_pricing";
 /// 双対単体法の比の検定。
 pub(crate) const SIMPLEX_DUAL_RATIO: &str = "lp.simplex.dual_ratio";
+/// 双対単体法の費用の摂動。
+pub(crate) const SIMPLEX_DUAL_PERTURBATION: &str = "lp.simplex.dual_perturbation";
 /// 単体法の基底の持ち方。
 pub(crate) const SIMPLEX_FACTORIZATION: &str = "lp.simplex.factorization";
 /// 単体法の被約費用の求め方。
@@ -83,7 +85,7 @@ const fn feature(
 }
 
 /// LP エンジンのパラメータ。
-pub static PARAMS: [ParamSpec; 16] = [
+pub static PARAMS: [ParamSpec; 17] = [
     choice(
         ALGORITHM,
         &["auto", "simplex", "ipm"],
@@ -143,6 +145,13 @@ pub static PARAMS: [ParamSpec; 16] = [
         "双対単体法の比の検定(auto は textbook)",
         "textbook は双対の歩幅が最小の折れ点で止める(ベース)、bound_flipping は双対の目的の傾きが正の間は折れ点を\
          越え、越えた変数(両側に上下限のあるもの)を反対の上下限へ移す(長い歩幅)。",
+    ),
+    feature(
+        SIMPLEX_DUAL_PERTURBATION,
+        true,
+        "双対単体法で退化した枢軸が続いたら、費用を摂動して同点を崩す(off は Bland の規則に切り替える)",
+        "非基底変数の費用を、双対実行可能性を保つ向きに少しずつ違う量だけずらす。摂動した費用で最適になったら、元の費用に\
+         戻して主単体法で仕上げる。目的が 0 の問題のように被約費用が揃った問題で、巡回と停滞を防ぐ。",
     ),
     choice(
         SIMPLEX_FACTORIZATION,

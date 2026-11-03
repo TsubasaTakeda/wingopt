@@ -1,5 +1,6 @@
 //! 分枝限定法の探索 [`search`]:各ノードの LP 緩和を解く。`mip.warm_start` なら親の最適基底から双対単体法で
-//! 解き直し(`solve_lp_from`。presolve は切る)、そうでなければ最初から解く(ベース)。
+//! 解き直し(`solve_lp_from`。presolve は切る)、そうでなければ最初から解く(ベース)。LP 緩和が数値で失敗したら
+//! `relax.rs` で解き直し、それでも解けないノードは未解決として残して探索を続ける。
 //!
 //! 次に調べるノードは [`NodeSelection`] で選ぶ:深さ優先(最後に作ったノード、ベース)・最良優先(下界が最小の
 //! ノード)・hybrid(暫定解が出るまで深さ優先、その後は最良優先)。ノードは変数の上下限だけを持つ。緩和の解で最初に整数でない整数変数 `x_j = v` を選び、`x_j ≤ ⌊v⌋`(先に探す)と
@@ -11,23 +12,28 @@ use std::time::Instant;
 
 use wingopt_ir::Termination;
 use wingopt_solver_api::StopToken;
-use wingopt_solver_lp::{LpBasis, LpData, LpStatus, solve_lp_from};
+use wingopt_solver_lp::{LpData, LpStatus};
 
 use crate::bound::BoundRounding;
 use crate::heuristic::{round_to_feasible, rounded};
-use crate::params::{Branching, MipConfig, NodeSelection};
+use crate::node::{Node, children, lowest, next, open_bound, root_node};
+use crate::params::{Branching, MipConfig};
 use crate::propagate::Propagator;
+use crate::relax::solve_node;
 use crate::tolerance::{INTEGRALITY, PRUNE};
 
 /// 探索の終わり方。
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub(crate) enum End {
     /// 全ノードを調べ終えた(暫定解があれば最適、無ければ実行不能)。
+    #[default]
     Completed,
     /// 根の LP 緩和が非有界か、実行不能か非有界(MIP は実行不能か非有界)。
     InfeasibleOrUnbounded,
     /// 時間制限・中断で止まった。
     Stopped(Termination),
+    /// 全ノードを調べたが、LP 緩和が解けず未解決のまま残したノードがある(最適性・実行不能性は示せていない)。
+    Incomplete,
     /// LP 緩和が解けなかった(理由を添える)。
     Failed(String),
 }
@@ -41,8 +47,8 @@ pub(crate) struct Incumbent {
     pub(crate) value: f64,
 }
 
-/// 探索の結果。
-#[derive(Debug, Clone)]
+/// 探索の結果(`Default` は、まだ何も調べていない状態)。
+#[derive(Debug, Clone, Default)]
 pub(crate) struct Search {
     pub(crate) end: End,
     pub(crate) incumbent: Option<Incumbent>,
@@ -52,17 +58,10 @@ pub(crate) struct Search {
     pub(crate) iterations: u64,
     /// LP 緩和を解いたノードの数(根を含む。解かずに枝刈りしたノードは数えない)。
     pub(crate) nodes: u64,
-}
-
-/// 探索木のノード:変数の上下限と、親の緩和の値(このノードの下界)。
-struct Node {
-    lower: Vec<f64>,
-    upper: Vec<f64>,
-    bound: f64,
-    /// 親の LP 緩和の最適基底(解き直しの開始点。2 つの子で共有する)。
-    basis: Option<Rc<LpBasis>>,
-    /// 親で分枝した変数(根は `None`。上下限の伝播はこの変数を含む行から始める)。
-    branched: Option<usize>,
+    /// 解き直しても LP 緩和が解けなかったノードの数(未解決のまま残した)。
+    pub(crate) unresolved: u64,
+    /// 未解決のノードの下界の最小(無ければ `None`)。
+    pub(crate) unresolved_bound: Option<f64>,
 }
 
 /// 分枝限定法で解く。`integer[j]` は変数 j が整数(0-1 を含む)か。暫定解が更新されるたびに
@@ -86,13 +85,7 @@ pub(crate) fn search(
         .pruning
         .propagation
         .then(|| Propagator::new(data, integer));
-    let mut result = Search {
-        end: End::Completed,
-        incumbent: None,
-        open_bound: None,
-        iterations: 0,
-        nodes: 0,
-    };
+    let mut result = Search::default();
     let Some(root) = root_node(data, integer) else {
         return result;
     };
@@ -101,7 +94,7 @@ pub(crate) fn search(
     let mut first = true;
     while let Some(mut node) = next(&mut open, rule, result.incumbent.is_some()) {
         if let Some(termination) = stopped(stop, deadline) {
-            result.open_bound = open_bound(&open, &node);
+            result.open_bound = lowest(open_bound(&open, &node), result.unresolved_bound);
             result.end = End::Stopped(termination);
             return result;
         }
@@ -121,30 +114,24 @@ pub(crate) fn search(
         relaxation.lower.clone_from(&node.lower);
         relaxation.upper.clone_from(&node.upper);
         let warm = node.basis.as_deref().filter(|_| options.warm_start);
-        let lp = solve_lp_from(&relaxation, &config, warm, stop, deadline, |_, _| {});
-        result.iterations += lp.iterations;
+        let solved = solve_node(&relaxation, &config, warm, stop, deadline);
+        let lp = solved.lp;
+        result.iterations += solved.iterations;
         result.nodes += 1;
-        let is_root = std::mem::take(&mut first);
-        match lp.status {
-            // 丸め誤差程度の違反は緩和の値と分枝には効かないので、最適と同じに扱う
-            LpStatus::Optimal | LpStatus::OptimalInexact => {}
-            LpStatus::InfeasibleOrUnbounded | LpStatus::Unbounded if is_root => {
-                result.end = End::InfeasibleOrUnbounded;
-                return result;
+        match after_lp(lp.status, std::mem::take(&mut first)) {
+            Next::Branch => {}
+            Next::Skip => continue,
+            // 解き直しても解けないノードは、親の下界のまま未解決として残し、探索は続ける(MIP-5)
+            Next::Unresolved => {
+                result.unresolved += 1;
+                result.unresolved_bound = lowest(Some(node.bound), result.unresolved_bound);
+                continue;
             }
-            // 部分問題の実行可能領域は根の部分集合なので、根が有界なら「実行不能か非有界」は実行不能を意味する
-            LpStatus::Infeasible | LpStatus::InfeasibleOrUnbounded => continue,
-            LpStatus::Unbounded => {
-                result.end = End::Failed("根が有界なのに部分問題が非有界になりました".to_owned());
-                return result;
-            }
-            LpStatus::Stopped(termination) => {
-                result.open_bound = open_bound(&open, &node);
-                result.end = End::Stopped(termination);
-                return result;
-            }
-            LpStatus::IterationLimit(reason) | LpStatus::Failed(reason) => {
-                result.end = End::Failed(format!("LP 緩和を解けませんでした:{reason}"));
+            Next::Finish(end) => {
+                if matches!(end, End::Stopped(_)) {
+                    result.open_bound = lowest(open_bound(&open, &node), result.unresolved_bound);
+                }
+                result.end = end;
                 return result;
             }
         }
@@ -181,27 +168,47 @@ pub(crate) fn search(
             }
         }
     }
+    // 未解決のノードが、最後の暫定解でも刈れないなら、最適性(実行不能性)は示せていない
+    if let Some(bound) = result.unresolved_bound
+        && !pruned(bound, result.incumbent.as_ref())
+    {
+        result.open_bound = Some(bound);
+        result.end = End::Incomplete;
+    }
     result
 }
 
-/// `node` を `x_j ≥ ⌈v⌉`(上)と `x_j ≤ ⌊v⌋`(下)の 2 つの子に分ける。下界 `bound` と親の最適基底 `basis` を渡す。
-fn children(node: Node, j: usize, v: f64, bound: f64, basis: Option<Rc<LpBasis>>) -> (Node, Node) {
-    let mut up = Node {
-        lower: node.lower.clone(),
-        upper: node.upper.clone(),
-        bound,
-        basis: basis.clone(),
-        branched: Some(j),
-    };
-    up.lower[j] = v.ceil();
-    let mut down = Node {
-        bound,
-        basis,
-        branched: Some(j),
-        ..node
-    };
-    down.upper[j] = v.floor();
-    (up, down)
+/// LP 緩和を解いたあとの探索の動き。
+enum Next {
+    /// 緩和の解で枝刈り・暫定解・分枝を行う。
+    Branch,
+    /// このノードは実行不能なので捨てる。
+    Skip,
+    /// 解き直しても解けなかった(未解決として残す)。
+    Unresolved,
+    /// 探索を終える。
+    Finish(End),
+}
+
+/// LP 緩和の結末 `status` から、次の動きを決める。`is_root` は根のノードか。
+fn after_lp(status: LpStatus, is_root: bool) -> Next {
+    match status {
+        // 丸め誤差程度の違反は緩和の値と分枝には効かないので、最適と同じに扱う
+        LpStatus::Optimal | LpStatus::OptimalInexact => Next::Branch,
+        LpStatus::InfeasibleOrUnbounded | LpStatus::Unbounded if is_root => {
+            Next::Finish(End::InfeasibleOrUnbounded)
+        }
+        // 部分問題の実行可能領域は根の部分集合なので、根が有界なら「実行不能か非有界」は実行不能を意味する
+        LpStatus::Infeasible | LpStatus::InfeasibleOrUnbounded => Next::Skip,
+        LpStatus::Unbounded => Next::Finish(End::Failed(
+            "根が有界なのに部分問題が非有界になりました".to_owned(),
+        )),
+        LpStatus::Stopped(termination) => Next::Finish(End::Stopped(termination)),
+        LpStatus::IterationLimit(reason) | LpStatus::Failed(reason) if is_root => {
+            Next::Finish(End::Failed(format!("LP 緩和を解けませんでした:{reason}")))
+        }
+        LpStatus::IterationLimit(_) | LpStatus::Failed(_) => Next::Unresolved,
+    }
 }
 
 /// ノードの上下限を伝播で詰める(親で分枝した変数を含む行から始める)。空になれば false。
@@ -209,49 +216,6 @@ fn propagate_node(p: &Propagator, data: &LpData, node: &mut Node, cutoff: Option
     let changed = node.branched.map(|j| [j]);
     let changed = changed.as_ref().map(<[usize; 1]>::as_slice);
     p.propagate(data, &mut node.lower, &mut node.upper, changed, cutoff)
-}
-
-/// 根のノード。整数変数の上下限を整数に丸める(0-1 変数は [0, 1] に収める)。空になれば `None`(実行不能)。
-fn root_node(data: &LpData, integer: &[bool]) -> Option<Node> {
-    let mut lower = data.lower.clone();
-    let mut upper = data.upper.clone();
-    for (j, _) in integer.iter().enumerate().filter(|(_, is_int)| **is_int) {
-        lower[j] = (lower[j] - INTEGRALITY).ceil();
-        upper[j] = (upper[j] + INTEGRALITY).floor();
-        if lower[j] > upper[j] {
-            return None;
-        }
-    }
-    Some(Node {
-        lower,
-        upper,
-        bound: f64::NEG_INFINITY,
-        basis: None,
-        branched: None,
-    })
-}
-
-/// 次に調べるノードを取り出す。深さ優先は最後に積んだもの、最良優先は下界が最小のもの(同点は後に積んだ方)。
-/// hybrid は暫定解が無い(`has_incumbent` が false の)間は深さ優先、ある間は最良優先。
-fn next(open: &mut Vec<Node>, rule: NodeSelection, has_incumbent: bool) -> Option<Node> {
-    let best_first = match rule {
-        NodeSelection::DepthFirst => false,
-        NodeSelection::BestFirst => true,
-        NodeSelection::Hybrid => has_incumbent,
-    };
-    if !best_first {
-        return open.pop();
-    }
-    let best = (0..open.len())
-        .rev()
-        .min_by(|&a, &b| open[a].bound.total_cmp(&open[b].bound))?;
-    Some(open.remove(best))
-}
-
-/// 残ったノード(`open` と調べかけの `node`)の下界の最小。根が残っていれば下界は無い(`None`)。
-fn open_bound(open: &[Node], node: &Node) -> Option<f64> {
-    let bounds = open.iter().chain([node]).map(|n| n.bound);
-    bounds.reduce(f64::min).filter(|b| b.is_finite())
 }
 
 /// 中断・時間制限を確かめる。
@@ -286,5 +250,33 @@ fn fractional(x: &[f64], integer: &[bool], rule: Branching) -> Option<usize> {
             Some(b) if distance(b) >= distance(j) => Some(b),
             _ => Some(j),
         }),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn failed_relaxations_are_unresolved_except_at_the_root() {
+        let failed = || LpStatus::Failed("枢軸が小さすぎます".to_owned());
+        assert!(matches!(after_lp(failed(), false), Next::Unresolved));
+        assert!(matches!(
+            after_lp(LpStatus::IterationLimit(String::new()), false),
+            Next::Unresolved
+        ));
+        assert!(matches!(
+            after_lp(failed(), true),
+            Next::Finish(End::Failed(_))
+        ));
+        assert!(matches!(after_lp(LpStatus::Infeasible, false), Next::Skip));
+    }
+
+    #[test]
+    fn unresolved_bounds_lower_the_open_bound() {
+        assert_eq!(lowest(Some(3.0), Some(2.0)), Some(2.0));
+        assert_eq!(lowest(Some(3.0), None), Some(3.0));
+        // 根が残っている(下界が無い)なら、未解決のノードがあっても下界は無い
+        assert_eq!(lowest(None, Some(2.0)), None);
     }
 }

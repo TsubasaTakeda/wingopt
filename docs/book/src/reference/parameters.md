@@ -17,6 +17,7 @@
 | `lp.simplex.pricing` | enum | `auto` | `auto \| bland \| dantzig \| partial \| devex` | experimental | 0.0.0 | 単体法の入る変数の選び方(auto は partial) |
 | `lp.simplex.dual_pricing` | enum | `auto` | `auto \| largest_infeasibility \| steepest_edge` | experimental | 0.0.0 | 双対単体法の出る変数の選び方(auto は steepest_edge) |
 | `lp.simplex.dual_ratio` | enum | `auto` | `auto \| textbook \| bound_flipping` | experimental | 0.0.0 | 双対単体法の比の検定(auto は textbook) |
+| `lp.simplex.dual_perturbation` | feature | `on` | `on \| off` | experimental | 0.0.0 | 双対単体法で退化した枢軸が続いたら、費用を摂動して同点を崩す(off は Bland の規則に切り替える) |
 | `lp.simplex.factorization` | enum | `auto` | `auto \| dense_inverse \| lu` | experimental | 0.0.0 | 単体法の基底の持ち方(auto は lu) |
 | `lp.simplex.reduced_costs` | enum | `auto` | `auto \| recompute \| update` | experimental | 0.0.0 | 単体法の被約費用の求め方(auto は主単体法なら recompute、双対単体法なら update) |
 | `lp.scaling` | enum | `auto` | `auto \| off \| geometric \| equilibration` | experimental | 0.0.0 | 係数の尺度の調整(auto は geometric) |
@@ -44,6 +45,7 @@
 | `lp.simplex.pricing` | enum | `auto` | `auto \| bland \| dantzig \| partial \| devex` | experimental | 0.0.0 | 単体法の入る変数の選び方(auto は partial) |
 | `lp.simplex.dual_pricing` | enum | `auto` | `auto \| largest_infeasibility \| steepest_edge` | experimental | 0.0.0 | 双対単体法の出る変数の選び方(auto は steepest_edge) |
 | `lp.simplex.dual_ratio` | enum | `auto` | `auto \| textbook \| bound_flipping` | experimental | 0.0.0 | 双対単体法の比の検定(auto は textbook) |
+| `lp.simplex.dual_perturbation` | feature | `on` | `on \| off` | experimental | 0.0.0 | 双対単体法で退化した枢軸が続いたら、費用を摂動して同点を崩す(off は Bland の規則に切り替える) |
 | `lp.simplex.factorization` | enum | `auto` | `auto \| dense_inverse \| lu` | experimental | 0.0.0 | 単体法の基底の持ち方(auto は lu) |
 | `lp.simplex.reduced_costs` | enum | `auto` | `auto \| recompute \| update` | experimental | 0.0.0 | 単体法の被約費用の求め方(auto は主単体法なら recompute、双対単体法なら update) |
 | `lp.scaling` | enum | `auto` | `auto \| off \| geometric \| equilibration` | experimental | 0.0.0 | 係数の尺度の調整(auto は geometric) |
