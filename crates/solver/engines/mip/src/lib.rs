@@ -6,9 +6,12 @@
 
 mod bound;
 mod branch;
+mod fix_resolve;
 mod heuristic;
 mod implied;
+mod locks;
 mod node;
+mod one_opt;
 mod params;
 mod propagate;
 mod relax;

@@ -19,6 +19,12 @@ pub(crate) const WARM_START: &str = "mip.warm_start";
 pub(crate) const BRANCHING: &str = "mip.branching";
 /// 丸めのヒューリスティックを使うか。
 pub(crate) const ROUNDING: &str = "mip.rounding";
+/// ロックの無い向きに丸めるヒューリスティックを使うか。
+pub(crate) const LOCK_ROUNDING: &str = "mip.lock_rounding";
+/// 整数変数を固定して連続変数の LP を解き直すヒューリスティックを使うか。
+pub(crate) const FIX_AND_RESOLVE: &str = "mip.fix_and_resolve";
+/// 見つけた点を 1 変数ずつ改善する(1-opt)か。
+pub(crate) const ONE_OPT: &str = "mip.one_opt";
 /// 目的値の整数性で限界を切り上げるか。
 pub(crate) const OBJECTIVE_INTEGRALITY: &str = "mip.objective_integrality";
 /// ノードの上下限の伝播を使うか。
@@ -34,7 +40,7 @@ pub(crate) static ACCEPTED: LazyLock<Vec<ParamSpec>> = LazyLock::new(|| {
 });
 
 /// MIP エンジンのパラメータ。
-pub static PARAMS: [ParamSpec; 6] = [
+pub static PARAMS: [ParamSpec; 9] = [
     ParamSpec {
         id: NODE_SELECTION,
         kind: ParamKind::Enum {
@@ -73,6 +79,33 @@ pub static PARAMS: [ParamSpec; 6] = [
         default: ParamValue::Feature(true),
         summary: "丸めのヒューリスティック:各ノードの LP 解を丸め、実行可能なら暫定解にする",
         doc: "off なら暫定解は整数の LP 解だけ(ベース)。on なら整数変数を最も近い整数に丸めた点を試す(O(非ゼロの数))。",
+        since: "0.0.0",
+        stability: Stability::Experimental,
+    },
+    ParamSpec {
+        id: LOCK_ROUNDING,
+        kind: ParamKind::Feature,
+        default: ParamValue::Feature(true),
+        summary: "ロックの丸め:各ノードの LP 解の整数変数を、行を新たに破らない向きに丸め、実行可能なら暫定解にする",
+        doc: "off なら使わない(ベース)。on なら、下げても(上げても)どの行も破れない変数を切り下げ(切り上げ)、両方に\n          ロックのある変数は最も近い整数に丸めた点を試す(O(非ゼロの数))。集合被覆の Σ x ≥ 1 などで効く。",
+        since: "0.0.0",
+        stability: Stability::Experimental,
+    },
+    ParamSpec {
+        id: FIX_AND_RESOLVE,
+        kind: ParamKind::Feature,
+        default: ParamValue::Feature(true),
+        summary: "固定して解き直す:根と一定のノードごとに、整数変数を丸めて固定し、連続変数の LP を解いて暫定解を探す",
+        doc: "off なら使わない(ベース)。on なら、ロックの丸めと全て切り上げの 2 通りで整数変数を固定し、連続変数だけの\n          LP を解く(LP を最大 2 回)。固定費の 0-1 変数と連続変数を持つ問題(ロットサイジング・施設配置)で効く。",
+        since: "0.0.0",
+        stability: Stability::Experimental,
+    },
+    ParamSpec {
+        id: ONE_OPT,
+        kind: ParamKind::Feature,
+        default: ParamValue::Feature(true),
+        summary: "1-opt:ヒューリスティックで見つけた点の整数変数を 1 つずつ、行を破らない限り目的が良くなる向きへ動かす",
+        doc: "off なら見つけた点をそのまま使う(ベース)。on なら |費用| の大きい整数変数から順に、全ての行と上下限を\n          満たす最大の整数の幅だけ動かす(O(非ゼロの数))。集合被覆で、切り上げた点の余分な列を外す。",
         since: "0.0.0",
         stability: Stability::Experimental,
     },
@@ -126,13 +159,33 @@ pub(crate) struct Pruning {
     pub(crate) propagation: bool,
 }
 
+/// 毎ノード試す丸め(`heuristic.rs`)。
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct RoundingOptions {
+    /// 最も近い整数への丸め(`mip.rounding`)。
+    pub(crate) nearest: bool,
+    /// ロックの無い向きへの丸め(`mip.lock_rounding`)。
+    pub(crate) locks: bool,
+}
+
+/// 暫定解を探すヒューリスティック(`heuristic.rs`)。
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct HeuristicOptions {
+    /// 毎ノード試す丸め。
+    pub(crate) rounding: RoundingOptions,
+    /// 整数変数を固定して解き直す(`mip.fix_and_resolve`)。
+    pub(crate) fix_and_resolve: bool,
+    /// 見つけた点の 1-opt(`mip.one_opt`)。
+    pub(crate) one_opt: bool,
+}
+
 /// 解釈済みの設定。
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct MipConfig {
     pub(crate) node_selection: NodeSelection,
     pub(crate) warm_start: bool,
     pub(crate) branching: Branching,
-    pub(crate) rounding: bool,
+    pub(crate) heuristics: HeuristicOptions,
     pub(crate) pruning: Pruning,
     /// LP 緩和の解き方(`lp.*` のパラメータ。解き直しでは presolve を切る)。
     pub(crate) lp: LpConfig,
@@ -168,7 +221,14 @@ impl MipConfig {
                 node_selection,
                 warm_start: params.feature(WARM_START).unwrap_or(true),
                 branching,
-                rounding: params.feature(ROUNDING).unwrap_or(true),
+                heuristics: HeuristicOptions {
+                    rounding: RoundingOptions {
+                        nearest: params.feature(ROUNDING).unwrap_or(true),
+                        locks: params.feature(LOCK_ROUNDING).unwrap_or(true),
+                    },
+                    fix_and_resolve: params.feature(FIX_AND_RESOLVE).unwrap_or(true),
+                    one_opt: params.feature(ONE_OPT).unwrap_or(true),
+                },
                 pruning: Pruning {
                     objective_integrality: params.feature(OBJECTIVE_INTEGRALITY).unwrap_or(true),
                     propagation: params.feature(PROPAGATION).unwrap_or(true),

@@ -46,7 +46,7 @@ fn mip(vars: &[Var], rows: &[Row<'_>], objective: &[(u32, f64)], sense: Sense) -
 /// 方式:(名前, パラメータ)。
 type Variant = (&'static str, &'static [(&'static str, &'static str)]);
 
-/// ベース(深さ優先・最初から解く・添字最小で分枝・丸めなし)のパラメータに、工夫を足した組(後のものが優先)。
+/// ベース(深さ優先・最初から解く・添字最小で分枝・ヒューリスティックなし)のパラメータに、工夫を足した組(後のものが優先)。
 macro_rules! base {
     ($($k:literal => $v:literal),*) => {
         &[
@@ -54,13 +54,16 @@ macro_rules! base {
             ("mip.warm_start", "off"),
             ("mip.branching", "first"),
             ("mip.rounding", "off"),
+            ("mip.lock_rounding", "off"),
+            ("mip.fix_and_resolve", "off"),
+            ("mip.one_opt", "off"),
             $(($k, $v)),*
         ]
     };
 }
 
 /// 全方式:ベース → 工夫を 1 つ足したもの → 既定の組み合わせ。
-const RULES: [Variant; 7] = [
+const RULES: [Variant; 10] = [
     ("base", base!()),
     ("best_first", base!("mip.node_selection" => "best_first")),
     ("hybrid", base!("mip.node_selection" => "hybrid")),
@@ -70,6 +73,12 @@ const RULES: [Variant; 7] = [
         base!("mip.branching" => "most_fractional"),
     ),
     ("rounding", base!("mip.rounding" => "on")),
+    ("lock_rounding", base!("mip.lock_rounding" => "on")),
+    ("fix_and_resolve", base!("mip.fix_and_resolve" => "on")),
+    (
+        "one_opt",
+        base!("mip.rounding" => "on", "mip.one_opt" => "on"),
+    ),
     ("default", &[]),
 ];
 
@@ -312,6 +321,9 @@ fn factory_declares_integer_capabilities_and_node_selection() {
         "mip.warm_start",
         "mip.branching",
         "mip.rounding",
+        "mip.lock_rounding",
+        "mip.fix_and_resolve",
+        "mip.one_opt",
         "mip.objective_integrality",
         "mip.propagation",
     ]

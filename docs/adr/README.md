@@ -33,3 +33,4 @@
 | `0026-ls-engine.md` | 局所探索エンジン(`wingopt.ls`):制約の違反量の重み付きの和を減らし、局所最小で重みを増やす |
 | `0027-numerical-robustness-of-lp-relaxations.md` | LP 緩和の数値の失敗で止まらない:双対単体法の費用の摂動(`lp.simplex.dual_perturbation`)と、MIP の未解決のノード |
 | `0028-ls-lookups-and-stopping.md` | 局所探索:表引きの決まる変数・違反量の差分の計算・局所最小で悪くなる手を打つ条件・目的の下界での終了 |
+| `0029-mip-primal-heuristics.md` | MIP の暫定解を探すヒューリスティック:ロックの丸め・整数変数を固定して解き直す・1-opt |

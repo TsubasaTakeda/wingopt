@@ -108,6 +108,9 @@ fn options_with(rule: &str, warm: bool, extra: &[(&str, ParamValue)]) -> SolveOp
             ParamValue::Enum("first".to_owned().into()),
         ),
         ("mip.rounding".to_owned(), ParamValue::Feature(false)),
+        ("mip.lock_rounding".to_owned(), ParamValue::Feature(false)),
+        ("mip.fix_and_resolve".to_owned(), ParamValue::Feature(false)),
+        ("mip.one_opt".to_owned(), ParamValue::Feature(false)),
         (
             "mip.objective_integrality".to_owned(),
             ParamValue::Feature(false),
@@ -207,8 +210,8 @@ fn warm_start_matches_enumeration_with_fewer_lp_iterations() {
     );
 }
 
-/// 効果テスト:分枝変数の選び方(`most_fractional`)と丸め(`rounding`)も全列挙と一致し、作業量が変わる。丸めは
-/// 最初の暫定解を早める(少ないノード数で見つける)。
+/// 効果テスト:分枝変数の選び方(`most_fractional`)とヒューリスティック(`rounding`・`lock_rounding`・
+/// `fix_and_resolve`)も全列挙と一致し、作業量が変わる。ヒューリスティックは最初の暫定解を早める(少ないノード数で見つける)。
 #[test]
 fn branching_and_rounding_match_enumeration_and_change_the_search() {
     let most = [(
@@ -216,7 +219,10 @@ fn branching_and_rounding_match_enumeration_and_change_the_search() {
         ParamValue::Enum("most_fractional".to_owned().into()),
     )];
     let round = [("mip.rounding", ParamValue::Feature(true))];
+    let locks = [("mip.lock_rounding", ParamValue::Feature(true))];
+    let fix = [("mip.fix_and_resolve", ParamValue::Feature(true))];
     let (mut base, mut fractional, mut rounding) = ((0u64, 0u64), (0u64, 0u64), (0u64, 0u64));
+    let (mut by_locks, mut fixing) = ((0u64, 0u64), (0u64, 0u64));
     for seed in 1..=40u64 {
         let rows = 1 + usize::try_from(seed % 4).unwrap();
         let cols = 2 + usize::try_from(seed % 4).unwrap();
@@ -227,6 +233,8 @@ fn branching_and_rounding_match_enumeration_and_change_the_search() {
             (&[][..], &mut base),
             (&most[..], &mut fractional),
             (&round[..], &mut rounding),
+            (&locks[..], &mut by_locks),
+            (&fix[..], &mut fixing),
         ] {
             let label = format!("seed {seed}/{extra:?}");
             let options = options_with("depth_first", false, extra);
@@ -244,6 +252,19 @@ fn branching_and_rounding_match_enumeration_and_change_the_search() {
         rounding.1 < base.1,
         "丸めで最初の暫定解が早くならない: {} / {}",
         rounding.1,
+        base.1
+    );
+    // ロックの丸めと、固定して解き直すヒューリスティックも、最初の暫定解を早める
+    assert!(
+        by_locks.1 < base.1,
+        "ロックの丸め: {} / {}",
+        by_locks.1,
+        base.1
+    );
+    assert!(
+        fixing.1 < base.1,
+        "固定して解き直す: {} / {}",
+        fixing.1,
         base.1
     );
 }

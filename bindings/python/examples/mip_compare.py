@@ -19,13 +19,16 @@ from mip_problems import PROBLEMS
 from wingopt import Config, NativeBackend
 
 Params = dict[str, bool | int | float | str]
-# ベース(深さ優先・最初から解く・添字最小で分枝・丸めなし・目的値の整数性なし・伝播なし)。
-# 各方式は工夫を 1 つ足したもの
+# ベース(深さ優先・最初から解く・添字最小で分枝・ヒューリスティックなし・目的値の整数性なし・
+# 伝播なし)。各方式は工夫を 1 つ足したもの
 BASE: Params = {
     "mip.node_selection": "depth_first",
     "mip.warm_start": False,
     "mip.branching": "first",
     "mip.rounding": False,
+    "mip.lock_rounding": False,
+    "mip.fix_and_resolve": False,
+    "mip.one_opt": False,
     "mip.objective_integrality": False,
     "mip.propagation": False,
 }
@@ -37,8 +40,15 @@ VARIANTS: list[tuple[str, Params]] = [
     ("warm_start", {**BASE, "mip.warm_start": True}),
     ("most_fractional", {**BASE, "mip.branching": "most_fractional"}),
     ("rounding", {**BASE, "mip.rounding": True}),
+    ("lock_rounding", {**BASE, "mip.lock_rounding": True}),
+    ("fix_and_resolve", {**BASE, "mip.fix_and_resolve": True}),
+    ("one_opt", {**BASE, "mip.rounding": True, "mip.one_opt": True}),
     ("objective_integrality", {**BASE, "mip.objective_integrality": True}),
     ("propagation", {**BASE, "mip.propagation": True}),
+    (
+        "default-noheuristics",
+        {"mip.lock_rounding": False, "mip.fix_and_resolve": False, "mip.one_opt": False},
+    ),
     ("default", {}),
 ]
 

@@ -15,7 +15,7 @@ use wingopt_solver_api::StopToken;
 use wingopt_solver_lp::{LpData, LpStatus};
 
 use crate::bound::BoundRounding;
-use crate::heuristic::{round_to_feasible, rounded};
+use crate::heuristic::{Heuristics, rounded};
 use crate::node::{Node, children, lowest, next, open_bound, root_node};
 use crate::params::{Branching, MipConfig};
 use crate::propagate::Propagator;
@@ -85,6 +85,7 @@ pub(crate) fn search(
         .pruning
         .propagation
         .then(|| Propagator::new(data, integer));
+    let heuristics = Heuristics::new(data, integer, &options);
     let mut result = Search::default();
     let Some(root) = root_node(data, integer) else {
         return result;
@@ -150,16 +151,15 @@ pub(crate) fn search(
                 result.incumbent = Some(incumbent);
             }
             Some(j) => {
-                // 丸めのヒューリスティック:丸めた点が実行可能で、今の暫定解より良ければ採る
-                if options.rounding
-                    && let Some(x) = round_to_feasible(data, &lp.x, integer)
+                // ヒューリスティック:見つけた点が今の暫定解より良ければ採る
+                let found = heuristics.run(data, &lp.x, integer, result.nodes, stop, deadline);
+                result.iterations += found.iterations;
+                if let Some((x, value)) = found.point
+                    && !pruned(value, result.incumbent.as_ref())
                 {
-                    let found = min_objective(data, &x);
-                    if !pruned(found, result.incumbent.as_ref()) {
-                        let incumbent = Incumbent { x, value: found };
-                        on_incumbent(&incumbent, result.iterations, result.nodes);
-                        result.incumbent = Some(incumbent);
-                    }
+                    let incumbent = Incumbent { x, value };
+                    on_incumbent(&incumbent, result.iterations, result.nodes);
+                    result.incumbent = Some(incumbent);
                 }
                 // 後に積んだ方を先に探す(最良優先でも下界が同じなら後の方)ので、x_j ≤ ⌊v⌋ を後に積む
                 let (up, down) = children(node, j, lp.x[j], bound, lp.basis.map(Rc::new));

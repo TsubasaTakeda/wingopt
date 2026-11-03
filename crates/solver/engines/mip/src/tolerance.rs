@@ -23,3 +23,6 @@ pub(crate) const PROPAGATION_MIN_CHANGE: f64 = 1e-3;
 
 /// 丸めた点が上下限と制約を満たすかの許容誤差(相対):`v ≥ l − ε (1 + |l|)` など。
 pub(crate) const ROUNDING_FEASIBILITY: f64 = 1e-9;
+
+/// 固定して解き直すヒューリスティック(`mip.fix_and_resolve`)を、根のほかに試すノードの間隔。
+pub(crate) const FIX_AND_RESOLVE_INTERVAL: u64 = 100;

@@ -1,12 +1,20 @@
-//! 丸めのヒューリスティック:ノードの LP 緩和の解の整数変数を最も近い整数に丸め(連続変数はそのまま)、
-//! 元の問題の全ての上下限と制約を満たせば、その点を暫定解の候補にする。
+//! 暫定解を探すヒューリスティック([`Heuristics`]):ノードの LP 緩和の解から、元の問題の実行可能解を作る。
 //!
-//! 計算は O(非ゼロの数) で、暫定解を早く見つけて枝刈りを効かせるのが狙い。説明は
-//! `docs/book/src/techniques/mip/branch-and-bound.md`。関連:`branch.rs`(使う側)、`tolerance.rs`。
+//! 毎ノード試す丸め(O(非ゼロの数))は 2 つ:最も近い整数に丸める(`mip.rounding`)と、ロックの無い向きに丸める
+//! (`mip.lock_rounding`、`locks.rs`)。根と `FIX_AND_RESOLVE_INTERVAL` ノードごとに、整数変数を固定して連続変数の
+//! LP を解き直す(`mip.fix_and_resolve`、`fix_resolve.rs`)。見つけた点は 1-opt で改善する(`mip.one_opt`、`one_opt.rs`)。説明は `docs/book/src/techniques/mip/heuristics.md`。
+//! 関連:`branch.rs`(使う側)、`tolerance.rs`。
 
-use wingopt_solver_lp::LpData;
+use std::time::Instant;
 
-use crate::tolerance::ROUNDING_FEASIBILITY;
+use wingopt_solver_api::StopToken;
+use wingopt_solver_lp::{LpConfig, LpData};
+
+use crate::fix_resolve::fix_and_resolve;
+use crate::locks::Locks;
+use crate::one_opt::Columns;
+use crate::params::{HeuristicOptions, MipConfig};
+use crate::tolerance::{FIX_AND_RESOLVE_INTERVAL, INTEGRALITY, ROUNDING_FEASIBILITY};
 
 /// 整数変数の値を最も近い整数に丸める。
 pub(crate) fn rounded(mut x: Vec<f64>, integer: &[bool]) -> Vec<f64> {
@@ -16,9 +24,8 @@ pub(crate) fn rounded(mut x: Vec<f64>, integer: &[bool]) -> Vec<f64> {
     x
 }
 
-/// 緩和の解 `x` を丸めた点が、元の問題(`data` の上下限と制約)で実行可能ならその点を返す。
-pub(crate) fn round_to_feasible(data: &LpData, x: &[f64], integer: &[bool]) -> Option<Vec<f64>> {
-    let point = rounded(x.to_vec(), integer);
+/// 点 `point` が元の問題(`data` の上下限と制約)で実行可能ならその点を返す。
+pub(crate) fn feasible(data: &LpData, point: Vec<f64>) -> Option<Vec<f64>> {
     let within = |v: f64, lo: f64, up: f64| {
         v >= lo - ROUNDING_FEASIBILITY * (1.0 + lo.abs())
             && v <= up + ROUNDING_FEASIBILITY * (1.0 + up.abs())
@@ -35,4 +42,111 @@ pub(crate) fn round_to_feasible(data: &LpData, x: &[f64], integer: &[bool]) -> O
         )
     });
     (bounds_ok && rows_ok).then_some(point)
+}
+
+/// ヒューリスティックの設定と、前もって数えたロック。
+pub(crate) struct Heuristics {
+    options: HeuristicOptions,
+    locks: Locks,
+    /// 1-opt の列の表(`mip.one_opt` のときだけ)。
+    columns: Option<Columns>,
+    /// 解き直しの LP の解き方(presolve あり。基底は受け渡さない)。
+    lp: LpConfig,
+}
+
+/// 見つけた点(最小化の向きの目的値が最小のもの)と、使った LP の反復回数。
+pub(crate) struct Found {
+    pub(crate) point: Option<(Vec<f64>, f64)>,
+    pub(crate) iterations: u64,
+}
+
+impl Heuristics {
+    pub(crate) fn new(data: &LpData, integer: &[bool], options: &MipConfig) -> Self {
+        Self {
+            options: options.heuristics,
+            locks: Locks::new(data),
+            columns: options
+                .heuristics
+                .one_opt
+                .then(|| Columns::new(data, integer)),
+            lp: options.lp,
+        }
+    }
+
+    /// 緩和の解 `x`(`nodes` 番目のノード。1 が根)から実行可能解を探す。
+    pub(crate) fn run(
+        &self,
+        data: &LpData,
+        x: &[f64],
+        integer: &[bool],
+        nodes: u64,
+        stop: &StopToken,
+        deadline: Option<Instant>,
+    ) -> Found {
+        let mut found = Found {
+            point: None,
+            iterations: 0,
+        };
+        let mut offer = |point: Option<Vec<f64>>| {
+            if let Some(mut point) = point {
+                // 1-opt で改善し、改善した点も元の問題で確かめる(駄目なら改善前の点)
+                if let Some(columns) = &self.columns {
+                    let mut better = point.clone();
+                    columns.improve(data, &mut better);
+                    if let Some(better) = feasible(data, better) {
+                        point = better;
+                    }
+                }
+                let value = data.constant
+                    + data
+                        .cost
+                        .iter()
+                        .zip(&point)
+                        .map(|(c, v)| c * v)
+                        .sum::<f64>();
+                if found.point.as_ref().is_none_or(|(_, best)| value < *best) {
+                    found.point = Some((point, value));
+                }
+            }
+        };
+        if self.options.rounding.nearest {
+            offer(feasible(data, rounded(x.to_vec(), integer)));
+        }
+        if self.options.rounding.locks {
+            offer(feasible(data, self.lock_rounded(x, integer)));
+        }
+        if self.options.fix_and_resolve
+            && (nodes == 1 || nodes.is_multiple_of(FIX_AND_RESOLVE_INTERVAL))
+        {
+            let resolved = fix_and_resolve(data, x, integer, &self.locks, &self.lp, stop, deadline);
+            found.iterations += resolved.iterations;
+            offer(resolved.point);
+        }
+        found
+    }
+
+    /// 整数でない整数変数を、ロックの無い向きに丸めた点(連続変数はそのまま)。
+    fn lock_rounded(&self, x: &[f64], integer: &[bool]) -> Vec<f64> {
+        round_fractional(x, integer, |j, v| self.locks.round(j, v))
+    }
+}
+
+/// 整数でない整数変数を `round(j, v)` で丸めた点。整数の値(誤差の内)の整数変数は丸め、連続変数はそのまま。
+pub(crate) fn round_fractional(
+    x: &[f64],
+    integer: &[bool],
+    round: impl Fn(usize, f64) -> f64,
+) -> Vec<f64> {
+    x.iter()
+        .enumerate()
+        .map(|(j, &v)| {
+            if !integer[j] {
+                v
+            } else if (v - v.round()).abs() <= INTEGRALITY {
+                v.round()
+            } else {
+                round(j, v)
+            }
+        })
+        .collect()
 }

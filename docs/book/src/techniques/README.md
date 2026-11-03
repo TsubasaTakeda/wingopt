@@ -16,6 +16,7 @@
 | [LP:尺度の調整](lp/scaling.md) | 行と列の倍率で係数の大きさをそろえる(幾何平均・最大値) |
 | [MIP:分枝変数の選び方と丸め](mip/branching-and-rounding.md) | 分枝変数の選び方(添字最小・最も分数的)・丸めのヒューリスティックと、全ての工夫の比較 |
 | [MIP:上下限の伝播](mip/propagation.md) | ノードの上下限の伝播(行の取りうる範囲から上下限を詰める・暫定値より良い解の条件を目的の行として使う) |
+| [MIP:暫定解を探すヒューリスティック](mip/heuristics.md) | ロックの無い向きへの丸め・整数変数を固定して連続変数の LP を解き直す・1-opt |
 | [MIP:分枝限定法](mip/branch-and-bound.md) | 分枝限定法(LP 緩和・分枝・限定・正しさと有限性)とノードの選び方(深さ優先・最良優先) |
 | [CP:伝播と探索](cp/propagation.md) | 取りうる値の集合の伝播(線形・all_different・element・table・節・指示制約・no_overlap・cumulative)と深さ優先の探索・最適化 |
 | [CP:変数の選び方](cp/variable-selection.md) | 探索で分ける変数の選び方(番号の順・取りうる値が最少・dom/wdeg) |
