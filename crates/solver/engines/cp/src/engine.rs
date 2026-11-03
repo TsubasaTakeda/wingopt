@@ -1,4 +1,5 @@
-//! 伝播の待ち行列([`Engine`]):取りうる値が変わった変数を見張る伝播子を並べ、不動点まで呼ぶ。
+//! 伝播の待ち行列([`Engine`]):取りうる値が変わった変数を見張る伝播子を並べ、不動点まで呼ぶ。手間の大きい伝播子
+//! (edge finding)は後回しの待ち行列に入れ、安い伝播子が不動点に達してから呼ぶ(不動点は同じで、呼ぶ回数が減る)。
 //!
 //! 失敗した伝播子の重み(dom/wdeg の wdeg)を数え、目的の上限(暫定値より良い解)をここで持つ。
 //! 関連:`prop/`(伝播子)、`domain.rs`(変わった変数)、`search.rs`(使う側)。
@@ -13,6 +14,8 @@ pub(crate) struct Engine {
     props: Vec<Propagator>,
     watch: Vec<Vec<usize>>,
     queue: VecDeque<usize>,
+    /// 後回しの待ち行列(手間の大きい伝播子。`queue` が空になってから呼ぶ)。
+    deferred: VecDeque<usize>,
     queued: Vec<bool>,
     /// 伝播子ごとの失敗の数(dom/wdeg の重み。初めは 1)。
     weight: Vec<u64>,
@@ -47,6 +50,7 @@ impl Engine {
             props,
             watch,
             queue: VecDeque::new(),
+            deferred: VecDeque::new(),
             queued: vec![false; n],
             weight: vec![1; n],
             objective,
@@ -73,12 +77,12 @@ impl Engine {
             self.enqueue(p);
         }
         self.enqueue_changed(d);
-        while let Some(p) = self.queue.pop_front() {
+        while let Some(p) = self.queue.pop_front().or_else(|| self.deferred.pop_front()) {
             self.queued[p] = false;
             self.calls += 1;
             if let Err(conflict) = self.props[p].propagate(d) {
                 self.weight[p] += 1;
-                for q in self.queue.drain(..) {
+                for q in self.queue.drain(..).chain(self.deferred.drain(..)) {
                     self.queued[q] = false;
                 }
                 d.take_changed();
@@ -109,7 +113,11 @@ impl Engine {
     fn enqueue(&mut self, p: usize) {
         if !self.queued[p] {
             self.queued[p] = true;
-            self.queue.push_back(p);
+            if self.props[p].deferred() {
+                self.deferred.push_back(p);
+            } else {
+                self.queue.push_back(p);
+            }
         }
     }
 }

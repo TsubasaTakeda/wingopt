@@ -12,3 +12,5 @@ extend-exclude = [
 [default.extend-words]
 # IR のネイティブ形式の拡張子とマジックナンバー
 wopt = "wopt"
+# スケジューリングの記号 ECT(earliest completion time、最早の終了時刻。CP の edge finding)
+ect = "ect"

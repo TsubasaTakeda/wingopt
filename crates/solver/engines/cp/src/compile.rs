@@ -8,9 +8,10 @@ use std::collections::BTreeMap;
 use wingopt_ir::{GroupId, Literal, Model, Sense};
 
 use crate::num::to_i64;
+use crate::params::{CpConfig, NoOverlapRule};
 use crate::prop::{
-    AllDifferent, Clause, Cumulative, Element, Indicator, Linear, Lit, NoOverlap, Propagator,
-    Table, Task,
+    AllDifferent, Clause, Cumulative, EdgeFinding, Element, Indicator, Linear, Lit, NoOverlap,
+    Propagator, Table, Task,
 };
 use crate::tolerance::{IMPROVEMENT, UNBOUNDED_LIMIT};
 
@@ -70,7 +71,7 @@ impl Objective {
 pub(crate) struct EmptyDomain;
 
 /// `model` を CP エンジンの形にする。
-pub(crate) fn compile(model: &Model) -> Result<Compiled, EmptyDomain> {
+pub(crate) fn compile(model: &Model, config: CpConfig) -> Result<Compiled, EmptyDomain> {
     let vars = &model.vars;
     let mut bounds = Vec::with_capacity(vars.len());
     for i in 0..vars.len() {
@@ -131,7 +132,11 @@ pub(crate) fn compile(model: &Model) -> Result<Compiled, EmptyDomain> {
     };
     let no = &g.no_overlap;
     for i in (0..no.len()).filter(|&i| active(no.group[i])) {
-        let tasks = no.intervals.get(i).iter().map(|&k| task(k)).collect();
+        let tasks: Vec<Task> = no.intervals.get(i).iter().map(|&k| task(k)).collect();
+        if config.no_overlap == NoOverlapRule::EdgeFinding {
+            let tasks = tasks.clone();
+            props.push(Propagator::EdgeFinding(EdgeFinding { tasks }));
+        }
         props.push(Propagator::NoOverlap(NoOverlap { tasks }));
     }
     let cu = &g.cumulative;

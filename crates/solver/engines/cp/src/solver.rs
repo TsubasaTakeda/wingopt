@@ -74,7 +74,7 @@ impl Solver for CpSolver {
         let start = Instant::now();
         let (config, resolved) = CpConfig::from_params(&self.options.params);
         let has_objective = !model.objective.levels.is_empty();
-        let Ok(compiled) = compile(model) else {
+        let Ok(compiled) = compile(model, config) else {
             return outcome(Status::Infeasible, Termination::Completed, None, resolved);
         };
         let sign = compiled.objective.as_ref().map_or(1.0, |o| o.sign);

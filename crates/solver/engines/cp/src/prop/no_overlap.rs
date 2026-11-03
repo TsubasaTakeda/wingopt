@@ -1,7 +1,8 @@
 //! `no_overlap` の伝播子([`NoOverlap`]):区間([`Task`])どうしが重ならない。2 つずつ、取りうる順序から開始を詰める。
 //!
 //! 区間 a が b より前に置けない(`est_a + ℓ_a > lst_b`)なら b が a より前で、`s_a ≥ est_b + ℓ_b`・`s_b ≤ lst_a − ℓ_b`。
-//! どちらの順も置けなければ、両方が存在する限り解は無い。1 回の手間は区間の数 n に対して O(n²)。関連:`cumulative.rs`。
+//! どちらの順も置けなければ、両方が存在する限り解は無い。1 回の手間は区間の数 n に対して O(n²)。`cp.no_overlap` が
+//! `edge_finding` なら、別の伝播子(`edge_finding.rs`)が区間の集まりと 1 つの区間の順序も詰める。関連:`cumulative.rs`。
 
 use super::Lit;
 use crate::domain::{Conflict, Domains};

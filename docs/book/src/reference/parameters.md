@@ -63,6 +63,7 @@
 | --- | --- | --- | --- | --- | --- | --- |
 | `cp.variable_selection` | enum | `auto` | `auto \| input_order \| first_fail \| dom_wdeg` | experimental | 0.0.0 | 探索で分ける変数の選び方(auto は dom_wdeg) |
 | `cp.restarts` | feature | `on` | `on \| off` | experimental | 0.0.0 | 失敗の数が Luby 列 × 100 に達したら根に戻って探し直す |
+| `cp.no_overlap` | enum | `auto` | `auto \| pairwise \| edge_finding` | experimental | 0.0.0 | no_overlap の伝播の強さ(auto は edge_finding) |
 
 ## wingopt.ls
 

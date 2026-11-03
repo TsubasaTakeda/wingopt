@@ -289,6 +289,9 @@ fn continuous_variables_and_parameters_are_declared() {
     let solver = CpFactory.create(SolveOptions::default()).unwrap();
     assert!(solver.capabilities().check(&m).is_err());
     let ids: Vec<&str> = CpFactory.params().iter().map(|p| p.id).collect();
-    assert_eq!(ids, ["cp.variable_selection", "cp.restarts"]);
+    assert_eq!(
+        ids,
+        ["cp.variable_selection", "cp.restarts", "cp.no_overlap"]
+    );
     assert_eq!(CpFactory.id(), "wingopt.cp");
 }

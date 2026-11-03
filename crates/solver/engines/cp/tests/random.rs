@@ -107,10 +107,7 @@ fn random_model(seed: u64) -> Model {
             m.intervals.push(s, rng.small(1, 2), presence).unwrap()
         })
         .collect();
-    m.global
-        .no_overlap
-        .push(g, tasks[..2].iter().copied())
-        .unwrap();
+    m.global.no_overlap.push(g, tasks.iter().copied()).unwrap();
     let demands: Vec<_> = tasks.iter().map(|&k| (k, rng.small(1, 2))).collect();
     m.global
         .cumulative
@@ -203,13 +200,19 @@ fn every_parameter_combination_matches_enumeration() {
         let expected = enumerate(&m);
         feasible += usize::from(expected.is_some());
         for selection in SELECTIONS {
-            for restarts in ["off", "on"] {
+            for (restarts, rule) in [
+                ("off", "pairwise"),
+                ("on", "pairwise"),
+                ("off", "edge_finding"),
+                ("on", "edge_finding"),
+            ] {
                 let params = [
                     ("cp.variable_selection", selection),
                     ("cp.restarts", restarts),
+                    ("cp.no_overlap", rule),
                 ];
                 let outcome = solve(&m, &params);
-                let label = format!("seed {seed} {selection} restarts={restarts}");
+                let label = format!("seed {seed} {selection} restarts={restarts} {rule}");
                 match expected {
                     Some(best) => {
                         assert_eq!(outcome.status, Status::Optimal, "{label}");

@@ -6,6 +6,7 @@
 mod all_different;
 mod clause;
 mod cumulative;
+mod edge_finding;
 mod element;
 mod indicator;
 mod linear;
@@ -15,6 +16,7 @@ mod table;
 pub(crate) use all_different::AllDifferent;
 pub(crate) use clause::{Clause, Lit};
 pub(crate) use cumulative::Cumulative;
+pub(crate) use edge_finding::EdgeFinding;
 pub(crate) use element::Element;
 pub(crate) use indicator::Indicator;
 pub(crate) use linear::Linear;
@@ -32,6 +34,7 @@ pub(crate) enum Propagator {
     Clause(Clause),
     Indicator(Indicator),
     NoOverlap(NoOverlap),
+    EdgeFinding(EdgeFinding),
     Cumulative(Cumulative),
 }
 
@@ -54,8 +57,14 @@ impl Propagator {
                 vars
             }
             Self::NoOverlap(p) => task_vars(&p.tasks),
+            Self::EdgeFinding(p) => task_vars(&p.tasks),
             Self::Cumulative(p) => task_vars(&p.tasks),
         }
+    }
+
+    /// 安い伝播子が不動点に達してから呼ぶ(手間の大きい伝播子)か。
+    pub(crate) fn deferred(&self) -> bool {
+        matches!(self, Self::EdgeFinding(_))
     }
 
     /// 取りうる値を狭める。解が無いと分かれば `Conflict`。
@@ -68,6 +77,7 @@ impl Propagator {
             Self::Clause(p) => p.propagate(d),
             Self::Indicator(p) => p.propagate(d),
             Self::NoOverlap(p) => p.propagate(d),
+            Self::EdgeFinding(p) => p.propagate(d),
             Self::Cumulative(p) => p.propagate(d),
         }
     }

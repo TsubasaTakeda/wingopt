@@ -11,9 +11,11 @@ use wingopt_solver_api::{ParamKind, ParamSpec, ParamValue, ParamValues, Stabilit
 pub(crate) const VARIABLE_SELECTION: &str = "cp.variable_selection";
 /// 再出発するか。
 pub(crate) const RESTARTS: &str = "cp.restarts";
+/// `no_overlap` の伝播の強さ。
+pub(crate) const NO_OVERLAP: &str = "cp.no_overlap";
 
 /// CP エンジンのパラメータ。
-pub static PARAMS: [ParamSpec; 2] = [
+pub static PARAMS: [ParamSpec; 3] = [
     ParamSpec {
         id: VARIABLE_SELECTION,
         kind: ParamKind::Enum {
@@ -36,6 +38,17 @@ pub static PARAMS: [ParamSpec; 2] = [
         since: "0.0.0",
         stability: Stability::Experimental,
     },
+    ParamSpec {
+        id: NO_OVERLAP,
+        kind: ParamKind::Enum {
+            choices: &["auto", "pairwise", "edge_finding"],
+        },
+        default: ParamValue::Enum(Cow::Borrowed("auto")),
+        summary: "no_overlap の伝播の強さ(auto は edge_finding)",
+        doc: "pairwise は区間を 2 つずつ比べ、置けない順序から開始を詰める(ベース、O(n²))。edge_finding はそれに加え、\n          区間の集まり Ω と区間 i が Ω の最も遅い終了までに収まらなければ i を Ω の後(前)に置く規則で詰める(O(n²))。",
+        since: "0.0.0",
+        stability: Stability::Experimental,
+    },
 ];
 
 /// 分ける変数の選び方。
@@ -49,11 +62,21 @@ pub(crate) enum VariableSelection {
     DomWdeg,
 }
 
+/// `no_overlap` の伝播の強さ。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum NoOverlapRule {
+    /// 2 つずつの順序。
+    Pairwise,
+    /// 2 つずつの順序と edge finding。
+    EdgeFinding,
+}
+
 /// 解釈済みの設定。
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct CpConfig {
     pub(crate) variable_selection: VariableSelection,
     pub(crate) restarts: bool,
+    pub(crate) no_overlap: NoOverlapRule,
 }
 
 impl CpConfig {
@@ -72,10 +95,19 @@ impl CpConfig {
                 VariableSelection::DomWdeg
             }
         };
+        let no_overlap = match params.choice(NO_OVERLAP) {
+            Some("pairwise") => NoOverlapRule::Pairwise,
+            Some("edge_finding") => NoOverlapRule::EdgeFinding,
+            _ => {
+                resolved.push((NO_OVERLAP, ParamValue::Enum(Cow::Borrowed("edge_finding"))));
+                NoOverlapRule::EdgeFinding
+            }
+        };
         (
             Self {
                 variable_selection,
                 restarts: params.feature(RESTARTS).unwrap_or(true),
+                no_overlap,
             },
             resolved,
         )

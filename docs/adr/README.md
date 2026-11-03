@@ -35,3 +35,4 @@
 | `0028-ls-lookups-and-stopping.md` | 局所探索:表引きの決まる変数・違反量の差分の計算・局所最小で悪くなる手を打つ条件・目的の下界での終了 |
 | `0029-mip-primal-heuristics.md` | MIP の暫定解を探すヒューリスティック:ロックの丸め・整数変数を固定して解き直す・1-opt |
 | `0030-mip-reliability-branching.md` | MIP の分枝変数の選び方に擬似費用と信頼度分枝を足し、`auto` を `reliability` にする |
+| `0031-cp-edge-finding.md` | CP の no_overlap に edge finding を足し(`cp.no_overlap`)、手間の大きい伝播子を後回しの待ち行列で呼ぶ |
