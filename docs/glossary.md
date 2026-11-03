@@ -70,6 +70,9 @@ wingopt のドキュメント・コード・図で使う用語の正本です。
 | 未解決のノード | 分枝限定法で、解き直しても LP 緩和が数値の問題で解けず、親の下界のまま残したノード。残れば最適性は示せない | `Search::unresolved`(`mip/src/branch.rs`) | 失敗ノード |
 | ロック | MIP で、変数を下げる(上げる)と破れうる行の数。ロックの無い向きに丸めても、どの行も新たに破れない | `Locks`(`mip/src/locks.rs`)、`mip.lock_rounding` | 制約数 |
 | 1-opt | 実行可能な点の整数変数を 1 つずつ、行と上下限を満たす限り目的が良くなる向きへ動かす改善 | `Columns::improve`(`mip/src/one_opt.rs`)、`mip.one_opt` | 局所探索(エンジン `wingopt.ls` と紛らわしい) |
+| 擬似費用 | MIP で、変数で分枝したとき子の LP 緩和の値が 1 単位あたりどれだけ上がったかの平均(下向き・上向きで別々) | `PseudoCosts`(`mip/src/pseudocost.rs`)、`mip.branching = pseudocost` | 疑似コスト(表記を揃える) |
+| 強い分枝 | 分枝の候補の変数で 2 つの子の LP 緩和を実際に解き、下界の増え幅を測ること | `Selector::strong`(`mip/src/select.rs`) | strong branching(表記を揃える) |
+| 信頼度分枝 | 擬似費用で選び、記録の少ない(信頼できない)変数だけ強い分枝で測る分枝変数の選び方 | `mip.branching = reliability` | — |
 | 目的値の整数性 | 整数変数の費用が全て整数で連続変数の費用が 0 のとき、目的値が「定数項 + 整数」に限られる性質。限界の切り上げに使う | `mip.objective_integrality`、`bound.rs` | 目的の整数化 |
 | 枢軸行 | 基底逆行列の行 r と係数行列の積 $\alpha_{r\cdot} = (B^{-1})_{r\cdot} \bar A$ | `pivot_row` | ピボット行 |
 | 行の取りうる範囲 | 変数の上下限の範囲で、行の値が取りうる最小と最大 $[L_i, U_i]$ | `activity` | 活動範囲 |

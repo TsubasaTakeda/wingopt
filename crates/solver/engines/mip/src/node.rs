@@ -16,8 +16,17 @@ pub(crate) struct Node {
     pub(crate) bound: f64,
     /// 親の LP 緩和の最適基底(解き直しの開始点。2 つの子で共有する)。
     pub(crate) basis: Option<Rc<LpBasis>>,
-    /// 親で分枝した変数(根は `None`。上下限の伝播はこの変数を含む行から始める)。
-    pub(crate) branched: Option<usize>,
+    /// 親での分枝(根は `None`。上下限の伝播はこの変数を含む行から始め、擬似費用はこれで記録する)。
+    pub(crate) origin: Option<Origin>,
+}
+
+/// 親で分枝した変数・向き・動かした距離と、親の緩和の値(最小化の向き、切り上げる前)。
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Origin {
+    pub(crate) var: usize,
+    pub(crate) up: bool,
+    pub(crate) distance: f64,
+    pub(crate) parent_value: f64,
 }
 
 /// 残ったノードの下界 `open`(`None` は下界が無い)と未解決のノードの下界 `unresolved` の小さい方。
@@ -28,26 +37,42 @@ pub(crate) fn lowest(open: Option<f64>, unresolved: Option<f64>) -> Option<f64> 
     }
 }
 
-/// `node` を `x_j ≥ ⌈v⌉`(上)と `x_j ≤ ⌊v⌋`(下)の 2 つの子に分ける。下界 `bound` と親の最適基底 `basis` を渡す。
+/// 親の緩和の値と下界。
+pub(crate) struct Parent {
+    /// 緩和の値(切り上げる前)。
+    pub(crate) value: f64,
+    /// 子の下界(目的値の整数性で切り上げた値)。
+    pub(crate) bound: f64,
+}
+
+/// `node` を `x_j ≥ ⌈v⌉`(上)と `x_j ≤ ⌊v⌋`(下)の 2 つの子に分ける。親の値 `parent` と最適基底 `basis` を渡す。
 pub(crate) fn children(
     node: Node,
     j: usize,
     v: f64,
-    bound: f64,
+    parent: &Parent,
     basis: Option<Rc<LpBasis>>,
 ) -> (Node, Node) {
+    let origin = |up: bool, distance: f64| {
+        Some(Origin {
+            var: j,
+            up,
+            distance,
+            parent_value: parent.value,
+        })
+    };
     let mut up = Node {
         lower: node.lower.clone(),
         upper: node.upper.clone(),
-        bound,
+        bound: parent.bound,
         basis: basis.clone(),
-        branched: Some(j),
+        origin: origin(true, v.ceil() - v),
     };
     up.lower[j] = v.ceil();
     let mut down = Node {
-        bound,
+        bound: parent.bound,
         basis,
-        branched: Some(j),
+        origin: origin(false, v - v.floor()),
         ..node
     };
     down.upper[j] = v.floor();
@@ -70,7 +95,7 @@ pub(crate) fn root_node(data: &LpData, integer: &[bool]) -> Option<Node> {
         upper,
         bound: f64::NEG_INFINITY,
         basis: None,
-        branched: None,
+        origin: None,
     })
 }
 
@@ -95,4 +120,17 @@ pub(crate) fn next(open: &mut Vec<Node>, rule: NodeSelection, has_incumbent: boo
 pub(crate) fn open_bound(open: &[Node], node: &Node) -> Option<f64> {
     let bounds = open.iter().chain([node]).map(|n| n.bound);
     bounds.reduce(f64::min).filter(|b| b.is_finite())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unresolved_bounds_lower_the_open_bound() {
+        assert_eq!(lowest(Some(3.0), Some(2.0)), Some(2.0));
+        assert_eq!(lowest(Some(3.0), None), Some(3.0));
+        // 根が残っている(下界が無い)なら、未解決のノードがあっても下界は無い
+        assert_eq!(lowest(None, Some(2.0)), None);
+    }
 }

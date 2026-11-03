@@ -26,3 +26,12 @@ pub(crate) const ROUNDING_FEASIBILITY: f64 = 1e-9;
 
 /// 固定して解き直すヒューリスティック(`mip.fix_and_resolve`)を、根のほかに試すノードの間隔。
 pub(crate) const FIX_AND_RESOLVE_INTERVAL: u64 = 100;
+
+/// 分枝変数の点数(増え幅の積)で、増え幅を下から抑える値(片方の子の増え幅が 0 でも比べられるように)。
+pub(crate) const SCORE_EPSILON: f64 = 1e-6;
+/// 強い分枝で子が実行不能だったときの増え幅(その変数で分枝すれば、片方の子がすぐに捨てられる)。
+pub(crate) const INFEASIBLE_GAIN: f64 = 1e30;
+/// 信頼度分枝:擬似費用が両方の向きでこの回数以上記録されていれば、強い分枝をしない。
+pub(crate) const RELIABILITY: u32 = 8;
+/// 信頼度分枝:1 ノードで強い分枝を試す変数の数の上限(擬似費用の点数の上位から)。
+pub(crate) const STRONG_CANDIDATES: usize = 8;

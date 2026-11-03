@@ -63,7 +63,7 @@ macro_rules! base {
 }
 
 /// 全方式:ベース → 工夫を 1 つ足したもの → 既定の組み合わせ。
-const RULES: [Variant; 10] = [
+const RULES: [Variant; 12] = [
     ("base", base!()),
     ("best_first", base!("mip.node_selection" => "best_first")),
     ("hybrid", base!("mip.node_selection" => "hybrid")),
@@ -72,6 +72,8 @@ const RULES: [Variant; 10] = [
         "most_fractional",
         base!("mip.branching" => "most_fractional"),
     ),
+    ("pseudocost", base!("mip.branching" => "pseudocost")),
+    ("reliability", base!("mip.branching" => "reliability")),
     ("rounding", base!("mip.rounding" => "on")),
     ("lock_rounding", base!("mip.lock_rounding" => "on")),
     ("fix_and_resolve", base!("mip.fix_and_resolve" => "on")),
@@ -343,7 +345,7 @@ fn factory_declares_integer_capabilities_and_node_selection() {
         resolved[..2],
         [
             ("mip.node_selection", "hybrid".to_owned()),
-            ("mip.branching", "most_fractional".to_owned())
+            ("mip.branching", "reliability".to_owned())
         ]
     );
     assert!(resolved.contains(&("lp.simplex.dual_ratio", "textbook".to_owned())));

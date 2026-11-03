@@ -65,11 +65,17 @@ pub static PARAMS: [ParamSpec; 9] = [
     ParamSpec {
         id: BRANCHING,
         kind: ParamKind::Enum {
-            choices: &["auto", "first", "most_fractional"],
+            choices: &[
+                "auto",
+                "first",
+                "most_fractional",
+                "pseudocost",
+                "reliability",
+            ],
         },
         default: ParamValue::Enum(Cow::Borrowed("auto")),
-        summary: "分枝する変数の選び方(auto は most_fractional)",
-        doc: "first は整数でない変数のうち添字が最小のもの(ベース)、most_fractional は分数部分が 0.5 に最も近いもの。",
+        summary: "分枝する変数の選び方(auto は reliability)",
+        doc: "first は整数でない変数のうち添字が最小のもの(ベース)、most_fractional は分数部分が 0.5 に最も近いもの、\n          pseudocost は分枝した子の下界の増え幅の平均(擬似費用)から見込んだ下向きと上向きの増え幅の積が最大のもの、\n          reliability は pseudocost のうち記録の少ない変数だけ、2 つの子の LP を解いて増え幅を測る(強い分枝)。",
         since: "0.0.0",
         stability: Stability::Experimental,
     },
@@ -148,6 +154,10 @@ pub(crate) enum Branching {
     First,
     /// 分数部分が 0.5 に最も近いもの。
     MostFractional,
+    /// 擬似費用の点数(下向きと上向きの増え幅の見込みの積)が最大のもの。
+    PseudoCost,
+    /// 擬似費用。記録の少ない変数は 2 つの子の LP を解いて測る(信頼度分枝)。
+    Reliability,
 }
 
 /// 限定(枝刈り)を強める工夫。
@@ -208,12 +218,12 @@ impl MipConfig {
         let branching = match params.choice(BRANCHING) {
             Some("first") => Branching::First,
             Some("most_fractional") => Branching::MostFractional,
+            Some("pseudocost") => Branching::PseudoCost,
+            Some("reliability") => Branching::Reliability,
+            // auto は集合被覆・多次元ナップサック・一般化割当の実測で決めた(branching-and-rounding.md の表)
             _ => {
-                resolved.push((
-                    BRANCHING,
-                    ParamValue::Enum(Cow::Borrowed("most_fractional")),
-                ));
-                Branching::MostFractional
+                resolved.push((BRANCHING, ParamValue::Enum(Cow::Borrowed("reliability"))));
+                Branching::Reliability
             }
         };
         (

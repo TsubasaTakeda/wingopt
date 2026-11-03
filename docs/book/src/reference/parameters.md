@@ -32,7 +32,7 @@
 | --- | --- | --- | --- | --- | --- | --- |
 | `mip.node_selection` | enum | `auto` | `auto \| depth_first \| best_first \| hybrid` | experimental | 0.0.0 | 分枝限定法で次に調べるノードの選び方(auto は hybrid) |
 | `mip.warm_start` | feature | `on` | `on \| off` | experimental | 0.0.0 | 子ノードの LP 緩和を、親の最適基底から双対単体法で解き直す |
-| `mip.branching` | enum | `auto` | `auto \| first \| most_fractional` | experimental | 0.0.0 | 分枝する変数の選び方(auto は most_fractional) |
+| `mip.branching` | enum | `auto` | `auto \| first \| most_fractional \| pseudocost \| reliability` | experimental | 0.0.0 | 分枝する変数の選び方(auto は reliability) |
 | `mip.rounding` | feature | `on` | `on \| off` | experimental | 0.0.0 | 丸めのヒューリスティック:各ノードの LP 解を丸め、実行可能なら暫定解にする |
 | `mip.lock_rounding` | feature | `on` | `on \| off` | experimental | 0.0.0 | ロックの丸め:各ノードの LP 解の整数変数を、行を新たに破らない向きに丸め、実行可能なら暫定解にする |
 | `mip.fix_and_resolve` | feature | `on` | `on \| off` | experimental | 0.0.0 | 固定して解き直す:根と一定のノードごとに、整数変数を丸めて固定し、連続変数の LP を解いて暫定解を探す |

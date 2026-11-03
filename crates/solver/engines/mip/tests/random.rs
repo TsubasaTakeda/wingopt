@@ -223,6 +223,15 @@ fn branching_and_rounding_match_enumeration_and_change_the_search() {
     let fix = [("mip.fix_and_resolve", ParamValue::Feature(true))];
     let (mut base, mut fractional, mut rounding) = ((0u64, 0u64), (0u64, 0u64), (0u64, 0u64));
     let (mut by_locks, mut fixing) = ((0u64, 0u64), (0u64, 0u64));
+    let pseudo = [(
+        "mip.branching",
+        ParamValue::Enum("pseudocost".to_owned().into()),
+    )];
+    let reliable = [(
+        "mip.branching",
+        ParamValue::Enum("reliability".to_owned().into()),
+    )];
+    let (mut by_pseudo, mut by_reliability) = ((0u64, 0u64), (0u64, 0u64));
     for seed in 1..=40u64 {
         let rows = 1 + usize::try_from(seed % 4).unwrap();
         let cols = 2 + usize::try_from(seed % 4).unwrap();
@@ -235,6 +244,8 @@ fn branching_and_rounding_match_enumeration_and_change_the_search() {
             (&round[..], &mut rounding),
             (&locks[..], &mut by_locks),
             (&fix[..], &mut fixing),
+            (&pseudo[..], &mut by_pseudo),
+            (&reliable[..], &mut by_reliability),
         ] {
             let label = format!("seed {seed}/{extra:?}");
             let options = options_with("depth_first", false, extra);
@@ -248,6 +259,11 @@ fn branching_and_rounding_match_enumeration_and_change_the_search() {
         }
     }
     assert_ne!(fractional.0, base.0, "分枝変数の選び方で作業量が変わらない");
+    assert_ne!(by_pseudo.0, base.0, "擬似費用で作業量が変わらない");
+    assert_ne!(
+        by_reliability.0, by_pseudo.0,
+        "強い分枝で作業量が変わらない"
+    );
     assert!(
         rounding.1 < base.1,
         "丸めで最初の暫定解が早くならない: {} / {}",

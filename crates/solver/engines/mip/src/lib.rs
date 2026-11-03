@@ -14,7 +14,9 @@ mod node;
 mod one_opt;
 mod params;
 mod propagate;
+mod pseudocost;
 mod relax;
+mod select;
 mod solver;
 mod tolerance;
 
