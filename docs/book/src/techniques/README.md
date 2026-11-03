@@ -20,3 +20,4 @@
 | [CP:伝播と探索](cp/propagation.md) | 取りうる値の集合の伝播(線形・all_different・element・table・節・指示制約・no_overlap・cumulative)と深さ優先の探索・最適化 |
 | [CP:変数の選び方](cp/variable-selection.md) | 探索で分ける変数の選び方(番号の順・取りうる値が最少・dom/wdeg) |
 | [CP:再出発](cp/restarts.md) | 失敗の数が Luby 列に達したら根に戻る |
+| [局所探索:制約の違反量を減らす](ls/local-search.md) | 違反量の重み付きの和を減らす局所探索(値の変更と入れ替え・breakout の重み・タブー・決まる変数) |

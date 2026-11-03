@@ -1,0 +1,18 @@
+[package]
+name = "wingopt-solver-ls"
+description = "局所探索エンジン(制約の違反量の重み付きの和を減らす)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+wingopt-ir.workspace = true
+wingopt-solver-api.workspace = true
+
+[dev-dependencies]
+# 返した解が制約を満たすかの判定に検証器を使う(テストだけ)
+wingopt-verify.workspace = true
+
+[lints]
+workspace = true

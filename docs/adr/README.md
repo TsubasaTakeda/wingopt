@@ -30,3 +30,4 @@
 | `0023-mip-node-propagation.md` | MIP のノードで上下限を伝播し、暫定値より良い解の条件を目的の行として使う(`mip.propagation`) |
 | `0024-ir-v3-cp-constraints.md` | IR スキーマ版 3:大域制約・論理制約・区間を種類ごとの表として足し、セクション 18・20・22 に入れる |
 | `0025-cp-engine.md` | CP エンジン(`wingopt.cp`):取りうる値の集合の伝播と深さ優先の探索。dom/wdeg と Luby 列の再出発を選べる |
+| `0026-ls-engine.md` | 局所探索エンジン(`wingopt.ls`):制約の違反量の重み付きの和を減らし、局所最小で重みを増やす |

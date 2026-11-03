@@ -27,6 +27,7 @@
   - [CP:伝播と探索](techniques/cp/propagation.md)
   - [CP:変数の選び方](techniques/cp/variable-selection.md)
   - [CP:再出発](techniques/cp/restarts.md)
+  - [局所探索:制約の違反量を減らす](techniques/ls/local-search.md)
 - [リファレンス](reference/README.md)
   - [パラメータ一覧](reference/parameters.md)
   - [CLI](reference/cli.md)

@@ -58,3 +58,10 @@
 | --- | --- | --- | --- | --- | --- | --- |
 | `cp.variable_selection` | enum | `auto` | `auto \| input_order \| first_fail \| dom_wdeg` | experimental | 0.0.0 | 探索で分ける変数の選び方(auto は dom_wdeg) |
 | `cp.restarts` | feature | `on` | `on \| off` | experimental | 0.0.0 | 失敗の数が Luby 列 × 100 に達したら根に戻って探し直す |
+
+## wingopt.ls
+
+| ID | 型 | 既定値 | 範囲 | 安定性 | 追加版 | 説明 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `ls.iterations` | int | `100000` | `1..=9223372036854775807` | experimental | 0.0.0 | 反復回数の上限(1 反復で変数を 1 つ動かすか、制約の重みを変える) |
+| `ls.weighting` | feature | `on` | `on \| off` | experimental | 0.0.0 | 局所最小で、違反している制約の重みを 1 増やす(breakout) |

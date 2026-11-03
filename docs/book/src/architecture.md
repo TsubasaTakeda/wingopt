@@ -14,6 +14,7 @@ wingopt は層ごとにクレートを分け、依存してよい向きを `.con
 | solver | wingopt-solver-lp | wingopt-ir, wingopt-solver-api |
 | solver | wingopt-solver-mip | wingopt-ir, wingopt-solver-api, wingopt-solver-lp(LP 緩和のため。ADR 0011) |
 | solver | wingopt-solver-cp | wingopt-ir, wingopt-solver-api(テストだけ wingopt-verify。ADR 0025) |
+| solver | wingopt-solver-ls | wingopt-ir, wingopt-solver-api(テストだけ wingopt-verify。ADR 0026) |
 | app | wingopt-cli | すべて(合成ルート) |
 | binding | wingopt-py | すべて(合成ルート) |
 | tool | wingopt-xtask | なし(cargo metadata を読むだけ) |
@@ -39,6 +40,7 @@ flowchart TD
     wingopt_solver_lp["wingopt-solver-lp"]
     wingopt_solver_mip["wingopt-solver-mip"]
     wingopt_solver_cp["wingopt-solver-cp"]
+    wingopt_solver_ls["wingopt-solver-ls"]
     wingopt_cli["wingopt-cli"]
     wingopt_py["wingopt-py"]
     wingopt_cli --> wingopt_formats
@@ -46,6 +48,7 @@ flowchart TD
     wingopt_cli --> wingopt_solver_api
     wingopt_cli --> wingopt_solver_cp
     wingopt_cli --> wingopt_solver_lp
+    wingopt_cli --> wingopt_solver_ls
     wingopt_cli --> wingopt_solver_mip
     wingopt_cli --> wingopt_verify
     wingopt_formats --> wingopt_ir
@@ -56,6 +59,7 @@ flowchart TD
     wingopt_py --> wingopt_solver_api
     wingopt_py --> wingopt_solver_cp
     wingopt_py --> wingopt_solver_lp
+    wingopt_py --> wingopt_solver_ls
     wingopt_py --> wingopt_solver_mip
     wingopt_py --> wingopt_verify
     wingopt_solver_api --> wingopt_ir
@@ -63,6 +67,8 @@ flowchart TD
     wingopt_solver_cp --> wingopt_solver_api
     wingopt_solver_lp --> wingopt_ir
     wingopt_solver_lp --> wingopt_solver_api
+    wingopt_solver_ls --> wingopt_ir
+    wingopt_solver_ls --> wingopt_solver_api
     wingopt_solver_mip --> wingopt_ir
     wingopt_solver_mip --> wingopt_solver_api
     wingopt_solver_mip --> wingopt_solver_lp
@@ -78,7 +84,6 @@ flowchart TD
 | 置き場所 | 内容 |
 | --- | --- |
 | `crates/shared/reformulate/` | モデルの変形(高水準制約の線形化など) |
-| `crates/solver/engines/ls/` | 局所探索エンジン |
 | `crates/solver/linalg/` | 疎行列・LU 分解などの線形代数 |
 | `crates/solver/orchestrator/` | LNS・ポートフォリオなどエンジンの組み合わせ。CLI と Python に重複している求解の手順もここにまとめる |
 | `bindings/c/` | C バインディング(unsafe を許す唯一の場所) |

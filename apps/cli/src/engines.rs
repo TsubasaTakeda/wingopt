@@ -5,14 +5,15 @@
 use wingopt_solver_api::SolverFactory;
 use wingopt_solver_cp::CpFactory;
 use wingopt_solver_lp::LpFactory;
+use wingopt_solver_ls::LsFactory;
 use wingopt_solver_mip::MipFactory;
 
 /// 既定のエンジン ID。
 pub const DEFAULT_ENGINE: &str = "wingopt.lp";
 
 /// 登録済みのエンジン。
-pub fn all() -> [&'static dyn SolverFactory; 3] {
-    [&LpFactory, &MipFactory, &CpFactory]
+pub fn all() -> [&'static dyn SolverFactory; 4] {
+    [&LpFactory, &MipFactory, &CpFactory, &LsFactory]
 }
 
 /// ID でエンジンを探す。

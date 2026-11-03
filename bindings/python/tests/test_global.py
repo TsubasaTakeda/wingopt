@@ -105,3 +105,16 @@ def test_global_constraints_are_checked_and_rejected_by_other_engines() -> None:
     assert "wingopt.cp" in wingopt._core.engine_ids()
     with pytest.raises(wingopt.UnsupportedError):
         NativeBackend("wingopt.mip").solve(m.build(), Config())
+
+
+def test_local_search_finds_queens() -> None:
+    # 同じモデルを局所探索エンジンで解く(目的が無いので最初の実行可能な解で optimal)
+    n = 8
+    m = Model()
+    q = m.add_vars("q", n, kind="integer", ub=n - 1)
+    m.add_all_different(q, group="rows")
+    m.add_all_different([q[i] + i for i in range(n)], group="diag")
+    m.add_all_different([q[i] - i for i in range(n)], group="anti")
+    raw = NativeBackend("wingopt.ls").solve(m.build(), Config(verify="final", seed=1))
+    assert raw["status"] == "optimal"
+    assert raw["violations"] == []

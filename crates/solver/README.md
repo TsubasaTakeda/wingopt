@@ -23,5 +23,6 @@ flowchart LR
 | `engines/lp/` | wingopt-solver-lp:LP エンジン(単体法・内点法) |
 | `engines/mip/` | wingopt-solver-mip:MIP エンジン(分枝限定法。LP 緩和は engines/lp を直接呼ぶ) |
 | `engines/cp/` | wingopt-solver-cp:CP エンジン(伝播と深さ優先の探索。他のエンジンに依存しない) |
+| `engines/ls/` | wingopt-solver-ls:局所探索エンジン(制約の違反量の重み付きの和を減らす。他のエンジンに依存しない) |
 
-将来は `engines/ls/`・`linalg/`・`orchestrator/` を置く予定です。
+将来は `linalg/`・`orchestrator/` を置く予定です。

@@ -22,6 +22,7 @@ wingopt-solver-api.workspace = true
 wingopt-solver-lp.workspace = true
 wingopt-solver-mip.workspace = true
 wingopt-solver-cp.workspace = true
+wingopt-solver-ls.workspace = true
 pyo3 = { workspace = true, features = ["abi3-py310"] }
 serde_json.workspace = true
 
