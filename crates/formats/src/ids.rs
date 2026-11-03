@@ -24,15 +24,19 @@ pub enum SectionKind {
     Objective = 5,
     /// 変数名と制約名(任意)。
     Names = 6,
+    /// 指示制約の表(IR スキーマ版 3 から)。
+    Indicator = 18,
+    /// 大域制約(`all_different`・element・table・節)の表(IR スキーマ版 3 から)。
+    Global = 20,
+    /// 区間・`no_overlap`・cumulative の表(IR スキーマ版 3 から)。
+    Scheduling = 22,
 }
 
 /// 番号だけ予約したセクション種別(16〜31 は解の意味を変える情報、32 以降はヒント)。
-pub const RESERVED_SECTIONS: [(u16, &str); 8] = [
+pub const RESERVED_SECTIONS: [(u16, &str); 6] = [
     (16, "quadratic_objective"),
     (17, "quadratic_constraints"),
-    (18, "indicator"),
     (19, "sos"),
-    (20, "global_constraints"),
     (21, "domains"),
     (32, "initial_solution"),
     (33, "branching_priority"),
@@ -40,14 +44,20 @@ pub const RESERVED_SECTIONS: [(u16, &str); 8] = [
 
 impl SectionKind {
     /// 実装済みの全種別(書き出す順)。
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 9] = [
         Self::Meta,
         Self::Variables,
         Self::Groups,
         Self::Linear,
         Self::Objective,
         Self::Names,
+        Self::Indicator,
+        Self::Global,
+        Self::Scheduling,
     ];
+
+    /// IR スキーマ版 3 で足した種別(版 2 のファイルには無く、空の表として読む)。
+    pub const SINCE_V3: [Self; 3] = [Self::Indicator, Self::Global, Self::Scheduling];
 
     /// 数値からの変換。未知なら `None`(読み飛ばすかどうかはフラグで決める)。
     #[must_use]
@@ -65,6 +75,9 @@ impl SectionKind {
             Self::Linear => "linear",
             Self::Objective => "objective",
             Self::Names => "names",
+            Self::Indicator => "indicator",
+            Self::Global => "global_constraints",
+            Self::Scheduling => "scheduling",
         }
     }
 

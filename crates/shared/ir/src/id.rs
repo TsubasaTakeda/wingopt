@@ -3,7 +3,7 @@
 //! ID は各要素の配列の添字そのもので、[`VarId::index`] で配列の添字に変換する。
 //! 関連:`model.rs`(ID が指す表を持つ)。
 
-/// ID 型を 1 つ定義する。3 種類の ID は振る舞いが同じなのでマクロで揃える。
+/// ID 型を 1 つ定義する。ID は振る舞いが同じなのでマクロで揃える。
 macro_rules! define_id {
     ($(#[$doc:meta])* $name:ident) => {
         $(#[$doc])*
@@ -43,6 +43,10 @@ define_id!(
     /// 目的項の ID。`TermTable` の添字。
     TermId
 );
+define_id!(
+    /// 区間の ID。`IntervalTable` の添字。
+    IntervalId
+);
 
 /// 制約の種類。種類ごとに表があり、添字はその表の中で振る。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -55,6 +59,20 @@ define_id!(
 pub enum ConstraintKind {
     /// 線形制約(`LinearBlock`)。
     Linear,
+    /// 全て異なる値(`AllDifferentTable`)。
+    AllDifferent,
+    /// 配列の要素(`ElementTable`)。
+    Element,
+    /// 許す値の組(`TupleTable`)。
+    Table,
+    /// 節(`ClauseTable`)。
+    Clause,
+    /// 指示制約(`IndicatorBlock`)。
+    Indicator,
+    /// 区間が重ならない(`NoOverlapTable`)。
+    NoOverlap,
+    /// 区間の需要の和が容量以下(`CumulativeTable`)。
+    Cumulative,
 }
 
 /// 制約の参照(種類と、その種類の表の中の添字)。
@@ -81,5 +99,11 @@ impl ConstraintRef {
             kind: ConstraintKind::Linear,
             index,
         }
+    }
+
+    /// 種類 `kind` の表の `index` 行目への参照。
+    #[must_use]
+    pub fn new(kind: ConstraintKind, index: u32) -> Self {
+        Self { kind, index }
     }
 }

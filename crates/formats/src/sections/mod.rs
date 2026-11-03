@@ -4,6 +4,7 @@
 //! 関連:`../columnar/mod.rs`(列の符号化)、`../container.rs`(コンテナ)。
 
 mod decode;
+mod global;
 
 pub(crate) use decode::decode;
 
@@ -41,6 +42,9 @@ fn encode_json(model: &Model, kind: SectionKind) -> Result<Vec<u8>, FormatError>
         SectionKind::Linear => serde_json::to_vec(&model.linear)?,
         SectionKind::Objective => serde_json::to_vec(&model.objective)?,
         SectionKind::Names => serde_json::to_vec(&model.names)?,
+        SectionKind::Indicator | SectionKind::Global | SectionKind::Scheduling => {
+            global::encode_json(model, kind)?
+        }
     })
 }
 
@@ -119,6 +123,9 @@ fn columns(model: &Model, kind: SectionKind) -> Vec<(u16, Column, ColumnCodec)> 
                 (1, Column::Str(names.var), Raw),
                 (2, Column::Str(names.linear), Raw),
             ]
+        }
+        SectionKind::Indicator | SectionKind::Global | SectionKind::Scheduling => {
+            global::columns(model, kind)
         }
     }
 }

@@ -79,5 +79,10 @@ wingopt のドキュメント・コード・図で使う用語の正本です。
 | 枝刈り(限定) | 緩和が実行不能か、下界が暫定値以上のノードを調べずに捨てること | `pruned` | カット(カットは切除平面を指す) |
 | Pricing | 単体法で入る変数を選ぶ規則(Bland・Dantzig など) | `lp.simplex.pricing`、`simplex/pricing.rs` | 価格付け |
 | 予測子・修正子法 | 中心化しない方向で中心化の強さを決め、2 次の補正項を足して進む内点法(Mehrotra 法) | `lp.ipm.method = mehrotra`、`ipm/mehrotra.rs` | 予測修正法 |
+| 大域制約 | 複数の整数変数の関係を 1 本で表す制約(all_different・element・table・no_overlap・cumulative)。線形制約に直すより強く伝播できる | `GlobalConstraints`、`ConstraintKind` | グローバル制約 |
+| リテラル | 0-1 変数か、その否定。節・指示制約・区間の存在に使う | `Literal` | ブール変数(否定を含まない) |
+| 節 | リテラルの並びで、どれか 1 つ以上が真という制約 | `ClauseTable` | 句、OR 制約 |
+| 指示制約 | リテラルが真のときだけ線形の 1 行が成り立つという制約 | `IndicatorBlock` | 条件付き制約、big-M 制約(書き換えの方法と区別する) |
+| 区間 | 開始の変数と長さ(整数の定数)で表す時間の幅 $[s, s + \ell)$。存在のリテラルが偽なら制約から外れる | `IntervalTable`、`IntervalId` | 区間変数(変数の表とは別の表) |
 
 <!-- ANCHOR_END: body -->

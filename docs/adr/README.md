@@ -28,3 +28,4 @@
 | `0021-mip-accepts-lp-params.md` | MIP エンジンは LP のパラメータを同じ ID のまま受け付け、LP 緩和に渡す |
 | `0022-dual-leaving-heap-and-adaptive-refactor.md` | 双対単体法の出る変数を優先度つきの集まりから選び、分解し直す時期を eta の非ゼロで決める(パラメータにしない) |
 | `0023-mip-node-propagation.md` | MIP のノードで上下限を伝播し、暫定値より良い解の条件を目的の行として使う(`mip.propagation`) |
+| `0024-ir-v3-cp-constraints.md` | IR スキーマ版 3:大域制約・論理制約・区間を種類ごとの表として足し、セクション 18・20・22 に入れる |

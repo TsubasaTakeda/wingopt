@@ -2,7 +2,7 @@
 //!
 //! 合成ルートが求解の前に [`Capabilities::check`] を呼ぶ。関連:`error.rs` の `Unsupported`。
 
-use wingopt_ir::{Model, VarKind};
+use wingopt_ir::{ConstraintKind, Model, VarKind};
 
 use crate::Unsupported;
 
@@ -23,6 +23,8 @@ pub struct Capabilities {
     pub linear_constraints: bool,
     /// 複数レベルの辞書式目的をエンジン内で直接扱える。
     pub native_lexicographic: bool,
+    /// 対応する線形以外の制約の種類(大域制約・論理制約・スケジューリング)。
+    pub constraints: &'static [ConstraintKind],
 }
 
 impl Capabilities {
@@ -30,7 +32,7 @@ impl Capabilities {
     ///
     /// # Errors
     ///
-    /// 対応していない変数種別・制約種別・複数レベルの目的が含まれる場合。
+    /// 対応していない変数種別・制約種別(線形以外の制約を含む)・複数レベルの目的が含まれる場合。
     pub fn check(&self, model: &Model) -> Result<(), Unsupported> {
         for &kind in &model.vars.kind {
             let (supported, feature) = match kind {
@@ -48,11 +50,33 @@ impl Capabilities {
                 feature: "線形制約",
             });
         }
+        for kind in model.global.kinds() {
+            if !self.constraints.contains(&kind) {
+                return Err(Unsupported {
+                    feature: constraint_name(kind),
+                });
+            }
+        }
         if model.objective.levels.len() > 1 && !self.native_lexicographic {
             return Err(Unsupported {
                 feature: "複数レベルの辞書式目的",
             });
         }
         Ok(())
+    }
+}
+
+/// 線形以外の制約の種類の表示名。
+fn constraint_name(kind: ConstraintKind) -> &'static str {
+    match kind {
+        ConstraintKind::Linear => "線形制約",
+        ConstraintKind::AllDifferent => "all_different",
+        ConstraintKind::Element => "element",
+        ConstraintKind::Table => "table",
+        ConstraintKind::Clause => "節",
+        ConstraintKind::Indicator => "指示制約",
+        ConstraintKind::NoOverlap => "no_overlap",
+        ConstraintKind::Cumulative => "cumulative",
+        _ => "未知の制約",
     }
 }

@@ -1,17 +1,21 @@
 //! セクションの復号:符号化(JSON・列指向)ごとに表を読み、`Model` を組み立て直す。
 //!
-//! 列は型・有無・余りを検査し、変数種別や真偽値の未知の値はエラーにする。検査の残り(参照・正規形)は
-//! 呼び出し側の `Model::validate` が行う。関連:`mod.rs`(列 ID の定義側)、`../columnar/mod.rs`。
+//! IR スキーマ版 2 のファイルは、版 3 で足した表を空にして読む。列は型・有無・余りを検査し、変数種別や
+//! 真偽値の未知の値はエラーにする。検査の残り(参照・正規形)は呼び出し側の `Model::validate` が行う。関連:`mod.rs`(列 ID の定義側)、`../columnar/mod.rs`。
 
 use std::collections::BTreeMap;
 
 use wingopt_ir::{
-    GroupId, GroupTable, LinearBlock, Meta, Model, NameTable, Objective, ObjectiveLevel, Sense,
-    SparseRows, TermId, TermTable, VarId, VarKind, VarTable,
+    GroupId, GroupTable, LinearBlock, Meta, Model, NameTable, Objective, ObjectiveLevel,
+    SCHEMA_VERSION, Sense, SparseRows, TermId, TermTable, VarId, VarKind, VarTable,
 };
 
+use super::global;
 use crate::columnar::{self, Column};
 use crate::{EncodingId, FormatError, ReadLimits, SectionKind};
+
+/// IR スキーマ版 2(版 3 の表を持たない)。
+const V2: u32 = 2;
 
 /// 復号済みのセクション(種別 → 符号化と本体)からモデルを組み立てる。検査は呼び出し側で行う。
 pub(crate) fn decode(
@@ -24,13 +28,16 @@ pub(crate) fn decode(
             .get(&kind)
             .ok_or(FormatError::MissingSection(kind.name()))
     };
+    // IR スキーマ版 2 のファイルには版 3 の表が無いので、空の表として読み、版を 3 に上げる
+    let v2 = schema_version == V2;
     let mut model = Model {
-        schema_version,
+        schema_version: if v2 { SCHEMA_VERSION } else { schema_version },
         ..Model::default()
     };
     for kind in SectionKind::ALL {
-        let (encoding, body) = match (kind, get(kind)) {
-            (SectionKind::Names, Err(_)) => continue,
+        let optional = kind == SectionKind::Names || (v2 && SectionKind::SINCE_V3.contains(&kind));
+        let (encoding, body) = match (optional, get(kind)) {
+            (true, Err(_)) => continue,
             (_, found) => *found?,
         };
         match encoding {
@@ -55,6 +62,9 @@ fn decode_json(model: &mut Model, kind: SectionKind, body: &[u8]) -> Result<(), 
         SectionKind::Linear => model.linear = serde_json::from_slice(body)?,
         SectionKind::Objective => model.objective = serde_json::from_slice(body)?,
         SectionKind::Names => model.names = serde_json::from_slice(body)?,
+        SectionKind::Indicator | SectionKind::Global | SectionKind::Scheduling => {
+            global::decode_json(model, kind, body)?;
+        }
     }
     Ok(())
 }
@@ -151,18 +161,21 @@ fn decode_columns(
                 linear: c.strs(2)?,
             });
         }
+        SectionKind::Indicator | SectionKind::Global | SectionKind::Scheduling => {
+            global::decode(model, kind, c)?;
+        }
     }
     c.finish()
 }
 
 /// 復号した列の取り出し役。型が違う・足りない・余る列はエラーにする。
-struct Columns {
+pub(super) struct Columns {
     section: &'static str,
     map: BTreeMap<u16, Column>,
 }
 
 impl Columns {
-    fn malformed(&self, reason: &str) -> FormatError {
+    pub(super) fn malformed(&self, reason: &str) -> FormatError {
         FormatError::Malformed {
             section: self.section,
             reason: reason.to_owned(),
@@ -175,21 +188,21 @@ impl Columns {
             .ok_or_else(|| self.malformed(&format!("列 {id} がありません")))
     }
 
-    fn u8s(&mut self, id: u16) -> Result<Vec<u8>, FormatError> {
+    pub(super) fn u8s(&mut self, id: u16) -> Result<Vec<u8>, FormatError> {
         match self.take(id)? {
             Column::U8(v) => Ok(v),
             _ => Err(self.malformed(&format!("列 {id} の型が違います"))),
         }
     }
 
-    fn u32s(&mut self, id: u16) -> Result<Vec<u32>, FormatError> {
+    pub(super) fn u32s(&mut self, id: u16) -> Result<Vec<u32>, FormatError> {
         match self.take(id)? {
             Column::U32(v) => Ok(v),
             _ => Err(self.malformed(&format!("列 {id} の型が違います"))),
         }
     }
 
-    fn usizes(&mut self, id: u16) -> Result<Vec<usize>, FormatError> {
+    pub(super) fn usizes(&mut self, id: u16) -> Result<Vec<usize>, FormatError> {
         let Column::U64(values) = self.take(id)? else {
             return Err(self.malformed(&format!("列 {id} の型が違います")));
         };
@@ -200,7 +213,7 @@ impl Columns {
         converted.map_err(|_| self.malformed("開始位置がこの環境の usize に収まりません"))
     }
 
-    fn f64s(&mut self, id: u16) -> Result<Vec<f64>, FormatError> {
+    pub(super) fn f64s(&mut self, id: u16) -> Result<Vec<f64>, FormatError> {
         match self.take(id)? {
             Column::F64(v) => Ok(v),
             _ => Err(self.malformed(&format!("列 {id} の型が違います"))),
@@ -214,7 +227,12 @@ impl Columns {
         }
     }
 
-    fn sparse(&mut self, start: u16, var: u16, coef: u16) -> Result<SparseRows, FormatError> {
+    pub(super) fn sparse(
+        &mut self,
+        start: u16,
+        var: u16,
+        coef: u16,
+    ) -> Result<SparseRows, FormatError> {
         Ok(SparseRows {
             start: self.usizes(start)?,
             var: self.u32s(var)?.into_iter().map(VarId).collect(),

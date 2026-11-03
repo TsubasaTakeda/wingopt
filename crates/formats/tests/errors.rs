@@ -84,12 +84,12 @@ fn unknown_ids_are_rejected() {
 
 #[test]
 fn unknown_required_section_is_rejected_but_optional_is_skipped() {
-    // 予約番号 18(indicator)は未実装:必須なら理解できずエラー
+    // 予約番号 19(sos)は未実装:必須なら理解できずエラー
     let mut bytes = encoded();
-    patch_entry(&mut bytes, 0, 0, &18u16.to_le_bytes());
+    patch_entry(&mut bytes, 0, 0, &19u16.to_le_bytes());
     assert!(matches!(
         read(&bytes),
-        Err(FormatError::UnknownSectionKind(18))
+        Err(FormatError::UnknownSectionKind(19))
     ));
 
     // 任意(フラグ 0)の未知セクションは読み飛ばす。meta を未知の任意セクションに変えると meta が欠ける
@@ -155,11 +155,9 @@ fn input_over_size_limit_is_rejected() {
 #[test]
 fn json_with_invalid_model_is_rejected() {
     // スキーマ版 99 は未対応なので、JSON として正しくても IR の検査で拒否される
-    let json = r#"{"schema_version":99,"meta":{"name":null,"producer":""},
-        "vars":{"kind":[],"lb":[],"ub":[]},"groups":{"name":[],"active":[]},
-        "linear":{"rows":{"start":[0],"var":[],"coef":[]},"lower":[],"upper":[],"group":[]},
-        "objective":{"sense":"minimize","terms":{"name":[],"rows":{"start":[0],"var":[],"coef":[]},"constant":[]},"levels":[]},
-        "names":null}"#;
+    let mut value = serde_json::to_value(Model::default()).unwrap();
+    value["schema_version"] = 99.into();
+    let json = value.to_string();
     assert!(matches!(
         read_json(json.as_bytes(), ReadLimits::default()),
         Err(FormatError::Ir(_))

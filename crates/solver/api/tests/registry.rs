@@ -5,7 +5,7 @@
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 
-use wingopt_ir::{Event, EventKind, Model, VarKind};
+use wingopt_ir::{ConstraintKind, Event, EventKind, Model, VarKind};
 use wingopt_solver_api::{
     Capabilities, ConfigError, Observer, ParamKind, ParamRegistry, ParamSpec, ParamValue,
     RecordingObserver, SolveOptions, Stability,
@@ -117,6 +117,22 @@ fn capability_check_rejects_unsupported_variable_kind() {
     assert!(lp_only.check(&model).is_ok());
     model.vars.push(VarKind::Integer, 0.0, 3.0).unwrap();
     assert_eq!(lp_only.check(&model).unwrap_err().feature, "整数変数");
+    let mut model = Model::default();
+    let x = model.vars.push(VarKind::Integer, 0.0, 3.0).unwrap();
+    let g = model.groups.push("g").unwrap();
+    model.global.all_different.push(g, [x]).unwrap();
+    let cp = Capabilities {
+        integer: true,
+        constraints: &[ConstraintKind::AllDifferent],
+        ..Capabilities::default()
+    };
+    assert!(cp.check(&model).is_ok());
+    let mip = Capabilities {
+        integer: true,
+        linear_constraints: true,
+        ..Capabilities::default()
+    };
+    assert_eq!(mip.check(&model).unwrap_err().feature, "all_different");
 }
 
 #[test]

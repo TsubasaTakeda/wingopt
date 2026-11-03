@@ -1,0 +1,266 @@
+{
+  "schema_version": 3,
+  "meta": {
+    "name": "cp",
+    "producer": ""
+  },
+  "vars": {
+    "kind": [
+      "integer",
+      "integer",
+      "integer",
+      "binary",
+      "integer",
+      "integer"
+    ],
+    "lb": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "ub": [
+      2.0,
+      2.0,
+      2.0,
+      1.0,
+      10.0,
+      10.0
+    ]
+  },
+  "groups": {
+    "name": [
+      "cp",
+      "off"
+    ],
+    "active": [
+      true,
+      false
+    ]
+  },
+  "linear": {
+    "rows": {
+      "start": [
+        0
+      ],
+      "var": [],
+      "coef": []
+    },
+    "lower": [],
+    "upper": [],
+    "group": []
+  },
+  "intervals": {
+    "start": [
+      4,
+      5
+    ],
+    "size": [
+      3.0,
+      2.0
+    ],
+    "presence": [
+      null,
+      {
+        "var": 3,
+        "negated": false
+      }
+    ]
+  },
+  "global": {
+    "all_different": {
+      "vars": {
+        "start": [
+          0,
+          3
+        ],
+        "items": [
+          0,
+          1,
+          2
+        ]
+      },
+      "group": [
+        0
+      ]
+    },
+    "element": {
+      "index": [
+        0
+      ],
+      "result": [
+        2
+      ],
+      "array": {
+        "start": [
+          0,
+          3
+        ],
+        "items": [
+          1,
+          2,
+          1
+        ]
+      },
+      "group": [
+        1
+      ]
+    },
+    "table": {
+      "vars": {
+        "start": [
+          0,
+          2
+        ],
+        "items": [
+          0,
+          1
+        ]
+      },
+      "tuples": {
+        "start": [
+          0,
+          6
+        ],
+        "items": [
+          0.0,
+          1.0,
+          1.0,
+          2.0,
+          2.0,
+          0.0
+        ]
+      },
+      "group": [
+        0
+      ]
+    },
+    "clause": {
+      "literals": {
+        "start": [
+          0,
+          2
+        ],
+        "items": [
+          {
+            "var": 3,
+            "negated": false
+          },
+          {
+            "var": 3,
+            "negated": true
+          }
+        ]
+      },
+      "group": [
+        0
+      ]
+    },
+    "indicator": {
+      "literal": [
+        {
+          "var": 3,
+          "negated": true
+        }
+      ],
+      "rows": {
+        "start": [
+          0,
+          2
+        ],
+        "var": [
+          4,
+          5
+        ],
+        "coef": [
+          1.0,
+          -1.0
+        ]
+      },
+      "lower": [
+        "-inf"
+      ],
+      "upper": [
+        -2.0
+      ],
+      "group": [
+        0
+      ]
+    },
+    "no_overlap": {
+      "intervals": {
+        "start": [
+          0,
+          2
+        ],
+        "items": [
+          0,
+          1
+        ]
+      },
+      "group": [
+        0
+      ]
+    },
+    "cumulative": {
+      "intervals": {
+        "start": [
+          0,
+          2
+        ],
+        "items": [
+          0,
+          1
+        ]
+      },
+      "demand": [
+        2.0,
+        1.0
+      ],
+      "capacity": [
+        2.0
+      ],
+      "group": [
+        0
+      ]
+    }
+  },
+  "objective": {
+    "sense": "minimize",
+    "terms": {
+      "name": [
+        "end"
+      ],
+      "rows": {
+        "start": [
+          0,
+          2
+        ],
+        "var": [
+          4,
+          5
+        ],
+        "coef": [
+          1.0,
+          1.0
+        ]
+      },
+      "constant": [
+        0.0
+      ]
+    },
+    "levels": [
+      {
+        "weights": [
+          [
+            0,
+            1.0
+          ]
+        ]
+      }
+    ]
+  },
+  "names": null
+}

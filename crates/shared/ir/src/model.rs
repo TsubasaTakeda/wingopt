@@ -3,11 +3,11 @@
 //!
 //! 整合性の検査 `Model::validate` は `validate.rs` にある。関連:`variable.rs`、`linear.rs`、`objective.rs`。
 
-use crate::{GroupId, IrError, LinearBlock, Objective, VarTable};
+use crate::{GlobalConstraints, GroupId, IntervalTable, IrError, LinearBlock, Objective, VarTable};
 
 /// IR のスキーマ版。型の意味や形が変わったら上げる(手順は skill: change-ir-schema)。
-/// 版 2 で列指向(CSR)になった(ADR 0009)。
-pub const SCHEMA_VERSION: u32 = 2;
+/// 版 2 で列指向(CSR)になった(ADR 0009)。版 3 で大域制約・論理制約・区間が入った(ADR 0024)。
+pub const SCHEMA_VERSION: u32 = 3;
 
 /// メタ情報。時刻は入れない(同じモデルは同じバイト列になる)。
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -93,6 +93,10 @@ pub struct Model {
     pub groups: GroupTable,
     /// 線形制約。
     pub linear: LinearBlock,
+    /// 区間(スケジューリングの制約が参照する)。
+    pub intervals: IntervalTable,
+    /// 線形以外の制約(大域制約・論理制約・スケジューリング)。
+    pub global: GlobalConstraints,
     /// 目的関数。
     pub objective: Objective,
     /// 変数名と制約名(任意)。
@@ -107,6 +111,8 @@ impl Default for Model {
             vars: VarTable::default(),
             groups: GroupTable::default(),
             linear: LinearBlock::default(),
+            intervals: IntervalTable::default(),
+            global: GlobalConstraints::default(),
             objective: Objective::default(),
             names: None,
         }

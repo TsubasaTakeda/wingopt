@@ -7,6 +7,7 @@ use std::collections::HashSet;
 use std::fmt;
 
 use crate::linear::check_range;
+use crate::validate_global::validate_global;
 use crate::variable::check_bounds;
 use crate::{Model, SCHEMA_VERSION, SparseRows};
 
@@ -154,6 +155,8 @@ impl Model {
             }
         }
 
+        validate_global(self)?;
+
         if let Some(names) = &self.names {
             optional_len("変数名", names.var.len(), n_vars)?;
             optional_len("線形制約名", names.linear.len(), rows)?;
@@ -163,7 +166,7 @@ impl Model {
 }
 
 /// CSR の形(先頭 0・単調増加・末尾が項の数)と、各行の正規形・参照・係数を検査する。
-fn check_rows(what: &str, rows: &SparseRows, n_vars: usize) -> Result<(), IrError> {
+pub(crate) fn check_rows(what: &str, rows: &SparseRows, n_vars: usize) -> Result<(), IrError> {
     let malformed = |reason: &str| IrError::Malformed {
         what: format!("{what}の CSR が不正です({reason})"),
     };
@@ -191,7 +194,7 @@ fn check_rows(what: &str, rows: &SparseRows, n_vars: usize) -> Result<(), IrErro
     Ok(())
 }
 
-fn same_len(what: &str, lens: &[usize]) -> Result<(), IrError> {
+pub(crate) fn same_len(what: &str, lens: &[usize]) -> Result<(), IrError> {
     if lens.windows(2).all(|w| w[0] == w[1]) {
         Ok(())
     } else {
@@ -222,7 +225,11 @@ fn unique(what: &'static str, names: &[String]) -> Result<(), IrError> {
     }
 }
 
-fn check_index(what: impl FnOnce() -> String, index: u32, len: usize) -> Result<(), IrError> {
+pub(crate) fn check_index(
+    what: impl FnOnce() -> String,
+    index: u32,
+    len: usize,
+) -> Result<(), IrError> {
     if (index as usize) < len {
         Ok(())
     } else {

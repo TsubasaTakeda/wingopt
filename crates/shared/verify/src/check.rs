@@ -1,4 +1,4 @@
-//! 検証の本体 [`check`]。変数の上下限・整数性・線形制約を 1 回ずつ走査する。
+//! 検証の本体 [`check`]。変数の上下限・整数性・線形制約を 1 回ずつ走査し、線形以外の制約は `global.rs` で評価する。
 //!
 //! 関連:`tolerance.rs`(許容誤差)、`report.rs`(結果)。
 
@@ -7,6 +7,7 @@ use std::time::Instant;
 
 use wingopt_ir::{ConstraintRef, Model, Solution, VarId, VarKind, Violation, ViolationKind};
 
+use crate::global::check_global;
 use crate::{Tolerances, VerificationReport};
 
 /// 検証を始められないときのエラー。
@@ -58,6 +59,7 @@ pub fn check(
     let mut violations = Vec::new();
     check_variables(model, solution, tol, &mut violations);
     check_constraints(model, solution, tol, &mut violations);
+    check_global(model, &solution.values, tol, &mut violations);
     Ok(VerificationReport {
         violations,
         elapsed_secs: start.elapsed().as_secs_f64(),

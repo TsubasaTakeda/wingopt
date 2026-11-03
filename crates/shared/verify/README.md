@@ -10,8 +10,10 @@
 | `Cargo.toml` | クレート定義 |
 | `src/lib.rs` | クレートの説明と公開項目 |
 | `src/check.rs` | 検証の本体 `check` |
+| `src/global.rs` | 線形以外の制約(大域制約・論理制約・スケジューリング)の検証 |
 | `src/report.rs` | 検証結果(違反と検証時間) |
 | `src/tolerance.rs` | 許容誤差 |
 | `tests/check.rs` | 手計算できるモデルでのテスト |
+| `tests/global.rs` | 線形以外の制約の違反と違反量のテスト |
 
 検証モード(off / final / all)の使い分けは [docs/book/src/python/config-and-log.md](../../../docs/book/src/python/config-and-log.md) を参照してください。

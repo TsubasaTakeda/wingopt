@@ -56,14 +56,15 @@ ID の定義は `crates/formats/src/ids.rs` の 1 か所だけです。
 | 6 | `names` | 任意 | 実装済み(名前の表が無いモデルでは書かない) |
 | 16 | `quadratic_objective` | 必須 | 予約 |
 | 17 | `quadratic_constraints` | 必須 | 予約 |
-| 18 | `indicator` | 必須 | 予約 |
+| 18 | `indicator` | 必須 | 実装済み(IR スキーマ版 3 から。版 2 のファイルには無く、空の表として読む) |
 | 19 | `sos` | 必須 | 予約 |
-| 20 | `global_constraints` | 必須 | 予約(alldifferent・element・table・cumulative など) |
+| 20 | `global_constraints` | 必須 | 実装済み(IR スキーマ版 3 から。all_different・element・table・節) |
 | 21 | `domains` | 必須 | 予約(穴あきの整数ドメイン) |
+| 22 | `scheduling` | 必須 | 実装済み(IR スキーマ版 3 から。区間・no_overlap・cumulative) |
 | 32 | `initial_solution` | 任意 | 予約 |
 | 33 | `branching_priority` | 任意 | 予約 |
 
-16〜31 は解の意味を変える情報(必須)、32 以降はヒント(任意)に使います。
+16〜31 は解の意味を変える情報(必須)、32 以降はヒント(任意)に使います。版 3 で足したセクションの列 ID は、表ごとに 10 刻みで分けています(定義は `crates/formats/src/sections/global.rs`)。
 
 ### 符号化 ID と列の前処理
 
@@ -90,4 +91,4 @@ ID の定義は `crates/formats/src/ids.rs` の 1 か所だけです。
 
 ## コンテナ版 1
 
-コンテナ版 1(ヘッダ 24 バイト、モデル全体の JSON を 1 セクションに持つ)は読み込みだけに対応し、IR v2 に変換します。書き出しはしません。
+コンテナ版 1(ヘッダ 24 バイト、モデル全体の JSON を 1 セクションに持つ)は読み込みだけに対応し、IR v3 に変換します。書き出しはしません。

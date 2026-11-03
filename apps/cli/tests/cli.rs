@@ -8,7 +8,7 @@ use std::process::{Command, Output};
 
 const GOLDEN: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../crates/formats/tests/golden/v2/small"
+    "/../../crates/formats/tests/golden/v3/small"
 );
 const GOLDEN_V1: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
