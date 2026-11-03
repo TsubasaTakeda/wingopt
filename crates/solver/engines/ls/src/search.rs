@@ -13,7 +13,9 @@ use crate::compile::Problem;
 use crate::params::LsConfig;
 use crate::rng::Rng;
 use crate::state::{Change, State};
-use crate::tolerance::{FULL_SCAN_WIDTH, RANDOM_CANDIDATES, STOP_CHECK_INTERVAL, SWAP_PAIRS};
+use crate::tolerance::{
+    FULL_SCAN_WIDTH, RANDOM_CANDIDATES, STOP_CHECK_INTERVAL, STUCK_LIMIT, SWAP_PAIRS,
+};
 use crate::violation::Constraint;
 
 /// 探索の終わり方。
@@ -72,6 +74,8 @@ pub(crate) fn search(
     let mut rng = Rng::new(seed);
     let mut incumbent = None;
     let mut it = 0;
+    // 手を打たずに重みだけ増やした局所最小が続いた回数
+    let mut stuck = 0;
     let end = loop {
         if it % STOP_CHECK_INTERVAL == 0 {
             if stop.is_stopped() {
@@ -91,10 +95,18 @@ pub(crate) fn search(
                 value: objective.as_ref().map_or(0.0, |o| o.value(&s.x)),
             };
             on_incumbent(&found, it);
-            let limit = objective.as_ref().map(|o| o.improving_limit(found.value));
+            // 目的の下界に達していれば、それより良い解は無いので最適として終える
+            let limit = objective
+                .as_ref()
+                .filter(|o| !o.cannot_improve(found.value))
+                .map(|o| o.improving_limit(found.value));
             incumbent = Some(found);
             match (objective_row, limit) {
-                (Some(row), Some(limit)) => s.tighten(row, limit),
+                // 新しい目標では違反の形が変わるので、前の目標で学んだ重みを捨てる
+                (Some(row), Some(limit)) => {
+                    s.weight.fill(1.0);
+                    s.tighten(row, limit);
+                }
                 _ => break End::Completed,
             }
             continue;
@@ -107,14 +119,21 @@ pub(crate) fn search(
             continue;
         }
         match best_move(&mut s, &vars, it, &mut rng) {
-            Some(m) if m.change.weighted < 0.0 => s.apply(&m.changes, it),
+            Some(m) if m.change.weighted < 0.0 => {
+                stuck = 0;
+                s.apply(&m.changes, it);
+            }
             best if config.weighting => {
-                // 局所最小:違反している制約の重みを増やす。違反量の和が減る横ばいの手なら打つ
+                // 局所最小:違反している制約の重みを増やし、横ばいの手(重み付きの和が増えない)なら打つ。
+                // 違反している制約が全てなら重みの比は変わらず同じ点に留まるので、留まりが続いたら
+                // タブーでない最良の手を、悪くなっても打つ
                 for k in 0..s.violated.len() {
                     let v = s.violated[k];
                     s.weight[v] += 1.0;
                 }
-                if let Some(m) = best.filter(|m| m.change.weighted <= 0.0 && m.change.raw < 0.0) {
+                stuck += 1;
+                if let Some(m) = best.filter(|m| m.change.weighted <= 0.0 || stuck > STUCK_LIMIT) {
+                    stuck = 0;
                     s.apply(&m.changes, it);
                 }
             }

@@ -3,7 +3,8 @@
 //! 手は「変数と値の組の列」で表し、[`State::evaluate`] で重み付きの和の変化を測り、[`State::apply`] で打つ。
 //! 決まる変数(`y = Σ a x + c`)は入力が変わるたびに計算し直す。関連:`search.rs`(手を選ぶ側)、`compile.rs`。
 
-use crate::compile::Definition;
+use crate::defined::Definition;
+use crate::incremental::Incremental;
 use crate::tolerance::TABU_TENURE;
 use crate::violation::Constraint;
 
@@ -19,6 +20,8 @@ pub(crate) struct State {
     watch: Vec<Vec<usize>>,
     pub(crate) x: Vec<i64>,
     violation: Vec<f64>,
+    /// 違反量の差分の計算(`all_different` と線形制約)。他の制約は `None`(毎回数え直す)。
+    incremental: Vec<Option<Incremental>>,
     pub(crate) weight: Vec<f64>,
     /// 違反している制約(順不同)と、制約 → その中の位置。
     pub(crate) violated: Vec<usize>,
@@ -58,7 +61,7 @@ impl State {
         }
         let mut dependents = vec![Vec::new(); n];
         for (y, def) in defined.iter().enumerate() {
-            for &(v, _) in def.iter().flat_map(|d| &d.terms) {
+            for v in def.iter().flat_map(Definition::inputs) {
                 dependents[v].push(y);
             }
         }
@@ -70,6 +73,10 @@ impl State {
             }
         }
         let violation: Vec<f64> = constraints.iter().map(|c| c.violation(&x)).collect();
+        let incremental = constraints
+            .iter()
+            .map(|c| Incremental::new(c, &x))
+            .collect();
         let m = constraints.len();
         let mut s = Self {
             bounds,
@@ -79,6 +86,7 @@ impl State {
             watch,
             x,
             violation,
+            incremental,
             weight: vec![1.0; m],
             violated: Vec::new(),
             position: vec![None; m],
@@ -101,7 +109,7 @@ impl State {
         let mut out = Vec::with_capacity(vars.len());
         for &v in vars {
             match &self.defined[v] {
-                Some(d) => out.extend(d.terms.iter().map(|&(u, _)| u)),
+                Some(d) => out.extend(d.inputs()),
                 None => out.push(v),
             }
         }
@@ -132,7 +140,14 @@ impl State {
             raw: 0.0,
         };
         for c in affected {
-            let diff = self.constraints[c].violation(&self.x) - self.violation[c];
+            let diff = match self.incremental[c].as_mut() {
+                Some(inc) => {
+                    let diff = inc.change(&self.constraints[c], &saved, &self.x, self.violation[c]);
+                    inc.undo(&saved, &self.x);
+                    diff
+                }
+                None => self.constraints[c].violation(&self.x) - self.violation[c],
+            };
             change.weighted += self.weight[c] * diff;
             change.raw += diff;
         }
@@ -145,9 +160,23 @@ impl State {
     /// 手 `moves` を打つ。動かした変数は反復 `it` から `TABU_TENURE` の間タブーにする。
     pub(crate) fn apply(&mut self, moves: &[(usize, i64)], it: u64) {
         let touched = self.touched(moves);
+        let saved: Vec<(usize, i64)> = touched.iter().map(|&v| (v, self.x[v])).collect();
         self.set(moves);
         for c in self.affected(&touched) {
-            self.refresh(c);
+            match self.incremental[c].as_mut() {
+                // 値ごとの数は差分で動かし、線形制約は値を計算し直す
+                Some(inc) if inc.is_counting() => {
+                    let diff = inc.change(&self.constraints[c], &saved, &self.x, self.violation[c]);
+                    self.total += diff;
+                    self.violation[c] += diff;
+                    self.mark(c);
+                }
+                Some(inc) => {
+                    inc.settle(&self.constraints[c], &self.x);
+                    self.refresh(c);
+                }
+                None => self.refresh(c),
+            }
         }
         for &(v, _) in moves {
             self.tabu_until[v] = it + TABU_TENURE;

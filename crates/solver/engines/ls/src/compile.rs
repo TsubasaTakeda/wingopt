@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 
 use wingopt_ir::{GroupId, IntervalId, Literal, Model, Sense, VarId};
 
+use crate::defined::{Definition, find_definitions};
 use crate::num::{to_f64, to_i64};
 use crate::tolerance::{IMPROVEMENT, UNBOUNDED_LIMIT};
 use crate::violation::{Constraint, Lit, Task};
@@ -21,21 +22,6 @@ pub(crate) struct Problem {
     pub(crate) objective: Option<Objective>,
 }
 
-/// 決まる変数の定義 `y = Σ a_j x_j + constant`(係数と定数項は整数、入力は決まる変数でない)。
-#[derive(Debug, Clone)]
-pub(crate) struct Definition {
-    pub(crate) terms: Vec<(usize, f64)>,
-    constant: f64,
-}
-
-impl Definition {
-    /// 入力の値から決まる値。
-    pub(crate) fn value(&self, x: &[i64]) -> i64 {
-        let sum: f64 = self.terms.iter().map(|&(v, a)| a * to_f64(x[v])).sum();
-        to_i64((sum + self.constant).round())
-    }
-}
-
 /// 最小化の向きに揃えた目的 `Σ c_j x_j + constant`。
 pub(crate) struct Objective {
     pub(crate) terms: Vec<(usize, f64)>,
@@ -43,6 +29,8 @@ pub(crate) struct Objective {
     /// 元の向きの値 = `sign` × 最小化の向きの値。
     pub(crate) sign: f64,
     integral: bool,
+    /// 目的(定数項を除く)の下界:項ごとに変数の上下限の良い側を取った和。
+    lower: f64,
 }
 
 impl Objective {
@@ -50,6 +38,16 @@ impl Objective {
     pub(crate) fn value(&self, x: &[i64]) -> f64 {
         let sum: f64 = self.terms.iter().map(|&(v, c)| c * to_f64(x[v])).sum();
         sum + self.constant
+    }
+
+    /// 暫定値 `value` より良い解が無いと分かるか(改善の上限が目的の下界を下回る)。
+    pub(crate) fn cannot_improve(&self, value: f64) -> bool {
+        let target = value - self.constant;
+        if self.integral {
+            target - 1.0 < self.lower
+        } else {
+            target <= self.lower + IMPROVEMENT * (1.0 + self.lower.abs())
+        }
     }
 
     /// 暫定値 `value` より良い解の目的(定数項を除く)の上限。係数が全て整数なら 1 刻み。
@@ -144,94 +142,17 @@ pub(crate) fn compile(model: &Model) -> Result<Problem, EmptyDomain> {
         });
     }
     let defined = find_definitions(&bounds, &mut out);
+    let objective = objective(model, &bounds);
     Ok(Problem {
         bounds,
         constraints: out,
         defined,
-        objective: objective(model),
+        objective,
     })
 }
 
-/// 線形の等式 `y − Σ a_j x_j = c` のうち、y が決まる変数にできるものを探し、その等式を `constraints` から外す。
-///
-/// y は係数 ±1(番号の大きい方を優先。モデラーの補助の変数は後から作られる)、入力は決まる変数でなく、
-/// y は他の定義の入力でなく、入力の範囲から決まる y の範囲が y の上下限に収まること。
-fn find_definitions(
-    bounds: &[(i64, i64)],
-    constraints: &mut Vec<Constraint>,
-) -> Vec<Option<Definition>> {
-    let mut defined: Vec<Option<Definition>> = vec![None; bounds.len()];
-    let mut is_input = vec![false; bounds.len()];
-    let mut keep = Vec::with_capacity(constraints.len());
-    for c in constraints.drain(..) {
-        match definition(&c, bounds, &defined, &is_input) {
-            Some((y, def)) => {
-                for &(v, _) in &def.terms {
-                    is_input[v] = true;
-                }
-                defined[y] = Some(def);
-            }
-            None => keep.push(c),
-        }
-    }
-    *constraints = keep;
-    defined
-}
-
-fn definition(
-    c: &Constraint,
-    bounds: &[(i64, i64)],
-    defined: &[Option<Definition>],
-    is_input: &[bool],
-) -> Option<(usize, Definition)> {
-    let Constraint::Linear {
-        terms,
-        lower,
-        upper,
-    } = c
-    else {
-        return None;
-    };
-    if lower.total_cmp(upper).is_ne() || !lower.is_finite() || lower.fract() != 0.0 {
-        return None;
-    }
-    for &(y, a) in terms.iter().rev() {
-        if a.abs().total_cmp(&1.0).is_ne() || defined[y].is_some() || is_input[y] {
-            continue;
-        }
-        let inputs: Vec<(usize, f64)> = terms
-            .iter()
-            .filter(|&&(v, _)| v != y)
-            .map(|&(v, b)| (v, -b / a))
-            .collect();
-        if inputs
-            .iter()
-            .any(|&(v, b)| defined[v].is_some() || b.fract() != 0.0)
-        {
-            continue;
-        }
-        let constant = lower / a;
-        let (mut lo, mut hi) = (constant, constant);
-        for &(v, b) in &inputs {
-            let (l, u) = (b * to_f64(bounds[v].0), b * to_f64(bounds[v].1));
-            lo += l.min(u);
-            hi += l.max(u);
-        }
-        if lo >= to_f64(bounds[y].0) && hi <= to_f64(bounds[y].1) {
-            return Some((
-                y,
-                Definition {
-                    terms: inputs,
-                    constant,
-                },
-            ));
-        }
-    }
-    None
-}
-
 /// 目的のレベル(1 つだけ)を、最小化の向きの 1 本の線形式にまとめる。
-fn objective(model: &Model) -> Option<Objective> {
+fn objective(model: &Model, bounds: &[(i64, i64)]) -> Option<Objective> {
     let obj = &model.objective;
     let level = obj.levels.first()?;
     let sign = if obj.sense == Sense::Maximize {
@@ -250,11 +171,17 @@ fn objective(model: &Model) -> Option<Objective> {
     }
     let terms: Vec<(usize, f64)> = coef.into_iter().filter(|&(_, c)| c != 0.0).collect();
     let integral = terms.iter().all(|&(_, c)| c.fract() == 0.0);
+    // 項ごとに上下限の良い側を取った和(どの解の目的もこれ以上)
+    let lower = terms
+        .iter()
+        .map(|&(v, c)| (c * to_f64(bounds[v].0)).min(c * to_f64(bounds[v].1)))
+        .sum();
     Some(Objective {
         terms,
         constant,
         sign,
         integral,
+        lower,
     })
 }
 

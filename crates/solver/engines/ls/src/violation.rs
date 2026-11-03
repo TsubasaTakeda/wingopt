@@ -165,6 +165,11 @@ impl Constraint {
 
 fn linear(terms: &[(usize, f64)], lower: f64, upper: f64, x: &[i64]) -> f64 {
     let value: f64 = terms.iter().map(|&(v, a)| a * to_f64(x[v])).sum();
+    linear_amount(value, lower, upper)
+}
+
+/// `Σ a x = value` の線形制約 `[lower, upper]` の違反量(丸め程度のはみ出しは 0)。
+pub(crate) fn linear_amount(value: f64, lower: f64, upper: f64) -> f64 {
     let amount = (lower - value).max(value - upper).max(0.0);
     if amount <= LINEAR_SLACK * (1.0 + value.abs()) {
         0.0

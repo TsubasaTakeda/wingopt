@@ -221,3 +221,51 @@ fn every_constraint_kind_is_satisfied_by_the_returned_solution() {
         assert_eq!(outcome.status, Status::Optimal, "seed {seed}");
     }
 }
+
+#[test]
+fn constant_objective_stops_at_its_lower_bound() {
+    // 費用が全て 0 の目的は、最初の解で下界(0)に達するので、反復の上限を待たずに最適で終える
+    let mut m = queens(8);
+    m.objective.terms.push("obj", [], 0.0).unwrap();
+    m.objective.levels.push(ObjectiveLevel {
+        weights: vec![(TermId(0), 1.0)],
+    });
+    let (outcome, _) = solve(&m, &[], 0);
+    assert_eq!(outcome.status, Status::Optimal);
+    assert_eq!(outcome.termination, Termination::Completed);
+    assert!(outcome.stats.work < 100_000);
+    assert_eq!(outcome.levels[0].bound, Some(0.0));
+}
+
+#[test]
+fn costs_looked_up_from_tables_reach_feasible_placements() {
+    // 費用付きの 6 クイーン:行 i の費用 c_i は table [q_i, c_i](モデラーが定数の配列の element から作る形)。
+    // c_i は q_i から表引きで決まるので、q_i を動かしても table は崩れない
+    let n = 6;
+    let mut m = queens(n);
+    let g = m.groups.push("cost").unwrap();
+    let mut terms = Vec::new();
+    for i in 0..n {
+        let cost = m.vars.push(VarKind::Integer, 0.0, 9.0).unwrap();
+        let row = VarId(i);
+        let tuples: Vec<[f64; 2]> = (0..n)
+            .map(|j| [f64::from(j), f64::from((i * 7 + j * 3) % 10)])
+            .collect();
+        m.global.table.push(g, [row, cost], tuples).unwrap();
+        terms.push((cost, 1.0));
+    }
+    m.objective.terms.push("cost", terms, 0.0).unwrap();
+    m.objective.levels.push(ObjectiveLevel {
+        weights: vec![(TermId(0), 1.0)],
+    });
+    for weighting in [true, false] {
+        for seed in 0..4 {
+            let params = [
+                ("ls.weighting", ParamValue::Feature(weighting)),
+                ("ls.iterations", ParamValue::Int(5_000)),
+            ];
+            let (outcome, _) = solve(&m, &params, seed);
+            assert_eq!(outcome.status, Status::Feasible, "{weighting} {seed}");
+        }
+    }
+}

@@ -127,10 +127,17 @@ impl Solver for LsSolver {
             solution: found.incumbent.map(|inc| Solution {
                 values: inc.values.into_iter().map(to_f64).collect(),
             }),
-            levels: if value.is_some() {
-                level(value)
-            } else {
-                Vec::new()
+            // 最適で終えたとき(目的の下界に達した)は、暫定値が限界でもある
+            levels: match (value, status) {
+                (Some(_), Status::Optimal) => {
+                    let mut levels = level(value);
+                    for l in &mut levels {
+                        l.bound = l.value;
+                    }
+                    levels
+                }
+                (Some(_), _) => level(value),
+                (None, _) => Vec::new(),
             },
             stats: SolveStats {
                 work: found.iterations,

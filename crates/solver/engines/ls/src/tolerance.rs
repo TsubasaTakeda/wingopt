@@ -25,3 +25,9 @@ pub(crate) const STOP_CHECK_INTERVAL: u64 = 256;
 
 /// 1 反復で試す、2 つの変数の値の入れ替えの数の上限。
 pub(crate) const SWAP_PAIRS: usize = 32;
+
+/// 表引きで決める変数の、入力の幅(上限 − 下限 + 1)の上限。広い入力の表は作らない(table のまま扱う)。
+pub(crate) const LOOKUP_MAX_WIDTH: usize = 4096;
+
+/// 重みを増やしても手を打てない局所最小がこれを超えて続いたら、悪くなる手でも打つ(`ls.weighting`)。
+pub(crate) const STUCK_LIMIT: u32 = 10;

@@ -4,6 +4,9 @@
 //! 依存ルール:`wingopt-ir` と `wingopt-solver-api` だけに依存し、他のエンジンには依存しない。I/O は行わない。
 
 mod compile;
+mod counts;
+mod defined;
+mod incremental;
 mod num;
 mod params;
 mod rng;

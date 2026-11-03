@@ -23,9 +23,12 @@ flowchart LR
 | `src/lib.rs` | クレートの説明と公開項目 |
 | `src/params.rs` | パラメータの宣言と解釈(`LsConfig`) |
 | `src/solver.rs` | ファクトリ(ID `wingopt.ls`)と Solver の実装(IR → 探索 → 結果とイベント) |
-| `src/compile.rs` | IR を制約・決まる変数(線形の等式から見つける)・最小化の向きの目的にする |
+| `src/compile.rs` | IR を制約と最小化の向きの目的(目的の下界を含む)にする |
+| `src/defined.rs` | 決まる変数(線形の等式・2 列の table の表引き)を見つける |
 | `src/violation.rs` | 制約と違反量 |
 | `src/state.rs` | 探索の状態(値・違反量・重み・違反している制約の集まり・タブー)と手の評価・打ち方 |
+| `src/incremental.rs` | 違反量の差分の計算(`all_different` の値ごとの数・線形制約の値) |
+| `src/counts.rs` | `all_different` の値ごとの数と、値を 1 つ変えたときの違反量の変化 |
 | `src/search.rs` | 1 反復(制約の選び方・値の変更と入れ替え・局所最小・暫定解) |
 | `src/rng.rs` | 再現できる擬似乱数(xorshift64) |
 | `src/num.rs` | 整数の値と `f64` の変換 |
