@@ -313,6 +313,7 @@ fn factory_declares_integer_capabilities_and_node_selection() {
         "mip.branching",
         "mip.rounding",
         "mip.objective_integrality",
+        "mip.propagation",
     ]
     .into_iter()
     .chain(lp_ids)

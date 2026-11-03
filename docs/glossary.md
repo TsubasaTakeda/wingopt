@@ -69,6 +69,7 @@ wingopt のドキュメント・コード・図で使う用語の正本です。
 | 目的値の整数性 | 整数変数の費用が全て整数で連続変数の費用が 0 のとき、目的値が「定数項 + 整数」に限られる性質。限界の切り上げに使う | `mip.objective_integrality`、`bound.rs` | 目的の整数化 |
 | 枢軸行 | 基底逆行列の行 r と係数行列の積 $\alpha_{r\cdot} = (B^{-1})_{r\cdot} \bar A$ | `pivot_row` | ピボット行 |
 | 行の取りうる範囲 | 変数の上下限の範囲で、行の値が取りうる最小と最大 $[L_i, U_i]$ | `activity` | 活動範囲 |
+| 上下限の伝播 | MIP のノードで、行の取りうる範囲から変数の上下限を詰めること。範囲が空になればノードを捨てる | `mip.propagation`、`mip/src/propagate.rs` | domain propagation・bound tightening(presolve の同名の規則と区別する) |
 | 分枝限定法 | 整数条件を外した LP を解き、整数でない変数で問題を 2 つに分け、限界で調べなくてよい部分を捨てる MIP のアルゴリズム | `wingopt.mip`、`branch.rs` | 分岐限定法(漢字を揃える)、全探索 |
 | LP 緩和 | MIP の整数条件を外した LP。その最適値は部分問題の下界(最小化) | `branch.rs` の `relaxation` | 連続緩和(同じ意味だが表記を揃える) |
 | ノード | 分枝限定法の探索木の部分問題。変数の上下限で表す | `branch.rs` の `Node` | 子問題、サブ問題 |

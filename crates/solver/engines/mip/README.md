@@ -1,6 +1,6 @@
 # wingopt-solver-mip
 
-MIP エンジンです。整数・0-1 変数を含む線形の問題を、分枝限定法で解きます。次に調べるノードは `mip.node_selection` で深さ優先(ベース)・最良優先・hybrid(発展形、既定)から選べます。各ノードの LP 緩和は wingopt-solver-lp を IR を経由せずに呼んで解きます(ADR 0011)。`mip.warm_start`(既定は on)なら、親の最適基底から双対単体法で解き直します(`solve_lp_from`、ADR 0015)。分枝変数の選び方(`mip.branching`)・丸め(`mip.rounding`)・目的値の整数性による限定(`mip.objective_integrality`)も選べます。ID は `wingopt.mip`。
+MIP エンジンです。整数・0-1 変数を含む線形の問題を、分枝限定法で解きます。次に調べるノードは `mip.node_selection` で深さ優先(ベース)・最良優先・hybrid(発展形、既定)から選べます。各ノードの LP 緩和は wingopt-solver-lp を IR を経由せずに呼んで解きます(ADR 0011)。`mip.warm_start`(既定は on)なら、親の最適基底から双対単体法で解き直します(`solve_lp_from`、ADR 0015)。分枝変数の選び方(`mip.branching`)・丸め(`mip.rounding`)・目的値の整数性による限定(`mip.objective_integrality`)・ノードの上下限の伝播(`mip.propagation`)も選べます。ID は `wingopt.mip`。
 
 - 依存してよい先:wingopt-ir、wingopt-solver-api、wingopt-solver-lp(LP 緩和のため)。
 - 依存してはいけない先:他のエンジン・modeler・formats・verify・apps・bindings。
@@ -25,7 +25,8 @@ flowchart LR
 | `src/branch.rs` | 分枝限定法の探索(ノードの選び方・子ノードの解き直し・分枝変数の選び方・枝刈り・暫定解) |
 | `src/heuristic.rs` | 丸めのヒューリスティック(丸めた点が実行可能か確かめる) |
 | `src/bound.rs` | 目的値の整数性による限界の切り上げ(`mip.objective_integrality`) |
+| `src/propagate.rs` | ノードの上下限の伝播(行の取りうる範囲から上下限を詰める。暫定値より良い解の条件も目的の行として使う) |
 | `src/implied.rs` | 暗黙の整数変数の検出(目的値の整数性の判定に数える) |
 | `src/tolerance.rs` | 整数性・枝刈り・丸めの許容誤差 |
 | `tests/conformance.rs` | 手計算できる問題集・イベント・中断・Capability のテスト |
-| `tests/random.rs` | 生成した小さな整数計画を全列挙と突き合わせるテスト(ノードの選び方・解き直し・分枝変数・丸め・目的値の整数性の効果テストを含む) |
+| `tests/random.rs` | 生成した小さな整数計画を全列挙と突き合わせるテスト(ノードの選び方・解き直し・分枝変数・丸め・目的値の整数性・伝播の効果テストを含む) |

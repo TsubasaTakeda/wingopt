@@ -9,6 +9,7 @@ mod branch;
 mod heuristic;
 mod implied;
 mod params;
+mod propagate;
 mod solver;
 mod tolerance;
 

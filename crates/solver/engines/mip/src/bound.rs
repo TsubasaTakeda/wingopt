@@ -30,6 +30,14 @@ impl BoundRounding {
         }
     }
 
+    /// 暫定値 `incumbent` より良い解の目的値(最小化の向き)が取りうる最大。目的値が整数の刻みなら 1 つ下の刻み。
+    pub(crate) fn improving_limit(self, incumbent: f64) -> f64 {
+        match self.offset {
+            Some(_) => incumbent - 1.0 + BOUND_ROUNDING,
+            None => incumbent,
+        }
+    }
+
     /// 限界 `bound`(最小化の向き)を強めた値。無効なら、そのまま返す。
     pub(crate) fn tighten(self, bound: f64) -> f64 {
         match self.offset {

@@ -94,8 +94,8 @@ fn enumerate(p: &Problem) -> f64 {
     }
 }
 
-/// 設定:ノードの選び方 `rule`・解き直し `warm` に加え、`extra` の工夫(分枝変数の選び方・丸め)。工夫を
-/// 指定しなければベース(first・丸めなし・目的値の整数性なし)。
+/// 設定:ノードの選び方 `rule`・解き直し `warm` に加え、`extra` の工夫(分枝変数の選び方・丸めなど)。工夫を
+/// 指定しなければベース(first・丸めなし・目的値の整数性なし・伝播なし)。
 fn options_with(rule: &str, warm: bool, extra: &[(&str, ParamValue)]) -> SolveOptions {
     let mut raw = BTreeMap::from([
         (
@@ -112,6 +112,7 @@ fn options_with(rule: &str, warm: bool, extra: &[(&str, ParamValue)]) -> SolveOp
             "mip.objective_integrality".to_owned(),
             ParamValue::Feature(false),
         ),
+        ("mip.propagation".to_owned(), ParamValue::Feature(false)),
     ]);
     for (k, v) in extra {
         raw.insert((*k).to_owned(), v.clone());
@@ -363,5 +364,62 @@ fn implied_integer_max_load_rounds_the_bound() {
     assert!(
         rounded_up < plain,
         "暗黙の整数で限界を切り上げてもノードが減らない: {rounded_up} / {plain}"
+    );
+}
+
+/// 効果テスト:ノードの上下限の伝播を使っても全列挙と一致し、LP を解くノードが減る(生成した整数計画と、
+/// 目的の行から最大の積載量の上限が伝わる箱詰め)。
+#[test]
+fn propagation_matches_enumeration_with_fewer_nodes() {
+    let on = [("mip.propagation", ParamValue::Feature(true))];
+    let integrality = [("mip.objective_integrality", ParamValue::Feature(true))];
+    let both = [integrality[0].clone(), on[0].clone()];
+    let mut cases: Vec<(String, Model, f64)> = (1..=40u64)
+        .map(|seed| {
+            let rows = 1 + usize::try_from(seed % 4).unwrap();
+            let cols = 2 + usize::try_from(seed % 4).unwrap();
+            let problem = random_problem(seed, rows, cols);
+            (
+                format!("seed {seed}"),
+                to_model(&problem),
+                enumerate(&problem),
+            )
+        })
+        .collect();
+    for seed in 1..=6u64 {
+        let mut rng = Rng(seed.wrapping_mul(0xD1B5_4A32_D192_ED03) | 1);
+        let sizes: Vec<f64> = (0..7).map(|_| rng.int(3, 12)).collect();
+        let label = format!("max load {seed}");
+        cases.push((label, max_load_model(&sizes, 3), min_max_load(&sizes, 3)));
+    }
+    let (mut plain, mut propagated) = (0u64, 0u64);
+    for (label, model, expected) in &cases {
+        // 箱詰めは目的値の整数性も使う(暫定値 − 1 の上限が、目的の行から積載量の行へ伝わる)
+        let max_load = label.starts_with("max load");
+        let runs: [(&[(&str, ParamValue)], &mut u64); 2] = if max_load {
+            [(&integrality, &mut plain), (&both, &mut propagated)]
+        } else {
+            [(&[], &mut plain), (&on, &mut propagated)]
+        };
+        for (extra, total) in runs {
+            let options = options_with("best_first", true, extra);
+            let mut solver = MipFactory.create(options).unwrap();
+            let out = solver.solve(
+                model,
+                &mut RecordingObserver::default(),
+                &StopToken::default(),
+            );
+            assert_eq!(out.status, Status::Optimal, "{label}/{extra:?}: {out:?}");
+            let got = out.levels[0].value.unwrap();
+            assert!(
+                (got - expected).abs() <= TOL,
+                "{label}/{extra:?}: {got} != {expected}"
+            );
+            *total += out.stats.nodes.unwrap();
+        }
+    }
+    assert!(
+        propagated < plain,
+        "上下限の伝播でノードが減らない: {propagated} / {plain}"
     );
 }

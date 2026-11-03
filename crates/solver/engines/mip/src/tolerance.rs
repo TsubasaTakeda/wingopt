@@ -14,5 +14,12 @@ pub(crate) const OBJECTIVE_INTEGRALITY: f64 = 1e-9;
 /// 限界を切り上げる前に引く量:LP 緩和の丸めの誤差(例:5.0000001)で、整数の限界を 1 つ上げてしまわないため。
 pub(crate) const BOUND_ROUNDING: f64 = 1e-6;
 
+/// 上下限の伝播の許容誤差(相対):行の取りうる範囲が上下限からこれだけ外れたら実行不能とみなし、連続変数の詰めた上下限もこれだけ
+/// 緩める(丸めの誤差で LP 緩和が解けなくならないため)。
+pub(crate) const PROPAGATION_FEASIBILITY: f64 = 1e-7;
+
+/// 上下限の伝播で、連続変数の上下限を詰める最小の幅(相対)。これより小さな変化は捨てる(少しずつ詰まり続けるのを防ぐ)。
+pub(crate) const PROPAGATION_MIN_CHANGE: f64 = 1e-3;
+
 /// 丸めた点が上下限と制約を満たすかの許容誤差(相対):`v ≥ l − ε (1 + |l|)` など。
 pub(crate) const ROUNDING_FEASIBILITY: f64 = 1e-9;

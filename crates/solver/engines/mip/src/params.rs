@@ -21,6 +21,8 @@ pub(crate) const BRANCHING: &str = "mip.branching";
 pub(crate) const ROUNDING: &str = "mip.rounding";
 /// 目的値の整数性で限界を切り上げるか。
 pub(crate) const OBJECTIVE_INTEGRALITY: &str = "mip.objective_integrality";
+/// ノードの上下限の伝播を使うか。
+pub(crate) const PROPAGATION: &str = "mip.propagation";
 
 /// MIP エンジンが受け付ける全てのパラメータ:MIP の [`PARAMS`] と、LP 緩和に渡す LP のパラメータ(ADR 0021)。
 pub(crate) static ACCEPTED: LazyLock<Vec<ParamSpec>> = LazyLock::new(|| {
@@ -32,7 +34,7 @@ pub(crate) static ACCEPTED: LazyLock<Vec<ParamSpec>> = LazyLock::new(|| {
 });
 
 /// MIP エンジンのパラメータ。
-pub static PARAMS: [ParamSpec; 5] = [
+pub static PARAMS: [ParamSpec; 6] = [
     ParamSpec {
         id: NODE_SELECTION,
         kind: ParamKind::Enum {
@@ -84,6 +86,15 @@ pub static PARAMS: [ParamSpec; 5] = [
         since: "0.0.0",
         stability: Stability::Experimental,
     },
+    ParamSpec {
+        id: PROPAGATION,
+        kind: ParamKind::Feature,
+        default: ParamValue::Feature(true),
+        summary: "ノードの上下限の伝播:行の取りうる範囲から変数の上下限を詰め、LP を解く前に実行不能なノードを捨てる",
+        doc: "off なら上下限は分枝で変えたものだけ(ベース)。on なら各ノードで LP を解く前に、分枝した変数を含む行から          上下限を詰める(整数変数は整数に丸める)。暫定解があれば「暫定値より良い」を目的の行として加える。",
+        since: "0.0.0",
+        stability: Stability::Experimental,
+    },
 ];
 
 /// 次に調べるノードの選び方。
@@ -106,6 +117,15 @@ pub(crate) enum Branching {
     MostFractional,
 }
 
+/// 限定(枝刈り)を強める工夫。
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Pruning {
+    /// 目的値の整数性で限界を切り上げる(`mip.objective_integrality`)。
+    pub(crate) objective_integrality: bool,
+    /// ノードの上下限の伝播(`mip.propagation`)。
+    pub(crate) propagation: bool,
+}
+
 /// 解釈済みの設定。
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct MipConfig {
@@ -113,7 +133,7 @@ pub(crate) struct MipConfig {
     pub(crate) warm_start: bool,
     pub(crate) branching: Branching,
     pub(crate) rounding: bool,
-    pub(crate) objective_integrality: bool,
+    pub(crate) pruning: Pruning,
     /// LP 緩和の解き方(`lp.*` のパラメータ。解き直しでは presolve を切る)。
     pub(crate) lp: LpConfig,
 }
@@ -149,7 +169,10 @@ impl MipConfig {
                 warm_start: params.feature(WARM_START).unwrap_or(true),
                 branching,
                 rounding: params.feature(ROUNDING).unwrap_or(true),
-                objective_integrality: params.feature(OBJECTIVE_INTEGRALITY).unwrap_or(true),
+                pruning: Pruning {
+                    objective_integrality: params.feature(OBJECTIVE_INTEGRALITY).unwrap_or(true),
+                    propagation: params.feature(PROPAGATION).unwrap_or(true),
+                },
                 lp,
             },
             resolved.into_iter().chain(lp_resolved).collect(),

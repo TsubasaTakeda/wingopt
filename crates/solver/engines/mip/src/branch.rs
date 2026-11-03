@@ -16,6 +16,7 @@ use wingopt_solver_lp::{LpBasis, LpData, LpStatus, solve_lp_from};
 use crate::bound::BoundRounding;
 use crate::heuristic::{round_to_feasible, rounded};
 use crate::params::{Branching, MipConfig, NodeSelection};
+use crate::propagate::Propagator;
 use crate::tolerance::{INTEGRALITY, PRUNE};
 
 /// 探索の終わり方。
@@ -60,6 +61,8 @@ struct Node {
     bound: f64,
     /// 親の LP 緩和の最適基底(解き直しの開始点。2 つの子で共有する)。
     basis: Option<Rc<LpBasis>>,
+    /// 親で分枝した変数(根は `None`。上下限の伝播はこの変数を含む行から始める)。
+    branched: Option<usize>,
 }
 
 /// 分枝限定法で解く。`integer[j]` は変数 j が整数(0-1 を含む)か。暫定解が更新されるたびに
@@ -75,10 +78,14 @@ pub(crate) fn search(
     let mut relaxation = data.clone();
     let rule = options.node_selection;
     // 目的値が整数の刻みなら、緩和の値を切り上げた限界で枝刈りする(`mip.objective_integrality`)
-    let rounding = BoundRounding::new(data, integer, options.objective_integrality);
+    let rounding = BoundRounding::new(data, integer, options.pruning.objective_integrality);
     // LP 緩和は `lp.*` のパラメータで解く。解き直すときは、基底を受け渡せるよう presolve を切る(ADR 0015)
     let mut config = options.lp;
     config.presolve.enabled = !options.warm_start;
+    let propagator = options
+        .pruning
+        .propagation
+        .then(|| Propagator::new(data, integer));
     let mut result = Search {
         end: End::Completed,
         incumbent: None,
@@ -92,7 +99,7 @@ pub(crate) fn search(
     // まだ調べていないノード
     let mut open = vec![root];
     let mut first = true;
-    while let Some(node) = next(&mut open, rule, result.incumbent.is_some()) {
+    while let Some(mut node) = next(&mut open, rule, result.incumbent.is_some()) {
         if let Some(termination) = stopped(stop, deadline) {
             result.open_bound = open_bound(&open, &node);
             result.end = End::Stopped(termination);
@@ -100,6 +107,16 @@ pub(crate) fn search(
         }
         if pruned(node.bound, result.incumbent.as_ref()) {
             continue;
+        }
+        // 上下限の伝播:暫定解があれば、目的値が暫定値より良いことも行として使う
+        if let Some(p) = &propagator {
+            let cutoff = result
+                .incumbent
+                .as_ref()
+                .map(|inc| rounding.improving_limit(inc.value) - data.constant);
+            if !propagate_node(p, data, &mut node, cutoff) {
+                continue;
+            }
         }
         relaxation.lower.clone_from(&node.lower);
         relaxation.upper.clone_from(&node.upper);
@@ -157,28 +174,41 @@ pub(crate) fn search(
                         result.incumbent = Some(incumbent);
                     }
                 }
-                let v = lp.x[j];
                 // 後に積んだ方を先に探す(最良優先でも下界が同じなら後の方)ので、x_j ≤ ⌊v⌋ を後に積む
-                let basis = lp.basis.map(Rc::new);
-                let mut up = Node {
-                    lower: node.lower.clone(),
-                    upper: node.upper.clone(),
-                    bound,
-                    basis: basis.clone(),
-                };
-                up.lower[j] = v.ceil();
-                let mut down = Node {
-                    bound,
-                    basis,
-                    ..node
-                };
-                down.upper[j] = v.floor();
+                let (up, down) = children(node, j, lp.x[j], bound, lp.basis.map(Rc::new));
                 open.push(up);
                 open.push(down);
             }
         }
     }
     result
+}
+
+/// `node` を `x_j ≥ ⌈v⌉`(上)と `x_j ≤ ⌊v⌋`(下)の 2 つの子に分ける。下界 `bound` と親の最適基底 `basis` を渡す。
+fn children(node: Node, j: usize, v: f64, bound: f64, basis: Option<Rc<LpBasis>>) -> (Node, Node) {
+    let mut up = Node {
+        lower: node.lower.clone(),
+        upper: node.upper.clone(),
+        bound,
+        basis: basis.clone(),
+        branched: Some(j),
+    };
+    up.lower[j] = v.ceil();
+    let mut down = Node {
+        bound,
+        basis,
+        branched: Some(j),
+        ..node
+    };
+    down.upper[j] = v.floor();
+    (up, down)
+}
+
+/// ノードの上下限を伝播で詰める(親で分枝した変数を含む行から始める)。空になれば false。
+fn propagate_node(p: &Propagator, data: &LpData, node: &mut Node, cutoff: Option<f64>) -> bool {
+    let changed = node.branched.map(|j| [j]);
+    let changed = changed.as_ref().map(<[usize; 1]>::as_slice);
+    p.propagate(data, &mut node.lower, &mut node.upper, changed, cutoff)
 }
 
 /// 根のノード。整数変数の上下限を整数に丸める(0-1 変数は [0, 1] に収める)。空になれば `None`(実行不能)。
@@ -197,6 +227,7 @@ fn root_node(data: &LpData, integer: &[bool]) -> Option<Node> {
         upper,
         bound: f64::NEG_INFINITY,
         basis: None,
+        branched: None,
     })
 }
 

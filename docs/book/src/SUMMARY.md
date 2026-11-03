@@ -22,6 +22,7 @@
   - [LP:尺度の調整](techniques/lp/scaling.md)
   - [MIP:分枝限定法](techniques/mip/branch-and-bound.md)
   - [MIP:分枝変数の選び方と丸め](techniques/mip/branching-and-rounding.md)
+  - [MIP:上下限の伝播](techniques/mip/propagation.md)
 - [リファレンス](reference/README.md)
   - [パラメータ一覧](reference/parameters.md)
   - [CLI](reference/cli.md)
