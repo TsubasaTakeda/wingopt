@@ -1,8 +1,9 @@
 """Python 側のモデル Model。ネイティブの ModelBuilder を包み、式の構築は Rust に任せる。
 
-変数は形付きの式(Expr)として作り、演算子で組み立てた制約を add_constraint で追加する。制約は「現在の
-制約グループ」(Formulation.build が切り替える)か、名前で指定したグループに入る。write / read で
-.wopt / .wopt.json を読み書きする。関連:expr.py、_core.pyi、formulation.py。
+変数は形付きの式(Expr)として作り、演算子で組み立てた制約を add_constraint で追加する。
+大域制約・論理制約・スケジューリングの制約は add_*(global_constraints.py)で追加する。
+制約は「現在の制約グループ」(Formulation.build が切り替える)か、名前で指定したグループに入る。
+write / read で .wopt / .wopt.json を読み書きする。関連:expr.py、_core.pyi、formulation.py。
 """
 
 from __future__ import annotations
@@ -14,12 +15,13 @@ from itertools import product
 
 from wingopt import _core
 from wingopt.expr import Expr, to_array
+from wingopt.global_constraints import GlobalConstraintsMixin
 from wingopt.linear_constraint import Constraint, ensure_no_pending
 
 VarKind = str  # "continuous" | "integer" | "binary"
 
 
-class Model:
+class Model(GlobalConstraintsMixin):
     """モデルの組み立て役。
 
     >>> m = Model()
@@ -70,14 +72,7 @@ class Model:
         グループは `group` で名前を指定するか、@constraint のメソッドの中なら省略できる。
         """
         ensure_no_pending()
-        if group is not None:
-            group_id = self._group_id(group)
-        elif self._group is not None:
-            group_id = self._group
-        else:
-            raise _core.BuildError(
-                "グループ名を指定するか、@constraint のメソッドの中で追加してください"
-            )
+        group_id = self._resolve_group(group)
         rows: list[int] = []
         for constraint in constraints:
             for part in constraint.parts:
@@ -99,6 +94,16 @@ class Model:
         if self._group is None:
             raise _core.BuildError("制約は @constraint のメソッドの中で追加してください")
         return self._builder.add_linear(self._group, expr, lower, upper)
+
+    def _resolve_group(self, group: str | None) -> int:
+        """名前で指定したグループか、@constraint のメソッドの中なら現在のグループの ID。"""
+        if group is not None:
+            return self._group_id(group)
+        if self._group is not None:
+            return self._group
+        raise _core.BuildError(
+            "グループ名を指定するか、@constraint のメソッドの中で追加してください"
+        )
 
     def _group_id(self, name: str) -> int:
         if name not in self._groups:

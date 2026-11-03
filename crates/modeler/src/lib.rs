@@ -1,6 +1,6 @@
 //! wingopt-modeler:IR モデルを組み立てる API。
 //!
-//! [`ModelBuilder`] で変数・制約グループ・制約・目的項・辞書式レベルを登録し、
+//! [`ModelBuilder`] で変数・制約グループ・制約(線形と、大域制約・論理制約・スケジューリング)・目的項・辞書式レベルを登録し、
 //! [`ModelBuilder::build`] で名前の整合性を検査して `wingopt_ir::Model`(列指向)を作る。
 //! 依存ルール:`wingopt-ir` だけに依存する(ソルバーには依存しない)。
 //!
@@ -17,7 +17,9 @@
 mod builder;
 mod error;
 mod expr;
+mod global;
 
 pub use builder::ModelBuilder;
 pub use error::BuildError;
 pub use expr::LinearExpr;
+pub use global::LiteralArg;

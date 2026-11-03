@@ -11,10 +11,13 @@ from __future__ import annotations
 import math
 from collections.abc import Sequence
 from itertools import product
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from wingopt import _core
 from wingopt.linear_constraint import Constraint, Part
+
+if TYPE_CHECKING:
+    from wingopt.global_constraints import Not
 
 Number = int | float
 
@@ -139,6 +142,12 @@ class Expr:
 
     def __rsub__(self, other: Any) -> Expr:
         return self._lift(other) + (-self)
+
+    def __invert__(self) -> Not:
+        """0-1 変数の否定のリテラル(節・指示制約・区間の存在に使う)。"""
+        from wingopt.global_constraints import Not
+
+        return Not(self)
 
     def __neg__(self) -> Expr:
         return Expr(self._core.scale([-1.0]))

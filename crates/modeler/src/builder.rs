@@ -14,9 +14,9 @@ use crate::{BuildError, LinearExpr};
 /// IR モデルの組み立て役。
 #[derive(Debug, Default)]
 pub struct ModelBuilder {
-    model: Model,
+    pub(crate) model: Model,
     /// 変数名(`build` で `NameTable` に入れる)。
-    var_names: Vec<String>,
+    pub(crate) var_names: Vec<String>,
     /// 名前で指定された辞書式レベル。`build` で `TermId` に解決する。
     levels: Vec<Vec<(String, f64)>>,
 }

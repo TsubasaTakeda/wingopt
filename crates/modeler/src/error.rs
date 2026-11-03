@@ -33,6 +33,11 @@ pub enum BuildError {
         /// 要素の種類。
         what: &'static str,
     },
+    /// 大域制約・論理制約の引数が不正(リテラルが 0-1 変数でない、式が整数の変数を使っていないなど)。
+    InvalidArgument {
+        /// 理由。
+        reason: String,
+    },
     /// IR の不変条件違反(上下限・係数など)。
     Ir(IrError),
 }
@@ -46,6 +51,7 @@ impl fmt::Display for BuildError {
             Self::UnknownName { what, name } => write!(f, "{what} {name} は登録されていません"),
             Self::EmptyLevel { level } => write!(f, "レベル {level} に目的項がありません"),
             Self::TooMany { what } => write!(f, "{what} の数が上限を超えました"),
+            Self::InvalidArgument { reason } => write!(f, "{reason}"),
             Self::Ir(e) => write!(f, "{e}"),
         }
     }

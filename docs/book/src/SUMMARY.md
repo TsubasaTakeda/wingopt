@@ -9,6 +9,7 @@
 - [Python API ガイド](python/quickstart.md)
   - [Formulation](python/formulation.md)
   - [Config と Log](python/config-and-log.md)
+  - [大域制約・論理制約・スケジューリング](python/global-constraints.md)
 - [ソルバー技術解説](techniques/README.md)
   - [LP:アルゴリズムの選び方と比べ方](techniques/lp/algorithms.md)
   - [LP:単体法](techniques/lp/simplex.md)

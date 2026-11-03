@@ -4,6 +4,7 @@
 //! 依存ルール:合成ルートとして全 wingopt クレートに依存してよい。公開 API を変えたら
 //! `wingopt/_core.pyi` も更新する。
 
+mod builder;
 mod errors;
 mod expr;
 mod model;
@@ -23,7 +24,7 @@ fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<model::LinearExpr>()?;
     m.add_class::<expr::ExprArray>()?;
     m.add_class::<model::IrModel>()?;
-    m.add_class::<model::ModelBuilder>()?;
+    m.add_class::<builder::ModelBuilder>()?;
     m.add_function(wrap_pyfunction!(solve::engine_ids, m)?)?;
     m.add_function(wrap_pyfunction!(solve::engine_param_ids, m)?)?;
     m.add_function(wrap_pyfunction!(solve::validate_params, m)?)?;

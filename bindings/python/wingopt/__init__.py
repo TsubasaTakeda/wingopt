@@ -18,6 +18,7 @@ from wingopt.backend import Backend, BackendFactory, NativeBackend
 from wingopt.config import Config
 from wingopt.expr import Expr
 from wingopt.formulation import Formulation, constraint, objective_term
+from wingopt.global_constraints import Interval, Not
 from wingopt.linear_constraint import Constraint
 from wingopt.log import (
     Event,
@@ -45,12 +46,14 @@ __all__ = [
     "Expr",
     "FormatError",
     "Formulation",
+    "Interval",
     "IrModel",
     "LevelResult",
     "LinearExpr",
     "Log",
     "Model",
     "NativeBackend",
+    "Not",
     "RunInfo",
     "Status",
     "Termination",

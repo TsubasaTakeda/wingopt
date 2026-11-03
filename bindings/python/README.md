@@ -22,7 +22,8 @@ flowchart LR
 | `.python-version` | 開発環境の Python の版(uv が読む) |
 | `CLAUDE.md` | この層で AI が間違えやすい点 |
 | `src/lib.rs` | ネイティブモジュールの定義 |
-| `src/model.rs` | LinearExpr・ModelBuilder・IrModel |
+| `src/model.rs` | LinearExpr・IrModel |
+| `src/builder.rs` | ModelBuilder(変数・グループ・線形制約・目的項と、大域制約・論理制約・スケジューリング) |
 | `src/expr.rs` | 線形式の配列 ExprArray(和・定数倍・行列積・転置・総和・取り出し) |
 | `src/solve.rs` | エンジン一覧・パラメータ検証・求解・検証の関数 |
 | `src/run.rs` | 求解の手順(CLI の `run.rs` と同じ) |
@@ -37,6 +38,7 @@ flowchart LR
 | `wingopt/linear_constraint.py` | Constraint と、連鎖比較(`0 <= x <= y <= 5`)をつなぐ仕組み |
 | `wingopt/formulation.py` | Formulation 基底(Template Method)、`@constraint`、`@objective_term` |
 | `wingopt/model.py` | Model(ネイティブの ModelBuilder を包む)、write / read |
+| `wingopt/global_constraints.py` | Model に大域制約・論理制約・スケジューリングを足すメソッド(GlobalConstraintsMixin)、Not・Interval |
 | `wingopt/backend.py` | Backend プロトコルと BackendFactory |
 | `wingopt/log.py` | Status・Termination・LevelResult・Violation・Event・RunInfo・Log と、Log 変換の 3 段パイプライン・`@log_refiner` |
 | `wingopt/solve.py` | `solve` と `verify` |
@@ -44,6 +46,7 @@ flowchart LR
 | `tests/test_model.py` | モデル構築とファイル入出力のテスト |
 | `tests/test_solve.py` | 求解・Config 検証・検証モード・`@log_refiner` のテスト |
 | `tests/test_expr.py` | 配列の式と制約のテスト(連鎖比較・行列の制約での求解を含む) |
+| `tests/test_global.py` | 大域制約・論理制約・スケジューリングを組み立てて CP エンジンで解くテスト |
 | `examples/lp_compare.py` | LP の全アルゴリズムを同じ問題で解いて比べる表(`just lp-compare`) |
 | `examples/lp_problems.py` | `lp-compare` の例題(輸送問題・生産計画・栄養計画。数式を docstring に書く) |
 | `examples/mip_compare.py` | MIP の全手法を同じ問題で解いて比べる表(`just mip-compare`) |
