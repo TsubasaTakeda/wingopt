@@ -17,3 +17,6 @@
 | [MIP:分枝変数の選び方と丸め](mip/branching-and-rounding.md) | 分枝変数の選び方(添字最小・最も分数的)・丸めのヒューリスティックと、全ての工夫の比較 |
 | [MIP:上下限の伝播](mip/propagation.md) | ノードの上下限の伝播(行の取りうる範囲から上下限を詰める・暫定値より良い解の条件を目的の行として使う) |
 | [MIP:分枝限定法](mip/branch-and-bound.md) | 分枝限定法(LP 緩和・分枝・限定・正しさと有限性)とノードの選び方(深さ優先・最良優先) |
+| [CP:伝播と探索](cp/propagation.md) | 取りうる値の集合の伝播(線形・all_different・element・table・節・指示制約・no_overlap・cumulative)と深さ優先の探索・最適化 |
+| [CP:変数の選び方](cp/variable-selection.md) | 探索で分ける変数の選び方(番号の順・取りうる値が最少・dom/wdeg) |
+| [CP:再出発](cp/restarts.md) | 失敗の数が Luby 列に達したら根に戻る |

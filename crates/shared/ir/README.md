@@ -28,15 +28,10 @@ flowchart LR
 | `src/id.rs` | ID 型(VarId・GroupId・TermId・IntervalId)と制約の参照 ConstraintRef |
 | `src/variable.rs` | 変数の表と変数種別 |
 | `src/linear.rs` | 疎な行の並び(CSR)と線形制約の表 |
-| `src/lists.rs` | 順序に意味がある並びの並び(CSR、並べ替えない) |
-| `src/discrete.rs` | all_different・element・table の表 |
-| `src/logic.rs` | リテラル・節・指示制約の表 |
-| `src/scheduling.rs` | 区間・no_overlap・cumulative の表 |
-| `src/global.rs` | 線形以外の制約の表をまとめた GlobalConstraints |
+| `src/global/` | 線形以外の制約(大域制約・論理制約・スケジューリング)と区間の表、その検査(IR スキーマ版 3) |
 | `src/objective.rs` | 目的項の表(CSR)・レベル・辞書式目的 |
 | `src/model.rs` | モデル全体・IR スキーマ版・グループと名前とメタ情報の表 |
 | `src/validate.rs` | 不変条件違反のエラーと整合性の検査 |
-| `src/validate_global.rs` | 線形以外の制約と区間の検査 |
 | `src/result.rs` | 解・ステータス・終了理由・レベルの結果・違反・Gap |
 | `src/run.rs` | イベント・実行情報・検証モード |
 | `src/serde_float.rs` | ±∞ を含む上下限の列を JSON で往復させる serde 補助 |

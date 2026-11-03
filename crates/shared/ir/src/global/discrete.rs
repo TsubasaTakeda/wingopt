@@ -1,9 +1,10 @@
 //! 整数の値どうしの関係を表す大域制約の表:`all_different`([`AllDifferentTable`])・element([`ElementTable`])・
 //! table([`TupleTable`])。
 //!
-//! 変数は整数(`integer` か `binary`)だけで、その検査は `validate_global.rs` が行う。関連:`lists.rs`、`global.rs`。
+//! 変数は整数(`integer` か `binary`)だけで、その検査は `validate.rs` が行う。関連:`lists.rs`、`mod.rs`。
 
-use crate::{GroupId, IrError, Lists, VarId};
+use super::Lists;
+use crate::{GroupId, IrError, VarId};
 
 /// `all_different` の表。制約 `i` は「`vars.get(i)` の変数が全て異なる値を取る」。
 #[derive(Debug, Clone, PartialEq, Default)]

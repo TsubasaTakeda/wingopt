@@ -1,0 +1,226 @@
+//! 深さ優先の探索([`search`]):変数を 1 つ選び「x = 下限」と「x ≥ 下限 + 1」に分ける。解が見つかるたびに
+//! 目的の上限を締めて探し続け(暫定値より良い解だけを探す)、探し尽くせば最適。
+//!
+//! 変数の選び方は `cp.variable_selection`、再出発は `cp.restarts`(Luby 列)。関連:`engine.rs`、`domain.rs`、`solver.rs`。
+
+use std::time::Instant;
+
+use wingopt_ir::Termination;
+use wingopt_solver_api::StopToken;
+
+use crate::compile::{Compiled, Objective};
+use crate::domain::Domains;
+use crate::engine::Engine;
+use crate::params::{CpConfig, VariableSelection};
+use crate::tolerance::{RESTART_BASE, STOP_CHECK_INTERVAL};
+
+/// 探索の終わり方。
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum End {
+    /// 探し尽くした(暫定解があれば最適、無ければ実行不能)。
+    Completed,
+    /// 時間制限や停止の合図で止まった。
+    Stopped(Termination),
+}
+
+/// 暫定解(変数の値と、最小化の向きの目的値)。
+#[derive(Debug, Clone)]
+pub(crate) struct Incumbent {
+    pub(crate) values: Vec<i64>,
+    pub(crate) value: f64,
+}
+
+/// 探索の結果。
+pub(crate) struct Search {
+    pub(crate) end: End,
+    pub(crate) incumbent: Option<Incumbent>,
+    pub(crate) nodes: u64,
+    pub(crate) work: u64,
+}
+
+/// 探索の 1 段:分けた変数と値、右の枝(x ≥ 値 + 1)を試したか。
+struct Frame {
+    var: usize,
+    value: i64,
+    right: bool,
+}
+
+/// 探索の状態。
+struct State {
+    objective: Option<Objective>,
+    config: CpConfig,
+    domains: Domains,
+    engine: Engine,
+    stack: Vec<Frame>,
+    nodes: u64,
+}
+
+/// `compiled` を探索する。暫定解が見つかるたびに `on_incumbent(暫定解, 作業量, ノード数)` を呼ぶ。
+pub(crate) fn search(
+    compiled: Compiled,
+    config: CpConfig,
+    stop: &StopToken,
+    deadline: Option<Instant>,
+    mut on_incumbent: impl FnMut(&Incumbent, u64, u64),
+) -> Search {
+    let Compiled {
+        bounds,
+        props,
+        objective,
+    } = compiled;
+    let row = objective.as_ref().map(Objective::row);
+    let mut s = State {
+        objective,
+        config,
+        domains: Domains::new(&bounds),
+        engine: Engine::new(bounds.len(), props, row),
+        stack: Vec::new(),
+        nodes: 0,
+    };
+    let mut incumbent: Option<Incumbent> = None;
+    let mut failures = 0u64;
+    let mut restart = Luby::default();
+    let mut limit = restart.next() * RESTART_BASE;
+    let mut ok = s.engine.propagate(&mut s.domains, true).is_ok();
+    let end = loop {
+        if s.nodes.is_multiple_of(STOP_CHECK_INTERVAL) {
+            if stop.is_stopped() {
+                break End::Stopped(Termination::Interrupted);
+            }
+            if deadline.is_some_and(|t| Instant::now() >= t) {
+                break End::Stopped(Termination::TimeLimit);
+            }
+        }
+        if ok {
+            if let Some(var) = s.choose() {
+                let value = s.domains.lower(var);
+                s.stack.push(Frame {
+                    var,
+                    value,
+                    right: false,
+                });
+                s.domains.push_level();
+                s.nodes += 1;
+                ok = s.domains.fix(var, value).is_ok()
+                    && s.engine.propagate(&mut s.domains, false).is_ok();
+                continue;
+            }
+            let found = s.solution();
+            if let Some(objective) = &s.objective {
+                s.engine.set_cutoff(objective.improving_limit(found.value));
+            }
+            on_incumbent(&found, s.engine.calls, s.nodes);
+            incumbent = Some(found);
+            if s.objective.is_none() {
+                break End::Completed;
+            }
+        }
+        failures += 1;
+        if config.restarts && failures >= limit && !s.stack.is_empty() {
+            failures = 0;
+            limit = restart.next() * RESTART_BASE;
+            s.stack.clear();
+            s.domains.backtrack(0);
+            ok = s.engine.propagate(&mut s.domains, true).is_ok();
+            if !ok {
+                break End::Completed;
+            }
+            continue;
+        }
+        match s.backtrack() {
+            Some(result) => ok = result,
+            None => break End::Completed,
+        }
+    };
+    Search {
+        end,
+        incumbent,
+        nodes: s.nodes,
+        work: s.engine.calls,
+    }
+}
+
+impl State {
+    /// 次に分ける変数(値が決まっていない変数が無ければ `None`)。
+    fn choose(&self) -> Option<usize> {
+        let d = &self.domains;
+        let open = (0..d.len()).filter(|&v| !d.is_fixed(v));
+        match self.config.variable_selection {
+            VariableSelection::InputOrder => open.min(),
+            VariableSelection::FirstFail => open.min_by_key(|&v| (d.size(v), v)),
+            VariableSelection::DomWdeg => open.min_by(|&a, &b| {
+                // size_a / w_a < size_b / w_b を、割り算をせずに比べる
+                let left = u128::from(d.size(a)) * u128::from(self.engine.var_weight(b));
+                let right = u128::from(d.size(b)) * u128::from(self.engine.var_weight(a));
+                left.cmp(&right).then(a.cmp(&b))
+            }),
+        }
+    }
+
+    /// 失敗した枝から戻り、まだ試していない右の枝を試す。試す枝が無ければ `None`(探し尽くした)。
+    fn backtrack(&mut self) -> Option<bool> {
+        while let Some(frame) = self.stack.pop() {
+            self.domains.backtrack(self.stack.len());
+            if frame.right {
+                continue;
+            }
+            self.stack.push(Frame {
+                right: true,
+                ..frame
+            });
+            self.domains.push_level();
+            self.nodes += 1;
+            let ok = self.domains.set_lower(frame.var, frame.value + 1).is_ok()
+                && self.engine.propagate(&mut self.domains, false).is_ok();
+            return Some(ok);
+        }
+        None
+    }
+
+    /// 全ての変数の値が決まった状態を、暫定解にする。
+    fn solution(&self) -> Incumbent {
+        let values: Vec<i64> = (0..self.domains.len())
+            .map(|v| self.domains.lower(v))
+            .collect();
+        Incumbent {
+            value: self.objective.as_ref().map_or(0.0, |o| o.value(&values)),
+            values,
+        }
+    }
+}
+
+/// Luby 列 1, 1, 2, 1, 1, 2, 4, 1, …(再出発の間隔の倍数)。
+#[derive(Default)]
+struct Luby {
+    index: u64,
+}
+
+impl Luby {
+    fn next(&mut self) -> u64 {
+        self.index += 1;
+        luby(self.index)
+    }
+}
+
+/// Luby 列の `i` 番目(1 始まり)。
+fn luby(mut i: u64) -> u64 {
+    loop {
+        // i = 2^k − 1 なら 2^(k−1)、そうでなければ 2^(k−1) − 1 を引いた位置の値
+        let k = 64 - i.leading_zeros();
+        if i == (1u64 << k) - 1 {
+            return 1u64 << (k - 1);
+        }
+        i -= (1u64 << (k - 1)) - 1;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::luby;
+
+    #[test]
+    fn luby_sequence_starts_as_expected() {
+        let seq: Vec<u64> = (1..=15).map(luby).collect();
+        assert_eq!(seq, [1, 1, 2, 1, 1, 2, 4, 1, 1, 2, 1, 1, 2, 4, 8]);
+    }
+}

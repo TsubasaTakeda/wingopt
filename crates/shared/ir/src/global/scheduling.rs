@@ -1,10 +1,11 @@
 //! スケジューリング:区間の表([`IntervalTable`])と、`no_overlap`([`NoOverlapTable`])・cumulative([`CumulativeTable`])。
 //!
 //! 区間は「開始の変数 + 長さ(整数の定数)」で、存在のリテラルが偽なら制約から外れる。終了は `開始 + 長さ`。
-//! 長さ・需要・容量を変数にする形は今後の段(ADR 0024)。関連:`logic.rs`(`Literal`)、`global.rs`。
+//! 長さ・需要・容量を変数にする形は今後の段(ADR 0024)。関連:`logic.rs`(`Literal`)、`mod.rs`。
 
-use crate::discrete::next_index;
-use crate::{GroupId, IntervalId, IrError, Lists, Literal, VarId};
+use super::discrete::next_index;
+use super::{Lists, Literal};
+use crate::{GroupId, IntervalId, IrError, VarId};
 
 /// 区間の表。添字が `IntervalId`。区間 `k` は `[start[k], start[k] + size[k])`。
 ///

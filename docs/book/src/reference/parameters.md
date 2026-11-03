@@ -51,3 +51,10 @@
 | `lp.presolve.redundant_rows` | feature | `on` | `on \| off` | experimental | 0.0.0 | presolve で冗長な行(変数の上下限から常に満たされる行)を消す |
 | `lp.presolve.forcing_rows` | feature | `on` | `on \| off` | experimental | 0.0.0 | presolve で強制される行(上下限ぎりぎりでしか満たせない行)の変数を固定する |
 | `lp.presolve.parallel_rows` | feature | `on` | `on \| off` | experimental | 0.0.0 | presolve で平行な行(項が定数倍の 2 行)を 1 行にまとめる |
+
+## wingopt.cp
+
+| ID | 型 | 既定値 | 範囲 | 安定性 | 追加版 | 説明 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `cp.variable_selection` | enum | `auto` | `auto \| input_order \| first_fail \| dom_wdeg` | experimental | 0.0.0 | 探索で分ける変数の選び方(auto は dom_wdeg) |
+| `cp.restarts` | feature | `on` | `on \| off` | experimental | 0.0.0 | 失敗の数が Luby 列 × 100 に達したら根に戻って探し直す |

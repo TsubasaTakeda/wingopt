@@ -6,8 +6,8 @@
 use std::collections::HashSet;
 use std::fmt;
 
+use crate::global::validate_global;
 use crate::linear::check_range;
-use crate::validate_global::validate_global;
 use crate::variable::check_bounds;
 use crate::{Model, SCHEMA_VERSION, SparseRows};
 

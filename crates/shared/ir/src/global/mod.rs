@@ -1,12 +1,21 @@
 //! 線形以外の制約の表をまとめた [`GlobalConstraints`](大域制約・論理制約・スケジューリング)。
 //!
 //! エンジンは [`GlobalConstraints::kinds`] で、使われている制約の種類を調べて対応を照合する。
-//! 関連:`discrete.rs`、`logic.rs`、`scheduling.rs`、`validate_global.rs`。
+//! 表の型は種類ごとのファイルに置く。関連:`discrete.rs`、`logic.rs`、`scheduling.rs`、`lists.rs`、`validate.rs`(検査)。
 
-use crate::{
-    AllDifferentTable, ClauseTable, ConstraintKind, CumulativeTable, ElementTable, GroupId,
-    IndicatorBlock, NoOverlapTable, TupleTable,
-};
+mod discrete;
+mod lists;
+mod logic;
+mod scheduling;
+mod validate;
+
+pub use discrete::{AllDifferentTable, ElementTable, TupleTable};
+pub use lists::Lists;
+pub use logic::{ClauseTable, IndicatorBlock, Literal};
+pub use scheduling::{CumulativeTable, IntervalTable, NoOverlapTable};
+pub(crate) use validate::validate_global;
+
+use crate::{ConstraintKind, GroupId};
 
 /// 線形以外の制約の表。どの表も空でよい。
 #[derive(Debug, Clone, PartialEq, Default)]

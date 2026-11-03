@@ -1,6 +1,6 @@
 //! 線形以外の制約と区間の表(IR スキーマ版 3)の追加と `Model::validate` の検査のテスト。
 //!
-//! 関連:`src/discrete.rs`、`src/logic.rs`、`src/scheduling.rs`、`src/validate_global.rs`。
+//! 関連:`src/global/`(表と検査)。
 
 use wingopt_ir::{ConstraintKind, IrError, Literal, Model, VarId, VarKind};
 

@@ -3,6 +3,7 @@
 //! 関連:`run.rs`(ID でエンジンを選ぶ)、`params_cmd.rs`(全エンジンのパラメータを表示する)。
 
 use wingopt_solver_api::SolverFactory;
+use wingopt_solver_cp::CpFactory;
 use wingopt_solver_lp::LpFactory;
 use wingopt_solver_mip::MipFactory;
 
@@ -10,8 +11,8 @@ use wingopt_solver_mip::MipFactory;
 pub const DEFAULT_ENGINE: &str = "wingopt.lp";
 
 /// 登録済みのエンジン。
-pub fn all() -> [&'static dyn SolverFactory; 2] {
-    [&LpFactory, &MipFactory]
+pub fn all() -> [&'static dyn SolverFactory; 3] {
+    [&LpFactory, &MipFactory, &CpFactory]
 }
 
 /// ID でエンジンを探す。

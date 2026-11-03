@@ -3,7 +3,6 @@
 //! 列 ID は表ごとに 10 刻みで分ける(例:大域制約のセクションは `all_different` が 1〜、element が 10〜)。
 //! 存在のリテラルが無い区間は、変数の列に `u32::MAX` を書く。関連:`mod.rs`、`decode.rs`(`Columns`)。
 
-use serde::{Deserialize, Serialize};
 use wingopt_ir::{
     AllDifferentTable, ClauseTable, CumulativeTable, ElementTable, GlobalConstraints, GroupId,
     IndicatorBlock, IntervalId, IntervalTable, Lists, Literal, Model, NoOverlapTable, TupleTable,
@@ -241,65 +240,4 @@ fn literal(c: &Columns, var: u32, negated: u8) -> Result<Literal, FormatError> {
         }),
         _ => Err(c.malformed(&format!("否定の印が 0 / 1 ではありません: {negated}"))),
     }
-}
-
-/// JSON の大域制約のセクション。
-#[derive(Serialize, Deserialize)]
-struct GlobalJson {
-    all_different: AllDifferentTable,
-    element: ElementTable,
-    table: TupleTable,
-    clause: ClauseTable,
-}
-
-/// JSON のスケジューリングのセクション。
-#[derive(Serialize, Deserialize)]
-struct SchedulingJson {
-    intervals: IntervalTable,
-    no_overlap: NoOverlapTable,
-    cumulative: CumulativeTable,
-}
-
-/// 版 3 のセクション `kind` を JSON で書く。
-pub(super) fn encode_json(model: &Model, kind: SectionKind) -> Result<Vec<u8>, FormatError> {
-    let g = &model.global;
-    Ok(match kind {
-        SectionKind::Indicator => serde_json::to_vec(&g.indicator)?,
-        SectionKind::Global => serde_json::to_vec(&GlobalJson {
-            all_different: g.all_different.clone(),
-            element: g.element.clone(),
-            table: g.table.clone(),
-            clause: g.clause.clone(),
-        })?,
-        SectionKind::Scheduling => serde_json::to_vec(&SchedulingJson {
-            intervals: model.intervals.clone(),
-            no_overlap: g.no_overlap.clone(),
-            cumulative: g.cumulative.clone(),
-        })?,
-        _ => Vec::new(),
-    })
-}
-
-/// 版 3 のセクション `kind` を JSON から読み、`model` に入れる。
-pub(super) fn decode_json(
-    model: &mut Model,
-    kind: SectionKind,
-    body: &[u8],
-) -> Result<(), FormatError> {
-    let g = &mut model.global;
-    match kind {
-        SectionKind::Indicator => g.indicator = serde_json::from_slice(body)?,
-        SectionKind::Global => {
-            let s: GlobalJson = serde_json::from_slice(body)?;
-            (g.all_different, g.element, g.table, g.clause) =
-                (s.all_different, s.element, s.table, s.clause);
-        }
-        SectionKind::Scheduling => {
-            let s: SchedulingJson = serde_json::from_slice(body)?;
-            model.intervals = s.intervals;
-            (g.no_overlap, g.cumulative) = (s.no_overlap, s.cumulative);
-        }
-        _ => {}
-    }
-    Ok(())
 }

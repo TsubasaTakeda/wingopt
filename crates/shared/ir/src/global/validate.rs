@@ -1,13 +1,14 @@
 //! 線形以外の制約と区間の検査(`Model::validate` から呼ぶ):列の長さ・並びの形・参照・変数の種類・定数。
 //!
 //! 大域制約と区間の変数は整数(`integer` か `binary`)、リテラルの変数は `binary` だけを許す。
-//! 関連:`validate.rs`(本体と共通の補助)、`global.rs`、`scheduling.rs`。
+//! 関連:`../validate.rs`(本体と共通の補助)、`mod.rs`、`scheduling.rs`。
 
-use crate::discrete::check_tuples;
+use super::discrete::check_tuples;
+use super::scheduling::check_nonnegative_integer;
+use super::{Lists, Literal};
 use crate::linear::check_range;
-use crate::scheduling::check_nonnegative_integer;
 use crate::validate::{check_index, check_rows, same_len};
-use crate::{IntervalId, IrError, Lists, Literal, Model, VarId, VarKind};
+use crate::{IntervalId, IrError, Model, VarId, VarKind};
 
 /// 区間の表と、線形以外の制約の表を検査する。
 pub(crate) fn validate_global(model: &Model) -> Result<(), IrError> {

@@ -22,5 +22,6 @@ flowchart LR
 | `api/` | wingopt-solver-api:Solver・SolverFactory・パラメータレジストリ・Observer |
 | `engines/lp/` | wingopt-solver-lp:LP エンジン(単体法・内点法) |
 | `engines/mip/` | wingopt-solver-mip:MIP エンジン(分枝限定法。LP 緩和は engines/lp を直接呼ぶ) |
+| `engines/cp/` | wingopt-solver-cp:CP エンジン(伝播と深さ優先の探索。他のエンジンに依存しない) |
 
-将来は `engines/cp/`・`engines/ls/`・`linalg/`・`orchestrator/` を置く予定です。
+将来は `engines/ls/`・`linalg/`・`orchestrator/` を置く予定です。

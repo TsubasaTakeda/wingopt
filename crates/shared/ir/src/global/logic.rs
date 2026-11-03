@@ -1,11 +1,12 @@
 //! 論理制約:リテラル([`Literal`])・節([`ClauseTable`])・指示制約([`IndicatorBlock`])。
 //!
-//! リテラルの変数は 0-1 変数だけ(検査は `validate_global.rs`)。b ⇔ 制約は、指示制約 2 本(b ⇒ 制約、¬b ⇒ 否定)で書く。
-//! 関連:`lists.rs`、`linear.rs`(指示制約の行も `SparseRows` で持つ)、`global.rs`。
+//! リテラルの変数は 0-1 変数だけ(検査は `validate.rs`)。b ⇔ 制約は、指示制約 2 本(b ⇒ 制約、¬b ⇒ 否定)で書く。
+//! 関連:`lists.rs`、`linear.rs`(指示制約の行も `SparseRows` で持つ)、`mod.rs`。
 
-use crate::discrete::next_index;
+use super::Lists;
+use super::discrete::next_index;
 use crate::linear::check_range;
-use crate::{GroupId, IrError, Lists, SparseRows, VarId};
+use crate::{GroupId, IrError, SparseRows, VarId};
 
 /// 0-1 変数か、その否定。`negated` なら `var = 0` のとき真。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]

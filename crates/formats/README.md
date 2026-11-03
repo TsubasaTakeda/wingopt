@@ -21,7 +21,8 @@ flowchart LR
 | `src/container.rs` | ネイティブ形式 `.wopt` のコンテナ v2 の読み書き |
 | `src/sections/mod.rs` | IR の表とセクションの対応:符号化(列 ID と列ごとの前処理の選び方) |
 | `src/sections/decode.rs` | セクションの復号(表を読み、`Model` を組み立て直す) |
-| `src/sections/global.rs` | IR スキーマ版 3 で足したセクション(指示制約・大域制約・スケジューリング)の列と JSON |
+| `src/sections/global.rs` | IR スキーマ版 3 で足したセクション(指示制約・大域制約・スケジューリング)の列 ID と列指向の符号化・復号 |
+| `src/sections/global_json.rs` | 同じセクションの JSON の符号化・復号 |
 | `src/columnar/mod.rs` | 符号化 `columnar`:列の並びの書き出しと読み込み、バイトの並べ替え |
 | `src/columnar/codec.rs` | 列の前処理(差分+可変長整数・ランレングス) |
 | `src/columnar/reader.rs` | バイト列の読み取り役(範囲外はエラー) |

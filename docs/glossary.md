@@ -84,5 +84,13 @@ wingopt のドキュメント・コード・図で使う用語の正本です。
 | 節 | リテラルの並びで、どれか 1 つ以上が真という制約 | `ClauseTable` | 句、OR 制約 |
 | 指示制約 | リテラルが真のときだけ線形の 1 行が成り立つという制約 | `IndicatorBlock` | 条件付き制約、big-M 制約(書き換えの方法と区別する) |
 | 区間 | 開始の変数と長さ(整数の定数)で表す時間の幅 $[s, s + \ell)$。存在のリテラルが偽なら制約から外れる | `IntervalTable`、`IntervalId` | 区間変数(変数の表とは別の表) |
+| 取りうる値の集合 | CP で、変数がまだ取りうる整数の値の集合 $D(x)$。伝播で値を外し、探索で戻す | `cp/src/domain.rs` の `Domains` | ドメイン(IR の予約セクション domains と紛らわしい) |
+| 伝播子 | 制約 1 本ぶんの、取りうる値を狭める規則。解を失わない | `cp/src/prop/` の `Propagator` | プロパゲータ |
+| 不動点(伝播の) | どの伝播子を呼んでも取りうる値が変わらなくなった状態 | `Engine::propagate` | 収束(反復法の収束と区別する) |
+| 戻し用の記録 | 探索で戻るために、取りうる値の変更を積んでおく記録 | `Domains` の `trail` | トレイル |
+| Hall 区間 | all_different で、取りうる値がその中に収まる変数がちょうど区間の幅だけある区間。その値は他の変数が取れない | `prop/all_different.rs` | — |
+| 必ず使う部分 | 区間の開始がどこでも覆う時刻 $[\mathrm{lst}, \mathrm{est} + \ell)$。cumulative の山に積む | `prop/cumulative.rs` の `compulsory` | compulsory part |
+| dom/wdeg | 取りうる値の数を、変数を見張る伝播子の失敗の数の和で割った値が最小の変数から分ける選び方 | `cp.variable_selection = dom_wdeg` | — |
+| 再出発 | 失敗の数が上限(Luby 列 × 100)に達したら探索を根に戻すこと。暫定解と重みは残す | `cp.restarts` | リスタート |
 
 <!-- ANCHOR_END: body -->

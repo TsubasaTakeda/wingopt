@@ -10,6 +10,7 @@ use pyo3::types::PyDict;
 use serde_json::json;
 use wingopt_ir::{Solution, VerifyMode};
 use wingopt_solver_api::{ParamRegistry, SolverFactory};
+use wingopt_solver_cp::CpFactory;
 use wingopt_solver_lp::LpFactory;
 use wingopt_solver_mip::MipFactory;
 use wingopt_verify::{Tolerances, check};
@@ -19,8 +20,8 @@ use crate::run::{RunRequest, run};
 use crate::{errors, params};
 
 /// 登録済みのエンジン。エンジンを追加したらここに登録する。
-fn engines() -> [&'static dyn SolverFactory; 2] {
-    [&LpFactory, &MipFactory]
+fn engines() -> [&'static dyn SolverFactory; 3] {
+    [&LpFactory, &MipFactory, &CpFactory]
 }
 
 fn find(id: &str) -> PyResult<&'static dyn SolverFactory> {

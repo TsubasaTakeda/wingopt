@@ -9,6 +9,7 @@ members = [
   "crates/solver/api",
   "crates/solver/engines/lp",
   "crates/solver/engines/mip",
+  "crates/solver/engines/cp",
   "apps/cli",
   "bindings/python",
   "tools/xtask",
@@ -40,6 +41,7 @@ wingopt-modeler = { path = "crates/modeler", version = "0.0.0" }
 wingopt-solver-api = { path = "crates/solver/api", version = "0.0.0" }
 wingopt-solver-lp = { path = "crates/solver/engines/lp", version = "0.0.0" }
 wingopt-solver-mip = { path = "crates/solver/engines/mip", version = "0.0.0" }
+wingopt-solver-cp = { path = "crates/solver/engines/cp", version = "0.0.0" }
 
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"

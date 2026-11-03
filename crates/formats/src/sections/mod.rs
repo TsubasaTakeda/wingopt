@@ -5,6 +5,7 @@
 
 mod decode;
 mod global;
+mod global_json;
 
 pub(crate) use decode::decode;
 
@@ -43,7 +44,7 @@ fn encode_json(model: &Model, kind: SectionKind) -> Result<Vec<u8>, FormatError>
         SectionKind::Objective => serde_json::to_vec(&model.objective)?,
         SectionKind::Names => serde_json::to_vec(&model.names)?,
         SectionKind::Indicator | SectionKind::Global | SectionKind::Scheduling => {
-            global::encode_json(model, kind)?
+            global_json::encode_json(model, kind)?
         }
     })
 }

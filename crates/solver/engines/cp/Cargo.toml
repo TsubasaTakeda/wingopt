@@ -1,0 +1,18 @@
+[package]
+name = "wingopt-solver-cp"
+description = "CP エンジン(伝播と深さ優先の探索)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+wingopt-ir.workspace = true
+wingopt-solver-api.workspace = true
+
+[dev-dependencies]
+# 全列挙で正解を求めるテストで、解が制約を満たすかの判定に検証器を使う
+wingopt-verify.workspace = true
+
+[lints]
+workspace = true

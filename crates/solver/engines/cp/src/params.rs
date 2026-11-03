@@ -1,0 +1,83 @@
+//! CP エンジンのパラメータの宣言([`PARAMS`])。パラメータの唯一の情報源。
+//!
+//! 工夫の段は `auto`(エンジンが選ぶ)を既定にし、ベースと発展形を切り替えて比べられるようにする。値は
+//! [`CpConfig::from_params`] で解釈する。追加の手順は skill: add-parameter。解説ページは `docs/book/src/techniques/cp/`。
+
+use std::borrow::Cow;
+
+use wingopt_solver_api::{ParamKind, ParamSpec, ParamValue, ParamValues, Stability};
+
+/// 分ける変数の選び方。
+pub(crate) const VARIABLE_SELECTION: &str = "cp.variable_selection";
+/// 再出発するか。
+pub(crate) const RESTARTS: &str = "cp.restarts";
+
+/// CP エンジンのパラメータ。
+pub static PARAMS: [ParamSpec; 2] = [
+    ParamSpec {
+        id: VARIABLE_SELECTION,
+        kind: ParamKind::Enum {
+            choices: &["auto", "input_order", "first_fail", "dom_wdeg"],
+        },
+        default: ParamValue::Enum(Cow::Borrowed("auto")),
+        summary: "探索で分ける変数の選び方(auto は dom_wdeg)",
+        doc: "input_order は値が決まっていない変数のうち番号が最小のもの(ベース)、first_fail は取りうる値が最も少ないもの、\
+          dom_wdeg は取りうる値の数を、その変数を見張る伝播子の失敗の数の和で割った値が最小のもの(発展形)。",
+        since: "0.0.0",
+        stability: Stability::Experimental,
+    },
+    ParamSpec {
+        id: RESTARTS,
+        kind: ParamKind::Feature,
+        default: ParamValue::Feature(true),
+        summary: "失敗の数が Luby 列 × 100 に達したら根に戻って探し直す",
+        doc: "off なら 1 本の深さ優先の探索(ベース)。on なら Luby 列 1, 1, 2, 1, 1, 2, 4, … × 100 回の失敗ごとに根へ戻る。\
+          暫定解と dom_wdeg の重みは残すので、戻るたびに違う変数から探す。",
+        since: "0.0.0",
+        stability: Stability::Experimental,
+    },
+];
+
+/// 分ける変数の選び方。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum VariableSelection {
+    /// 番号が最小。
+    InputOrder,
+    /// 取りうる値が最少。
+    FirstFail,
+    /// 取りうる値の数 ÷ 失敗の重み が最小。
+    DomWdeg,
+}
+
+/// 解釈済みの設定。
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct CpConfig {
+    pub(crate) variable_selection: VariableSelection,
+    pub(crate) restarts: bool,
+}
+
+impl CpConfig {
+    /// 検証済みのパラメータから設定を作り、`auto` をエンジンが選んだ値に置き換えた組を返す。
+    pub(crate) fn from_params(params: &ParamValues) -> (Self, Vec<(&'static str, ParamValue)>) {
+        let mut resolved = Vec::new();
+        let variable_selection = match params.choice(VARIABLE_SELECTION) {
+            Some("input_order") => VariableSelection::InputOrder,
+            Some("first_fail") => VariableSelection::FirstFail,
+            Some("dom_wdeg") => VariableSelection::DomWdeg,
+            _ => {
+                resolved.push((
+                    VARIABLE_SELECTION,
+                    ParamValue::Enum(Cow::Borrowed("dom_wdeg")),
+                ));
+                VariableSelection::DomWdeg
+            }
+        };
+        (
+            Self {
+                variable_selection,
+                restarts: params.feature(RESTARTS).unwrap_or(true),
+            },
+            resolved,
+        )
+    }
+}

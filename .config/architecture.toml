@@ -33,6 +33,11 @@ allow = ["wingopt-ir", "wingopt-solver-api"]
 layer = "solver"
 allow = ["wingopt-ir", "wingopt-solver-api", "wingopt-solver-lp"]
 
+# CP エンジンは他のエンジンに依存しない(ADR 0025)。wingopt-verify はテスト(全列挙の正解の判定)だけで使う
+[crates.wingopt-solver-cp]
+layer = "solver"
+allow = ["wingopt-ir", "wingopt-solver-api", "wingopt-verify"]
+
 [crates.wingopt-cli]
 layer = "app"
 allow = ["*"]

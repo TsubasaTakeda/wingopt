@@ -10,7 +10,7 @@ use wingopt_ir::{
     SCHEMA_VERSION, Sense, SparseRows, TermId, TermTable, VarId, VarKind, VarTable,
 };
 
-use super::global;
+use super::{global, global_json};
 use crate::columnar::{self, Column};
 use crate::{EncodingId, FormatError, ReadLimits, SectionKind};
 
@@ -63,7 +63,7 @@ fn decode_json(model: &mut Model, kind: SectionKind, body: &[u8]) -> Result<(), 
         SectionKind::Objective => model.objective = serde_json::from_slice(body)?,
         SectionKind::Names => model.names = serde_json::from_slice(body)?,
         SectionKind::Indicator | SectionKind::Global | SectionKind::Scheduling => {
-            global::decode_json(model, kind, body)?;
+            global_json::decode_json(model, kind, body)?;
         }
     }
     Ok(())
