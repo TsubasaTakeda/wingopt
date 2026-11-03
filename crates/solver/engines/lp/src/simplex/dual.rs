@@ -3,11 +3,13 @@
 //!
 //! 1 反復は「出る変数(`dual_pricing.rs` の規則)→ 枢軸行(行方向の写しから)→ 双対の比の検定(`dual_ratio.rs`)で
 //! 入る変数と上下限を移す変数 → 基底の入れ替え」。ρ・α は疎なベクトルで持ち、基底変数の値と行ごとの実行不能量は
-//! 変わった位置だけを更新する(1 反復の手間が行の数 m に比例しない)。被約費用は `reduced.rs`。第 1 段階は要らない。
+//! 変わった位置だけを更新する。出る変数は、点数の大きい順に並べた実行不能な行の集まり(`infeasible_rows.rs`)から
+//! 取り出す(1 反復の手間が行の数 m に比例しない)。被約費用は `reduced.rs`。第 1 段階は要らない。
 //! 説明と数式は `docs/book/src/techniques/lp/dual-simplex.md`。関連:`mod.rs`、`primal.rs`。
 
 use super::dual_pricing::DualWeights;
 use super::dual_ratio::{self, Push};
+use super::infeasible_rows::InfeasibleRows;
 use super::pivot_row::PivotRow;
 use super::reduced::Reduced;
 use super::{Basis, Start, VarState, recompute_basic};
@@ -55,16 +57,14 @@ pub(super) fn solve(
         SparseVector::new(sf.rows),
         SparseVector::new(sf.rows),
     );
-    let mut infeasible: Vec<f64> = (0..sf.rows)
-        .map(|r| infeasibility(sf, basis.head[r], &x))
-        .collect();
+    let mut infeasible = InfeasibleRows::new(sf.rows);
+    refresh(sf, &basis.head, &x, &weights, &mut infeasible, 0..sf.rows);
     let outcome = loop {
         if let Some(stop) = limits.check(iterations, cap) {
             break stop;
         }
         let bland = degenerate > DEGENERATE_BEFORE_BLAND;
-        let Some(leaving) = choose_leaving(sf, &basis.head, &x, &infeasible, &weights, bland)
-        else {
+        let Some(leaving) = choose_leaving(sf, &basis.head, &x, &infeasible, bland) else {
             break LpStatus::Optimal;
         };
         // 被約費用(`lp.simplex.reduced_costs`:計算し直すか、前の値を更新するか)と枢軸行 α_r· = (B⁻¹)_r A
@@ -93,9 +93,6 @@ pub(super) fn solve(
         }
         weights.update(&basis, &rho, leaving.row, &alpha);
         flip_bounds(sf, &basis, &choice.flips, &mut state, &mut x, &mut moved);
-        for &i in moved.index() {
-            infeasible[i] = infeasibility(sf, basis.head[i], &x);
-        }
         // 主の歩幅:入る変数を Δ 動かすと基底変数は −α Δ 動くので、出る変数がちょうど目標に着く Δ を選ぶ
         let out = basis.head[leaving.row];
         let delta = (x[out] - leaving.target) / pivot;
@@ -106,17 +103,15 @@ pub(super) fn solve(
         (state[out], x[out]) = (leaving.leaves_as, leaving.target);
         state[entering] = VarState::Basic;
         basis.replace_sparse(sf, leaving.row, entering, &alpha);
-        for &i in alpha.index() {
-            infeasible[i] = infeasibility(sf, basis.head[i], &x);
-        }
+        // 値か重みが変わったのは、上下限を移して動いた行と α の非ゼロの行(出た行を含む)だけ
+        let changed = moved.index().iter().chain(alpha.index()).copied();
+        refresh(sf, &basis.head, &x, &weights, &mut infeasible, changed);
         reduced.after_pivot_sparse(entering, row.values(), row.nonzeros());
         iterations += 1;
         // 歩幅での更新は丸めの誤差が溜まるので、一定の反復ごとに非基底変数の値から計算し直す
         if iterations.is_multiple_of(REDUCED_COST_REFRESH) {
             recompute_basic(sf, &basis, &mut x);
-            for (r, v) in infeasible.iter_mut().enumerate() {
-                *v = infeasibility(sf, basis.head[r], &x);
-            }
+            refresh(sf, &basis.head, &x, &weights, &mut infeasible, 0..sf.rows);
         }
         // 双対の歩幅が 0 の(退化した)枢軸が続いたら、巡回を防ぐため Bland の規則に切り替える
         degenerate = if step <= DUAL_FEASIBILITY {
@@ -147,34 +142,35 @@ fn infeasibility(sf: &StandardForm, b: usize, x: &[f64]) -> f64 {
     }
 }
 
-/// 位置ごとの実行不能量 `infeasible` に `weights` で点数を付け、最大の基底変数(`bland` なら添字が最小のもの)。
-/// 無ければ `None`(主実行可能)。
+/// 位置 `rows` の実行不能量と、`weights` で付けた点数を入れ直す。
+fn refresh(
+    sf: &StandardForm,
+    head: &[usize],
+    x: &[f64],
+    weights: &DualWeights,
+    infeasible: &mut InfeasibleRows,
+    rows: impl Iterator<Item = usize>,
+) {
+    for r in rows {
+        let amount = infeasibility(sf, head[r], x);
+        infeasible.set(r, amount, weights.score(r, amount));
+    }
+}
+
+/// 点数が最大の実行不能な基底変数(`bland` なら添字が最小のもの)。無ければ `None`(主実行可能)。
 fn choose_leaving(
     sf: &StandardForm,
     head: &[usize],
     x: &[f64],
-    infeasible: &[f64],
-    weights: &DualWeights,
+    infeasible: &InfeasibleRows,
     bland: bool,
 ) -> Option<Leaving> {
-    let mut best: Option<(usize, f64)> = None;
-    for (row, &amount) in infeasible.iter().enumerate() {
-        if amount == 0.0 {
-            continue;
-        }
-        let score = weights.score(row, amount);
-        let better = best.is_none_or(|(r, s)| {
-            if bland {
-                head[row] < head[r]
-            } else {
-                score > s
-            }
-        });
-        if better {
-            best = Some((row, score));
-        }
-    }
-    let (row, _) = best?;
+    let row = if bland {
+        infeasible.rows().iter().copied().min_by_key(|&r| head[r])?
+    } else {
+        infeasible.best()?
+    };
+    debug_assert!(infeasible.amount(row) > 0.0);
     let b = head[row];
     let below = sf.lower[b] - x[b];
     let (amount, target, leaves_as, increase) = if below > 0.0 {

@@ -138,6 +138,11 @@ pub(crate) struct LuFactors {
 }
 
 impl LuFactors {
+    /// L・U と対角の非ゼロの数(解くときの手間の目安)。
+    pub(crate) fn nonzeros(&self) -> usize {
+        self.l_cols.entries.len() + self.u_rows.entries.len() + self.diag.len()
+    }
+
     /// 位置 `k` の列を並べた m × m の行列を分解する。`column(k, out)` は列 `k` の `(行, 値)` を `out` の後ろに足す
     /// (列ごとに Vec を作らない)。特異なら `None`。
     pub(crate) fn factor(m: usize, column: impl Fn(usize, &mut Vec<(usize, f64)>)) -> Option<Self> {

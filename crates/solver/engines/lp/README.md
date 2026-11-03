@@ -39,6 +39,7 @@ flowchart LR
 | `src/simplex/primal.rs` | 主単体法の反復(2 段階) |
 | `src/simplex/dual.rs` | 双対単体法の反復(出る変数 → 枢軸行 → 比の検定 → 上下限を移す → 入れ替え) |
 | `src/simplex/pricing.rs` | 入る変数の選択(Bland・Dantzig・部分 pricing・Devex) |
+| `src/simplex/infeasible_rows.rs` | 双対単体法の主実行不能な行の集まり(点数の大きい順のヒープ。変わった行だけを入れ直す) |
 | `src/simplex/dual_pricing.rs` | 双対単体法の出る変数の選び方(実行不能量の最大・双対の最急辺の重み) |
 | `src/simplex/dual_ratio.rs` | 双対単体法の比の検定(教科書どおり・上下限を跨ぐ長い歩幅) |
 | `src/simplex/reduced.rs` | 被約費用の求め方(計算し直す・更新する) |

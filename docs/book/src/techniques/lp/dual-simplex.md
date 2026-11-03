@@ -106,7 +106,7 @@ $w_r = \lVert \rho_r \rVert^2$ は枢軸行を作るときの $\rho_r$ から正
 | 被約費用 $d$ | 毎反復 $y^\top = c_B^\top B^{-1}$ を作り直し、$d_j = c_j - y^\top a_j$ | `lp.simplex.reduced_costs = update`(双対単体法の `auto`):$d \leftarrow d - \theta_d\, \alpha_{r\cdot}$($\theta_d = d_q / \alpha_{rq}$) | $O(m^2) + $ 非ゼロの数 → $O(n + m)$ |
 | 基底変数の値 $x_B$ | 毎反復 $x_B = -B^{-1} N x_N$ を解き直す | 主の歩幅 $\Delta = (\bar x_p - t) / \alpha_r$($t$ は追い出す先の上下限、$\alpha = B^{-1} a_q$)で、$x_q \leftarrow x_q + \Delta$、$x_B \leftarrow x_B - \Delta\, \alpha$($\alpha$ の非ゼロの位置だけ) | $O(m^2) + $ 非ゼロの数 → $\alpha$ の非ゼロの数 |
 | $\rho_r$・$\alpha$・$\tau$ | 長さ $m$ の密なベクトルで FTRAN・BTRAN | 疎なベクトル(`sparse/vector.rs`)に置き、LU の超疎な解き方で解く([LP:基底の持ち方](basis-factorization.md))。最急辺の重みの更新もその非ゼロの位置だけを回す | $m$ → 非ゼロの数(wingopt-bench の LP-10) |
-| 出る変数の選択 | 毎反復、全ての基底変数の値と上下限から実行不能量を計算する | 位置ごとの実行不能量を配列で持ち、値が変わった位置($\alpha$ と、上下限を移した分の非ゼロ)だけを計算し直す。選ぶときは配列を前から走査する | 散らばった読み出し $3m$ 回 → 連続した配列の走査 $m$ 回 |
+| 出る変数の選択 | 毎反復、全ての基底変数の値と上下限から実行不能量を計算し、点数の最大を探す | 実行不能な行を点数の大きい順のヒープで持ち(`simplex/infeasible_rows.rs`)、値か重みが変わった位置($\alpha$ と、上下限を移した分の非ゼロ)だけを入れ直す。同点は位置の小さい方で、全ての行を走査したときと同じ行を選ぶ(ADR 0022) | $m$ → 変わった位置の数 × $\log$(実行不能な行の数) |
 
 **主の歩幅の導出**:$B x_B + N x_N = 0$(標準形 $A x - s = 0$)なので、入る変数 $x_q$ を $\Delta$ 動かすと $x_B$ は $-\Delta\, B^{-1} a_q = -\Delta\, \alpha$ 動きます。出る変数(位置 $r$)がちょうど $t$ に着くのは $\bar x_p - \Delta\, \alpha_r = t$、つまり $\Delta = (\bar x_p - t) / \alpha_r$ のときです。
 

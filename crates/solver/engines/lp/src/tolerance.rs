@@ -51,8 +51,9 @@ pub(crate) const PRESOLVE_TOLERANCE: f64 = 1e-9;
 
 /// LU 分解の閾値つき部分ピボット:枢軸は、その列の最大の絶対値のこの割合以上のものから選ぶ(小さいほど疎さを優先)。
 pub(crate) const LU_PIVOT_THRESHOLD: f64 = 0.1;
-/// LU 分解の後の積形式の更新(eta)がこの数たまったら、基底を分解し直す。
-pub(crate) const REFACTOR_INTERVAL: usize = 100;
+/// LU 分解の後の積形式の更新(eta)がこの数たまったら、eta の非ゼロが少なくても基底を分解し直す(丸めの誤差を捨てる。
+/// ふだんは eta の非ゼロの合計が LU の非ゼロを超えたときに分解し直す。ADR 0022)。
+pub(crate) const REFACTOR_INTERVAL: usize = 300;
 
 /// 渡された基底の B⁻¹ を作るとき(LU 分解の枢軸を選ぶときも)、枢軸がこれより小さければ特異とみなす。
 pub(crate) const SINGULAR_PIVOT: f64 = 1e-11;

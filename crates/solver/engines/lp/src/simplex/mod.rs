@@ -9,6 +9,7 @@ mod basis;
 mod dual;
 mod dual_pricing;
 mod dual_ratio;
+mod infeasible_rows;
 mod pivot_row;
 mod pricing;
 mod primal;

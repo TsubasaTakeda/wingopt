@@ -1,8 +1,8 @@
 //! 基底の持ち方の発展形:疎な LU 分解 `B₀ = L U` と、その後の枢軸の積形式の更新(eta 行列)`B = B₀ E₁ ⋯ E_k`。
 //!
 //! FTRAN は `B₀` を解いてから eta を前から、BTRAN は eta を後ろから当ててから `B₀ᵀ` を解く。右辺と結果は疎なベクトル
-//! で持てる(超疎の解き方は `../../sparse/lu_solve.rs`)。eta が `REFACTOR_INTERVAL` 個たまったら分解し直す。説明と
-//! 数式は `docs/book/src/techniques/lp/basis-factorization.md`。関連:`mod.rs`(使う側)、`../../sparse/lu.rs`。
+//! で持てる(超疎の解き方は `../../sparse/lu_solve.rs`)。eta の非ゼロの合計が LU の非ゼロを超えるか、eta が
+//! `REFACTOR_INTERVAL` 個たまったら分解し直す(ADR 0022)。説明と数式は `docs/book/src/techniques/lp/basis-factorization.md`。関連:`mod.rs`(使う側)、`../../sparse/lu.rs`。
 
 use crate::sparse::{LuFactors, SparseVector};
 use crate::tolerance::REFACTOR_INTERVAL;
@@ -19,6 +19,8 @@ struct Eta {
 pub(super) struct Factored {
     lu: LuFactors,
     etas: Vec<Eta>,
+    /// eta の非ゼロの合計(枢軸を含む)。
+    eta_nonzeros: usize,
 }
 
 impl Factored {
@@ -27,6 +29,7 @@ impl Factored {
         Some(Self {
             lu: LuFactors::factor(m, column)?,
             etas: Vec::new(),
+            eta_nonzeros: 0,
         })
     }
 
@@ -74,15 +77,16 @@ impl Factored {
     }
 
     /// 位置 `r` の列を入れ替える(`alpha = B⁻¹ a_entering` の非ゼロ)。分解し直す時期なら true を返す
-    /// (呼ぶ側が分解し直す)。
+    /// (呼ぶ側が分解し直す)。eta が疎なら長く、密なら短い間隔で分解し直すことになる。
     pub(super) fn replace(
         &mut self,
         r: usize,
         pivot: f64,
         alpha: impl Iterator<Item = (usize, f64)>,
     ) -> bool {
-        let others = alpha.filter(|&(i, a)| i != r && a != 0.0).collect();
+        let others: Vec<_> = alpha.filter(|&(i, a)| i != r && a != 0.0).collect();
+        self.eta_nonzeros += 1 + others.len();
         self.etas.push(Eta { r, pivot, others });
-        self.etas.len() >= REFACTOR_INTERVAL
+        self.etas.len() >= REFACTOR_INTERVAL || self.eta_nonzeros > self.lu.nonzeros()
     }
 }
