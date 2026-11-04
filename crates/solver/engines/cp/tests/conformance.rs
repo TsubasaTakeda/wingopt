@@ -292,6 +292,8 @@ fn continuous_variables_and_parameters_are_declared() {
     assert_eq!(
         ids,
         [
+            "cp.value_selection",
+            "cp.all_different",
             "cp.variable_selection",
             "cp.restarts",
             "cp.no_overlap",

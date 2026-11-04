@@ -9,22 +9,29 @@ use crate::tolerance::BITSET_WIDTH;
 /// 変数が全て異なる値を取る。
 pub(crate) struct AllDifferent {
     pub(crate) vars: Vec<usize>,
+    /// Hall 区間でも詰めるか(`cp.all_different = hall_intervals`。false なら決まった値を外すだけ)。
+    pub(crate) hall: bool,
 }
 
 impl AllDifferent {
     pub(crate) fn propagate(&self, d: &mut Domains) -> Result<(), Conflict> {
         self.remove_fixed(d)?;
-        self.hall_intervals(d)
+        if self.hall {
+            self.hall_intervals(d)?;
+        }
+        Ok(())
     }
 
     /// 値が決まった変数の値を、他の変数から外す(外した結果決まった変数も続けて扱う)。
     fn remove_fixed(&self, d: &mut Domains) -> Result<(), Conflict> {
-        let mut done = vec![false; self.vars.len()];
-        loop {
-            let next = (0..self.vars.len()).find(|&i| !done[i] && d.is_fixed(self.vars[i]));
-            let Some(i) = next else {
-                return Ok(());
-            };
+        let n = self.vars.len();
+        let mut done = vec![false; n];
+        // 決まった変数を 1 回の走査で集め、外した結果決まった変数も集め直す(全体で O(n · 決まった変数の数))
+        let mut fixed: Vec<usize> = (0..n).filter(|&i| d.is_fixed(self.vars[i])).collect();
+        while let Some(i) = fixed.pop() {
+            if done[i] {
+                continue;
+            }
             done[i] = true;
             let x = d.lower(self.vars[i]);
             for (j, &w) in self.vars.iter().enumerate() {
@@ -33,10 +40,13 @@ impl AllDifferent {
                         // 同じ変数が 2 度現れれば、同じ値を取るので満たせない
                         return Err(Conflict);
                     }
-                    d.remove(w, x)?;
+                    if d.remove(w, x)? && !done[j] && d.is_fixed(w) {
+                        fixed.push(j);
+                    }
                 }
             }
         }
+        Ok(())
     }
 
     /// Hall 区間を探し、その値を区間に収まらない変数から外す。

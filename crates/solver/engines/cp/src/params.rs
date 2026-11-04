@@ -13,11 +13,37 @@ pub(crate) const VARIABLE_SELECTION: &str = "cp.variable_selection";
 pub(crate) const RESTARTS: &str = "cp.restarts";
 /// `no_overlap` の伝播の強さ。
 pub(crate) const NO_OVERLAP: &str = "cp.no_overlap";
+/// 分けた変数で最初に試す値の選び方。
+pub(crate) const VALUE_SELECTION: &str = "cp.value_selection";
+/// `all_different` の伝播の強さ。
+pub(crate) const ALL_DIFFERENT: &str = "cp.all_different";
 /// `no_overlap` の区間の順序で先に分けるか。
 pub(crate) const PRECEDENCE_BRANCHING: &str = "cp.precedence_branching";
 
 /// CP エンジンのパラメータ。
-pub static PARAMS: [ParamSpec; 4] = [
+pub static PARAMS: [ParamSpec; 6] = [
+    ParamSpec {
+        id: VALUE_SELECTION,
+        kind: ParamKind::Enum {
+            choices: &["auto", "lower", "middle"],
+        },
+        default: ParamValue::Enum(Cow::Borrowed("auto")),
+        summary: "分けた変数で最初に試す値(auto は lower)",
+        doc: "lower は下限(ベース)、middle は取りうる値のうち上下限の真ん中に最も近い値(値ごとの印を持たない広い変数は\n          下限)。左の枝で x = 値、右の枝で x ≠ 値 とする。",
+        since: "0.0.0",
+        stability: Stability::Experimental,
+    },
+    ParamSpec {
+        id: ALL_DIFFERENT,
+        kind: ParamKind::Enum {
+            choices: &["auto", "forward_checking", "hall_intervals"],
+        },
+        default: ParamValue::Enum(Cow::Borrowed("auto")),
+        summary: "all_different の伝播の強さ(auto は forward_checking)",
+        doc: "forward_checking は値の決まった変数の値を他の変数から外すだけ(1 回 O(n × 決まった変数の数))。\n          hall_intervals(ベース)はそれに加え、取りうる値が区間 [a, b] に収まる変数がちょうど b − a + 1 個ある区間の値を\n          他の変数から外す(1 回 O(n² log n))。",
+        since: "0.0.0",
+        stability: Stability::Experimental,
+    },
     ParamSpec {
         id: VARIABLE_SELECTION,
         kind: ParamKind::Enum {
@@ -82,12 +108,32 @@ pub(crate) enum NoOverlapRule {
     EdgeFinding,
 }
 
+/// 分けた変数で最初に試す値。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ValueSelection {
+    /// 下限。
+    Lower,
+    /// 上下限の真ん中に最も近い値。
+    Middle,
+}
+
+/// `all_different` の伝播の強さ。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum AllDifferentRule {
+    /// 決まった値を外すだけ。
+    ForwardChecking,
+    /// 決まった値と Hall 区間。
+    HallIntervals,
+}
+
 /// 解釈済みの設定。
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct CpConfig {
     pub(crate) variable_selection: VariableSelection,
     pub(crate) restarts: bool,
     pub(crate) no_overlap: NoOverlapRule,
+    pub(crate) all_different: AllDifferentRule,
+    pub(crate) value_selection: ValueSelection,
     pub(crate) precedence_branching: bool,
 }
 
@@ -107,6 +153,25 @@ impl CpConfig {
                 VariableSelection::DomWdeg
             }
         };
+        let value_selection = match params.choice(VALUE_SELECTION) {
+            Some("middle") => ValueSelection::Middle,
+            Some("lower") => ValueSelection::Lower,
+            _ => {
+                resolved.push((VALUE_SELECTION, ParamValue::Enum(Cow::Borrowed("lower"))));
+                ValueSelection::Lower
+            }
+        };
+        let all_different = match params.choice(ALL_DIFFERENT) {
+            Some("forward_checking") => AllDifferentRule::ForwardChecking,
+            Some("hall_intervals") => AllDifferentRule::HallIntervals,
+            _ => {
+                resolved.push((
+                    ALL_DIFFERENT,
+                    ParamValue::Enum(Cow::Borrowed("hall_intervals")),
+                ));
+                AllDifferentRule::HallIntervals
+            }
+        };
         let no_overlap = match params.choice(NO_OVERLAP) {
             Some("pairwise") => NoOverlapRule::Pairwise,
             Some("edge_finding") => NoOverlapRule::EdgeFinding,
@@ -120,6 +185,8 @@ impl CpConfig {
                 variable_selection,
                 restarts: params.feature(RESTARTS).unwrap_or(true),
                 no_overlap,
+                all_different,
+                value_selection,
                 precedence_branching: params.feature(PRECEDENCE_BRANCHING).unwrap_or(true),
             },
             resolved,

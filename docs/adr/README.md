@@ -37,3 +37,4 @@
 | `0030-mip-reliability-branching.md` | MIP の分枝変数の選び方に擬似費用と信頼度分枝を足し、`auto` を `reliability` にする |
 | `0031-cp-edge-finding.md` | CP の no_overlap に edge finding を足し(`cp.no_overlap`)、手間の大きい伝播子を後回しの待ち行列で呼ぶ |
 | `0032-cp-precedence-branching.md` | CP で no_overlap の区間の組の順序の変数を足し、開始時刻より先に順序で分ける(`cp.precedence_branching`) |
+| `0033-cp-all-different-and-value-selection.md` | CP の all_different の伝播を選べるようにし(`cp.all_different`、既定は決まった値の除去だけ)、値の選び方(`cp.value_selection`)を足す |

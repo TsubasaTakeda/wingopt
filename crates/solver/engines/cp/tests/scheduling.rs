@@ -138,13 +138,15 @@ fn edge_finding_proves_the_same_makespan_with_fewer_nodes() {
 }
 
 #[test]
-fn precedence_branching_proves_optimality_where_start_times_do_not() {
-    // 8×8(作業の時間 1〜99):区間の組の順序で分ければ最適を示せる(release で 0.2 秒)が、開始時刻の値で分けると
-    // 2 秒では示せない(release でも 30 秒以上かかる)
+fn precedence_branching_proves_the_same_makespan_with_fewer_nodes() {
+    // 8×8(作業の時間 1〜99):区間の組の順序で分けると、開始時刻の値で分けるより少ないノードで同じ最適値を示す。
+    // 6×6 以下では順序の変数の分だけノードが増えることがある(scheduling.md の表)
     let m = job_shop(8, 8, 99, 0);
-    let by_order = solve_within(&m, "edge_finding", true, Some(Duration::from_secs(20)));
+    let by_order = solve_within(&m, "edge_finding", true, Some(Duration::from_secs(60)));
+    let by_time = solve_within(&m, "edge_finding", false, Some(Duration::from_secs(60)));
     assert_eq!(by_order.status, Status::Optimal);
-    let by_time = solve_within(&m, "edge_finding", false, Some(Duration::from_secs(2)));
-    assert_eq!(by_time.status, Status::Feasible);
-    assert!(by_time.levels[0].value >= by_order.levels[0].value);
+    assert_eq!(by_time.status, Status::Optimal);
+    assert_eq!(by_order.levels[0].value, by_time.levels[0].value);
+    let (order, time) = (by_order.stats.nodes.unwrap(), by_time.stats.nodes.unwrap());
+    assert!(order < time, "order: {order}, time: {time}");
 }

@@ -19,7 +19,7 @@
 | [MIP:暫定解を探すヒューリスティック](mip/heuristics.md) | ロックの無い向きへの丸め・整数変数を固定して連続変数の LP を解き直す・1-opt |
 | [MIP:分枝限定法](mip/branch-and-bound.md) | 分枝限定法(LP 緩和・分枝・限定・正しさと有限性)とノードの選び方(深さ優先・最良優先) |
 | [CP:伝播と探索](cp/propagation.md) | 取りうる値の集合の伝播(線形・all_different・element・table・節・指示制約・no_overlap・cumulative)と深さ優先の探索・最適化 |
-| [CP:変数の選び方](cp/variable-selection.md) | 探索で分ける変数の選び方(番号の順・取りうる値が最少・dom/wdeg) |
+| [CP:変数と値の選び方](cp/variable-selection.md) | 探索で分ける変数の選び方(番号の順・取りうる値が最少・dom/wdeg)と、最初に試す値(下限・真ん中) |
 | [CP:再出発](cp/restarts.md) | 失敗の数が Luby 列に達したら根に戻る |
 | [CP:スケジューリングの伝播と探索](cp/scheduling.md) | no_overlap の edge finding(区間の集まりと 1 つの区間の順序)・後回しの待ち行列・区間の組の順序で分ける探索 |
 | [局所探索:制約の違反量を減らす](ls/local-search.md) | 違反量の重み付きの和を減らす局所探索(値の変更と入れ替え・breakout の重み・タブー・決まる変数) |

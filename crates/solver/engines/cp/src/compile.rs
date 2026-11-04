@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use wingopt_ir::{GroupId, Literal, Model, Sense};
 
 use crate::num::to_i64;
-use crate::params::{CpConfig, NoOverlapRule};
+use crate::params::{AllDifferentRule, CpConfig, NoOverlapRule};
 use crate::prop::{
     AllDifferent, Clause, Cumulative, EdgeFinding, Element, Indicator, Linear, Lit, NoOverlap,
     Precedence, Propagator, Table, Task,
@@ -99,7 +99,8 @@ pub(crate) fn compile(model: &Model, config: CpConfig) -> Result<Compiled, Empty
     let g = &model.global;
     for i in (0..g.all_different.len()).filter(|&i| active(g.all_different.group[i])) {
         let vars = indices(g.all_different.vars.get(i));
-        props.push(Propagator::AllDifferent(AllDifferent { vars }));
+        let hall = config.all_different == AllDifferentRule::HallIntervals;
+        props.push(Propagator::AllDifferent(AllDifferent { vars, hall }));
     }
     let el = &g.element;
     for i in (0..el.len()).filter(|&i| active(el.group[i])) {

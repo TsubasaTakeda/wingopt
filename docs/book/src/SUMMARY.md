@@ -26,7 +26,7 @@
   - [MIP:上下限の伝播](techniques/mip/propagation.md)
   - [MIP:暫定解を探すヒューリスティック](techniques/mip/heuristics.md)
   - [CP:伝播と探索](techniques/cp/propagation.md)
-  - [CP:変数の選び方](techniques/cp/variable-selection.md)
+  - [CP:変数と値の選び方](techniques/cp/variable-selection.md)
   - [CP:再出発](techniques/cp/restarts.md)
   - [CP:スケジューリングの伝播と探索](techniques/cp/scheduling.md)
   - [局所探索:制約の違反量を減らす](techniques/ls/local-search.md)

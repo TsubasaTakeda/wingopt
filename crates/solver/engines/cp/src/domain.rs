@@ -107,6 +107,11 @@ impl Domains {
         self.bit(v, x)
     }
 
+    /// 値ごとの印を持つか(持てば、端でない値も外せる)。
+    pub(crate) fn has_holes(&self, v: usize) -> bool {
+        self.bits[v].is_some()
+    }
+
     /// 取りうる値(小さい順)。
     pub(crate) fn values(&self, v: usize) -> impl Iterator<Item = i64> + '_ {
         (self.lower[v]..=self.upper[v]).filter(move |&x| self.bit(v, x))

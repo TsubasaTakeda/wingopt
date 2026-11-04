@@ -11,7 +11,7 @@ use wingopt_solver_api::StopToken;
 use crate::compile::{Compiled, Objective};
 use crate::domain::Domains;
 use crate::engine::Engine;
-use crate::params::{CpConfig, VariableSelection};
+use crate::params::{CpConfig, ValueSelection, VariableSelection};
 use crate::tolerance::{RESTART_BASE, STOP_CHECK_INTERVAL};
 
 /// 探索の終わり方。
@@ -38,7 +38,7 @@ pub(crate) struct Search {
     pub(crate) work: u64,
 }
 
-/// 探索の 1 段:分けた変数と値、右の枝(x ≥ 値 + 1)を試したか。
+/// 探索の 1 段:分けた変数と値、右の枝(x ≠ 値)を試したか。
 struct Frame {
     var: usize,
     value: i64,
@@ -105,7 +105,7 @@ pub(crate) fn search(
         }
         if ok {
             if let Some(var) = s.choose() {
-                let value = s.domains.lower(var);
+                let value = s.value(var);
                 s.stack.push(Frame {
                     var,
                     value,
@@ -175,6 +175,22 @@ impl State {
         }
     }
 
+    /// 分けた変数 `var` で最初に試す値(`cp.value_selection`)。右の枝はこの値を外すので、端でない値は値ごとの印を
+    /// 持つ変数だけで選ぶ。
+    fn value(&self, var: usize) -> i64 {
+        let d = &self.domains;
+        let (lo, hi) = (d.lower(var), d.upper(var));
+        match self.config.value_selection {
+            ValueSelection::Middle if d.has_holes(var) => {
+                let middle = lo + (hi - lo) / 2;
+                d.values(var)
+                    .min_by_key(|&x| ((x - middle).abs(), x))
+                    .unwrap_or(lo)
+            }
+            _ => lo,
+        }
+    }
+
     /// 失敗した枝から戻り、まだ試していない右の枝を試す。試す枝が無ければ `None`(探し尽くした)。
     fn backtrack(&mut self) -> Option<bool> {
         while let Some(frame) = self.stack.pop() {
@@ -188,7 +204,7 @@ impl State {
             });
             self.domains.push_level();
             self.nodes += 1;
-            let ok = self.domains.set_lower(frame.var, frame.value + 1).is_ok()
+            let ok = self.domains.remove(frame.var, frame.value).is_ok()
                 && self.engine.propagate(&mut self.domains, false).is_ok();
             return Some(ok);
         }
