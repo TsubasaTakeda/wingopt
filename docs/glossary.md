@@ -70,6 +70,7 @@ wingopt のドキュメント・コード・図で使う用語の正本です。
 | 未解決のノード | 分枝限定法で、解き直しても LP 緩和が数値の問題で解けず、親の下界のまま残したノード。残れば最適性は示せない | `Search::unresolved`(`mip/src/branch.rs`) | 失敗ノード |
 | ロック | MIP で、変数を下げる(上げる)と破れうる行の数。ロックの無い向きに丸めても、どの行も新たに破れない | `Locks`(`mip/src/locks.rs`)、`mip.lock_rounding` | 制約数 |
 | 1-opt | 実行可能な点の整数変数を 1 つずつ、行と上下限を満たす限り目的が良くなる向きへ動かす改善 | `Columns::improve`(`mip/src/one_opt.rs`)、`mip.one_opt` | 局所探索(エンジン `wingopt.ls` と紛らわしい) |
+| 飛び込み | MIP で、分数の整数変数を 1 つずつ固定して上下限を伝播し、LP を解き直すことを繰り返して実行可能解を探すヒューリスティック | `dive`(`mip/src/dive.rs`)、`mip.diving` | ダイビング(表記を揃える) |
 | 擬似費用 | MIP で、変数で分枝したとき子の LP 緩和の値が 1 単位あたりどれだけ上がったかの平均(下向き・上向きで別々) | `PseudoCosts`(`mip/src/pseudocost.rs`)、`mip.branching = pseudocost` | 疑似コスト(表記を揃える) |
 | 強い分枝 | 分枝の候補の変数で 2 つの子の LP 緩和を実際に解き、下界の増え幅を測ること | `Selector::strong`(`mip/src/select.rs`) | strong branching(表記を揃える) |
 | 信頼度分枝 | 擬似費用で選び、記録の少ない(信頼できない)変数だけ強い分枝で測る分枝変数の選び方 | `mip.branching = reliability` | — |

@@ -1,12 +1,13 @@
 //! 双対の退化のテスト:目的が無い(費用が全て 0 の)n クイーンの LP 緩和は、どの基底でも被約費用が全て 0 になる。
 //! 費用の摂動(`lp.simplex.dual_perturbation`)を切ると双対単体法が停滞し、入れると数十反復で解ける(効果テスト)。
-//! 関連:`src/simplex/perturbation.rs`。
+//! 既定(`auto`)では、費用が全て 0 の LP を主単体法で解くことも確かめる。関連:`src/simplex/perturbation.rs`、`src/simplex/mod.rs`。
 
 use std::collections::BTreeMap;
 
-use wingopt_ir::{Model, Status, VarId, VarKind};
+use wingopt_ir::{EventKind, Model, ObjectiveLevel, Status, TermId, VarId, VarKind};
 use wingopt_solver_api::{
-    NullObserver, ParamRegistry, ParamValue, SolveOptions, SolverFactory, StopToken,
+    NullObserver, ParamRegistry, ParamValue, RecordingObserver, SolveOptions, SolverFactory,
+    StopToken,
 };
 use wingopt_solver_lp::LpFactory;
 
@@ -76,4 +77,47 @@ fn perturbation_breaks_dual_degeneracy_of_zero_costs() {
     let model = queens_relaxation(14);
     let (on, off) = (work(&model, true), work(&model, false));
     assert!(10 * on < off, "perturbation on: {on}, off: {off}");
+}
+
+/// 既定(`lp.simplex.method = auto`)で解き、通った段階の名前の列を返す。
+fn phases(model: &Model) -> Vec<String> {
+    let mut solver = LpFactory.create(SolveOptions::default()).unwrap();
+    let mut observer = RecordingObserver::default();
+    let out = solver.solve(model, &mut observer, &StopToken::default());
+    assert_eq!(out.status, Status::Optimal);
+    observer
+        .events
+        .iter()
+        .filter_map(|e| match &e.kind {
+            EventKind::Phase { name } => Some(name.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn auto_uses_the_primal_simplex_for_zero_costs() {
+    // 費用が全て 0 なら、どの基底も双対実行可能で双対の目的は動かないので、auto は主単体法で解く
+    let names = phases(&queens_relaxation(14));
+    assert!(
+        names.iter().any(|n| n == "simplex.dual.zero_cost"),
+        "{names:?}"
+    );
+    assert!(names.iter().any(|n| n == "simplex.phase1"), "{names:?}");
+    // 費用があれば、今までどおり双対単体法
+    let mut costly = queens_relaxation(14);
+    let x0 = VarId(0);
+    costly
+        .objective
+        .terms
+        .push("obj", [(x0, 1.0)], 0.0)
+        .unwrap();
+    costly.objective.levels.push(ObjectiveLevel {
+        weights: vec![(TermId(0), 1.0)],
+    });
+    let names = phases(&costly);
+    assert!(
+        !names.iter().any(|n| n == "simplex.dual.zero_cost"),
+        "{names:?}"
+    );
 }

@@ -31,6 +31,7 @@ flowchart LR
 | `src/locks.rs` | 変数のロック(下げる・上げると破れうる行の数)と丸める向き |
 | `src/fix_resolve.rs` | 整数変数を丸めて固定し、連続変数の LP を解き直すヒューリスティック |
 | `src/one_opt.rs` | 1-opt(整数変数を 1 つずつ目的が良くなる向きへ動かす) |
+| `src/dive.rs` | 飛び込み(分数の整数変数を 1 つずつ固定して伝播し、LP を解き直す) |
 | `src/bound.rs` | 目的値の整数性による限界の切り上げ(`mip.objective_integrality`) |
 | `src/propagate.rs` | ノードの上下限の伝播(行の取りうる範囲から上下限を詰める。暫定値より良い解の条件も目的の行として使う) |
 | `src/implied.rs` | 暗黙の整数変数の検出(目的値の整数性の判定に数える) |

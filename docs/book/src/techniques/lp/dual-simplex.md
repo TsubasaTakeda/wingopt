@@ -218,6 +218,8 @@ $$
 
 **いつ摂動するか**:退化した枢軸が `DEGENERATE_BEFORE_BLAND` = 50 回続いたときに 1 度だけです。退化しない問題では何も変わりません。摂動したあとも退化が続けば、Bland の規則に切り替えます。
 
+**費用が全て 0 の LP**:どの基底も双対実行可能で、双対の目的は 0 のまま動きません。双対単体法は進み具合を測れず、摂動しても 1 反復が重くなるだけでした(100 クイーンの LP 緩和で 30 秒で終わらず、主単体法なら 0.2 秒)。そこで `lp.simplex.method = auto` のときは、費用が全て 0 の LP を主単体法で解きます(段階の名前 `simplex.dual.zero_cost`)。`dual` を明示したときは双対単体法のままで、上の摂動が効きます。効果テストは `tests/degenerate.rs` の `auto_uses_the_primal_simplex_for_zero_costs` です。
+
 **効果**:費用 0 の n クイーンの LP 緩和(リリースビルド、既定の設定で `lp.simplex.dual_perturbation` だけを変える)。
 
 | n | `on` | `off` |

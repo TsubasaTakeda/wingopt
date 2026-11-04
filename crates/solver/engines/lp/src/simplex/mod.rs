@@ -79,7 +79,12 @@ pub(crate) fn solve(
     limits: &Limits<'_>,
     mut on_phase: impl FnMut(&str, u64),
 ) -> Run {
-    let dual = options.method == SimplexMethod::Dual;
+    // 費用が全て 0 なら、どの基底も双対実行可能で双対の目的は動かない(双対単体法は進み具合を測れない)
+    let zero_cost = options.primal_if_zero_cost && sf.cost.iter().all(|&c| c == 0.0);
+    let dual = options.method == SimplexMethod::Dual && !zero_cost;
+    if zero_cost && options.method == SimplexMethod::Dual {
+        on_phase("simplex.dual.zero_cost", 0);
+    }
     let start = warm
         .and_then(|w| Start::from_basis(sf, w, options.factorization))
         .unwrap_or_else(|| Start::slack(sf, dual, options.factorization));

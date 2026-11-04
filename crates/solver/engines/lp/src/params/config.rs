@@ -22,6 +22,8 @@ use crate::simplex::{DualPricing, DualRatio, Factorization, Pricing, ReducedCost
 pub struct SimplexOptions {
     /// 主単体法か双対単体法か。
     pub method: SimplexMethod,
+    /// 費用が全て 0 の LP では、双対単体法の代わりに主単体法で解くか(`lp.simplex.method = auto` のとき)。
+    pub primal_if_zero_cost: bool,
     /// 入る変数の選び方(主単体法)。
     pub pricing: Pricing,
     /// 出る変数の選び方(双対単体法)。
@@ -130,12 +132,15 @@ impl LpConfig {
                 },
             })
         } else {
+            let method_auto = matches!(params.choice(SIMPLEX_METHOD), Some("auto") | None);
             let method = match resolve(SIMPLEX_METHOD, "dual") {
                 "primal" => SimplexMethod::Primal,
                 _ => SimplexMethod::Dual,
             };
             LpAlgorithm::Simplex(SimplexOptions {
                 method,
+                // auto の双対単体法は、費用が全て 0 の LP では主単体法にする(双対の目的が動かず、進めない)
+                primal_if_zero_cost: method_auto,
                 // auto は just lp-compare の実測で決める(docs/book/src/techniques/lp/simplex.md の比較表)
                 pricing: match resolve(SIMPLEX_PRICING, "partial") {
                     "bland" => Pricing::Bland,

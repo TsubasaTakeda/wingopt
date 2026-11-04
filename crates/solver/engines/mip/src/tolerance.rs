@@ -35,3 +35,8 @@ pub(crate) const INFEASIBLE_GAIN: f64 = 1e30;
 pub(crate) const RELIABILITY: u32 = 8;
 /// 信頼度分枝:1 ノードで強い分枝を試す変数の数の上限(擬似費用の点数の上位から)。
 pub(crate) const STRONG_CANDIDATES: usize = 8;
+
+/// 飛び込み(`mip.diving`)を、根のほかに試すノードの間隔。
+pub(crate) const DIVE_INTERVAL: u64 = 200;
+/// 飛び込みで固定する変数の数の上限(1 回の飛び込みで解く LP の数の上限)。
+pub(crate) const DIVE_DEPTH: usize = 1000;

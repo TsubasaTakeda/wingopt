@@ -8,9 +8,9 @@
 use std::time::Instant;
 
 use wingopt_solver_api::StopToken;
-use wingopt_solver_lp::{LpBasis, LpConfig, LpData, LpStatus, solve_lp_from};
+use wingopt_solver_lp::{LpConfig, LpData, LpStatus, solve_lp_from};
 
-use crate::node::Origin;
+use crate::node::{Origin, Solved};
 use crate::params::Branching;
 use crate::pseudocost::{PseudoCosts, product};
 use crate::tolerance::{INFEASIBLE_GAIN, INTEGRALITY, RELIABILITY, STRONG_CANDIDATES};
@@ -19,16 +19,9 @@ use crate::tolerance::{INFEASIBLE_GAIN, INTEGRALITY, RELIABILITY, STRONG_CANDIDA
 pub(crate) struct Selector {
     rule: Branching,
     costs: PseudoCosts,
+    /// 目的が定数(費用が全て 0)か。そのときは子の下界が上がらないので、信頼度分枝でも強い分枝をしない。
+    flat: bool,
     scratch: LpData,
-}
-
-/// 強い分枝で子の LP を解くための、今のノードの情報。
-pub(crate) struct Node<'a> {
-    pub(crate) lower: &'a [f64],
-    pub(crate) upper: &'a [f64],
-    /// 今のノードの緩和の値(最小化の向き)。
-    pub(crate) value: f64,
-    pub(crate) basis: Option<&'a LpBasis>,
 }
 
 /// 選んだ変数(全て整数なら `None`)と、強い分枝で使った LP の反復回数。
@@ -42,6 +35,7 @@ impl Selector {
         Self {
             rule,
             costs: PseudoCosts::new(data.lower.len()),
+            flat: data.cost.iter().all(|&c| c == 0.0),
             scratch: data.clone(),
         }
     }
@@ -58,7 +52,7 @@ impl Selector {
         &mut self,
         x: &[f64],
         integer: &[bool],
-        node: &Node<'_>,
+        node: &Solved<'_>,
         config: &LpConfig,
         stop: &StopToken,
         deadline: Option<Instant>,
@@ -88,29 +82,26 @@ impl Selector {
                     candidates.iter().map(|&j| (j, distance(j))).collect();
                 best(&scores)
             }
-            Branching::PseudoCost => {
-                let scores: Vec<(usize, f64)> = candidates
-                    .iter()
-                    .map(|&j| (j, self.costs.score(j, x[j])))
-                    .collect();
-                best(&scores)
-            }
-            Branching::Reliability => {
+            Branching::PseudoCost | Branching::Reliability => {
                 let mut scores: Vec<(usize, f64)> = candidates
                     .iter()
                     .map(|&j| (j, self.costs.score(j, x[j])))
                     .collect();
-                // 擬似費用の点数の上位のうち、信頼できない変数だけ子の LP を解いて測り直す
-                let mut order: Vec<usize> = (0..scores.len()).collect();
-                order.sort_by(|&a, &b| scores[b].1.total_cmp(&scores[a].1).then(a.cmp(&b)));
-                for &k in order.iter().take(STRONG_CANDIDATES) {
-                    let j = scores[k].0;
-                    if self.costs.reliable(j, RELIABILITY) {
-                        continue;
+                // 信頼度分枝:擬似費用の点数の上位のうち、信頼できない変数だけ子の LP を解いて測り直す。
+                // 目的が定数なら子の下界は上がらず、測っても点数が変わらないので行わない
+                if self.rule == Branching::Reliability && !self.flat {
+                    let mut order: Vec<usize> = (0..scores.len()).collect();
+                    order.sort_by(|&a, &b| scores[b].1.total_cmp(&scores[a].1).then(a.cmp(&b)));
+                    for &k in order.iter().take(STRONG_CANDIDATES) {
+                        let j = scores[k].0;
+                        if self.costs.reliable(j, RELIABILITY) {
+                            continue;
+                        }
+                        let (down, up, iterations) =
+                            self.strong(j, x[j], node, config, stop, deadline);
+                        choice.iterations += iterations;
+                        scores[k].1 = product(down, up);
                     }
-                    let (down, up, iterations) = self.strong(j, x[j], node, config, stop, deadline);
-                    choice.iterations += iterations;
-                    scores[k].1 = product(down, up);
                 }
                 best(&scores)
             }
@@ -124,7 +115,7 @@ impl Selector {
         &mut self,
         j: usize,
         v: f64,
-        node: &Node<'_>,
+        node: &Solved<'_>,
         config: &LpConfig,
         stop: &StopToken,
         deadline: Option<Instant>,

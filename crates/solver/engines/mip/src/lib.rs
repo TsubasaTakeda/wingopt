@@ -6,6 +6,7 @@
 
 mod bound;
 mod branch;
+mod dive;
 mod fix_resolve;
 mod heuristic;
 mod implied;

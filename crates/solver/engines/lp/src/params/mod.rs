@@ -121,9 +121,10 @@ pub static PARAMS: [ParamSpec; 17] = [
     choice(
         SIMPLEX_METHOD,
         &["auto", "primal", "dual"],
-        "単体法の種類(auto は dual)",
+        "単体法の種類(auto は dual。費用が全て 0 の LP では primal)",
         "primal は主単体法(第 1 段階 → 第 2 段階、ベース)、dual は双対単体法(双対実行可能な基底から始め、第 1 段階が\
-         要らない。始められなければ primal で解く)。",
+         要らない。始められなければ primal で解く)。auto は dual だが、費用が全て 0 の LP(実行可能解を探すだけ)では\
+         双対の目的が動かず進み具合を測れないので primal で解く。",
     ),
     choice(
         SIMPLEX_PRICING,

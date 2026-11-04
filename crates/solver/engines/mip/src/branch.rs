@@ -16,11 +16,11 @@ use wingopt_solver_lp::{LpConfig, LpData};
 
 use crate::bound::BoundRounding;
 use crate::heuristic::{Heuristics, rounded};
-use crate::node::{Node, Parent, children, lowest, next, open_bound, root_node};
+use crate::node::{Node, Parent, Solved, children, lowest, next, open_bound, root_node};
 use crate::params::MipConfig;
 use crate::propagate::Propagator;
 use crate::relax::{Next, after_lp, solve_node};
-use crate::select::{self, Selector};
+use crate::select::Selector;
 use crate::tolerance::PRUNE;
 
 /// 探索の終わり方。
@@ -123,13 +123,7 @@ pub(crate) fn search(
             continue;
         }
         // 上下限の伝播:暫定解があれば、目的値が暫定値より良いことも行として使う
-        let cutoff = result
-            .incumbent
-            .as_ref()
-            .map(|inc| tools.rounding.improving_limit(inc.value));
-        if let Some(p) = &tools.propagator
-            && !propagate_node(p, data, &mut node, cutoff.map(|c| c - data.constant))
-        {
+        if !propagate_node(&tools, data, &mut node, result.incumbent.as_ref()) {
             continue;
         }
         relaxation.lower.clone_from(&node.lower);
@@ -164,9 +158,10 @@ pub(crate) fn search(
         if pruned(bound, result.incumbent.as_ref()) {
             continue;
         }
-        let at = select::Node {
+        let at = Solved {
             lower: &node.lower,
             upper: &node.upper,
+            x: &lp.x,
             value,
             basis: lp.basis.as_ref(),
         };
@@ -182,17 +177,16 @@ pub(crate) fn search(
                 &mut on_incumbent,
             ),
             Some(j) => {
-                // ヒューリスティック:見つけた点が今の暫定解より良ければ採る
-                let found =
-                    tools
-                        .heuristics
-                        .run(data, &lp.x, integer, result.nodes, stop, deadline);
-                result.iterations += found.iterations;
-                if let Some((x, value)) = found.point
-                    && !pruned(value, result.incumbent.as_ref())
-                {
-                    accept(&mut result, x, value, &mut on_incumbent);
-                }
+                let (h, limits) = (&tools.heuristics, (stop, deadline));
+                try_heuristics(
+                    h,
+                    data,
+                    integer,
+                    &at,
+                    &mut result,
+                    &mut on_incumbent,
+                    limits,
+                );
                 // 後に積んだ方を先に探す(最良優先でも下界が同じなら後の方)ので、x_j ≤ ⌊v⌋ を後に積む
                 let parent = Parent { value, bound };
                 let (up, down) = children(node, j, lp.x[j], &parent, lp.basis.map(Rc::new));
@@ -211,8 +205,18 @@ pub(crate) fn search(
     result
 }
 
-/// ノードの上下限を伝播で詰める(親で分枝した変数を含む行から始める)。空になれば false。
-fn propagate_node(p: &Propagator, data: &LpData, node: &mut Node, cutoff: Option<f64>) -> bool {
+/// ノードの上下限を伝播で詰める(親で分枝した変数を含む行から始める。`mip.propagation` が off なら何もしない)。
+/// 暫定解 `incumbent` があれば、目的値がそれより良いことも行として使う。空になれば false。
+fn propagate_node(
+    tools: &Tools,
+    data: &LpData,
+    node: &mut Node,
+    incumbent: Option<&Incumbent>,
+) -> bool {
+    let Some(p) = &tools.propagator else {
+        return true;
+    };
+    let cutoff = incumbent.map(|inc| tools.rounding.improving_limit(inc.value) - data.constant);
     let changed = node.origin.map(|o| [o.var]);
     let changed = changed.as_ref().map(<[usize; 1]>::as_slice);
     p.propagate(data, &mut node.lower, &mut node.upper, changed, cutoff)
@@ -226,6 +230,25 @@ fn stopped(stop: &StopToken, deadline: Option<Instant>) -> Option<Termination> {
         Some(Termination::TimeLimit)
     } else {
         None
+    }
+}
+
+/// ノード `start` でヒューリスティックを試し、見つけた点が今の暫定解より良ければ暫定解にする。
+fn try_heuristics(
+    heuristics: &Heuristics,
+    data: &LpData,
+    integer: &[bool],
+    start: &Solved<'_>,
+    result: &mut Search,
+    on_incumbent: &mut impl FnMut(&Incumbent, u64, u64),
+    (stop, deadline): (&StopToken, Option<Instant>),
+) {
+    let found = heuristics.run(data, integer, result.nodes, start, stop, deadline);
+    result.iterations += found.iterations;
+    if let Some((x, value)) = found.point
+        && !pruned(value, result.incumbent.as_ref())
+    {
+        accept(result, x, value, on_incumbent);
     }
 }
 

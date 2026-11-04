@@ -29,6 +29,7 @@ BASE: Params = {
     "mip.lock_rounding": False,
     "mip.fix_and_resolve": False,
     "mip.one_opt": False,
+    "mip.diving": False,
     "mip.objective_integrality": False,
     "mip.propagation": False,
 }
@@ -45,12 +46,19 @@ VARIANTS: list[tuple[str, Params]] = [
     ("lock_rounding", {**BASE, "mip.lock_rounding": True}),
     ("fix_and_resolve", {**BASE, "mip.fix_and_resolve": True}),
     ("one_opt", {**BASE, "mip.rounding": True, "mip.one_opt": True}),
+    ("diving", {**BASE, "mip.diving": True}),
     ("objective_integrality", {**BASE, "mip.objective_integrality": True}),
     ("propagation", {**BASE, "mip.propagation": True}),
     ("default-most_fractional", {"mip.branching": "most_fractional"}),
+    ("default-nodiving", {"mip.diving": False}),
     (
         "default-noheuristics",
-        {"mip.lock_rounding": False, "mip.fix_and_resolve": False, "mip.one_opt": False},
+        {
+            "mip.lock_rounding": False,
+            "mip.fix_and_resolve": False,
+            "mip.one_opt": False,
+            "mip.diving": False,
+        },
     ),
     ("default", {}),
 ]

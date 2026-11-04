@@ -37,6 +37,15 @@ pub(crate) fn lowest(open: Option<f64>, unresolved: Option<f64>) -> Option<f64> 
     }
 }
 
+/// LP 緩和を解いたノード:上下限・緩和の解と値(最小化の向き)・最適基底。分枝の選び方とヒューリスティックに渡す。
+pub(crate) struct Solved<'a> {
+    pub(crate) lower: &'a [f64],
+    pub(crate) upper: &'a [f64],
+    pub(crate) x: &'a [f64],
+    pub(crate) value: f64,
+    pub(crate) basis: Option<&'a LpBasis>,
+}
+
 /// 親の緩和の値と下界。
 pub(crate) struct Parent {
     /// 緩和の値(切り上げる前)。

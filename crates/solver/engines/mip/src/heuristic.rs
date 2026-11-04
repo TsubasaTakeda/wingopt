@@ -10,11 +10,16 @@ use std::time::Instant;
 use wingopt_solver_api::StopToken;
 use wingopt_solver_lp::{LpConfig, LpData};
 
+use crate::dive::dive;
 use crate::fix_resolve::fix_and_resolve;
 use crate::locks::Locks;
+use crate::node::Solved;
 use crate::one_opt::Columns;
 use crate::params::{HeuristicOptions, MipConfig};
-use crate::tolerance::{FIX_AND_RESOLVE_INTERVAL, INTEGRALITY, ROUNDING_FEASIBILITY};
+use crate::propagate::Propagator;
+use crate::tolerance::{
+    DIVE_INTERVAL, FIX_AND_RESOLVE_INTERVAL, INTEGRALITY, ROUNDING_FEASIBILITY,
+};
 
 /// 整数変数の値を最も近い整数に丸める。
 pub(crate) fn rounded(mut x: Vec<f64>, integer: &[bool]) -> Vec<f64> {
@@ -52,6 +57,8 @@ pub(crate) struct Heuristics {
     columns: Option<Columns>,
     /// 解き直しの LP の解き方(presolve あり。基底は受け渡さない)。
     lp: LpConfig,
+    /// 飛び込みの伝播と LP の解き方(presolve を切り、基底を受け渡す。`mip.diving` のときだけ)。
+    diving: Option<(Propagator, LpConfig)>,
 }
 
 /// 見つけた点(最小化の向きの目的値が最小のもの)と、使った LP の反復回数。
@@ -70,19 +77,25 @@ impl Heuristics {
                 .one_opt
                 .then(|| Columns::new(data, integer)),
             lp: options.lp,
+            diving: options.heuristics.diving.then(|| {
+                let mut config = options.lp;
+                config.presolve.enabled = false;
+                (Propagator::new(data, integer), config)
+            }),
         }
     }
 
-    /// 緩和の解 `x`(`nodes` 番目のノード。1 が根)から実行可能解を探す。
+    /// ノード `at`(`nodes` 番目のノード。1 が根)の緩和の解から実行可能解を探す。
     pub(crate) fn run(
         &self,
         data: &LpData,
-        x: &[f64],
         integer: &[bool],
         nodes: u64,
+        at: &Solved<'_>,
         stop: &StopToken,
         deadline: Option<Instant>,
     ) -> Found {
+        let x = at.x;
         let mut found = Found {
             point: None,
             iterations: 0,
@@ -121,6 +134,13 @@ impl Heuristics {
             let resolved = fix_and_resolve(data, x, integer, &self.locks, &self.lp, stop, deadline);
             found.iterations += resolved.iterations;
             offer(resolved.point);
+        }
+        if let Some((propagator, config)) = &self.diving
+            && (nodes == 1 || nodes.is_multiple_of(DIVE_INTERVAL))
+        {
+            let dived = dive(data, integer, propagator, at, config, stop, deadline);
+            found.iterations += dived.iterations;
+            offer(dived.point.and_then(|p| feasible(data, p)));
         }
         found
     }

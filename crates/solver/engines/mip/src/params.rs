@@ -25,6 +25,8 @@ pub(crate) const LOCK_ROUNDING: &str = "mip.lock_rounding";
 pub(crate) const FIX_AND_RESOLVE: &str = "mip.fix_and_resolve";
 /// 見つけた点を 1 変数ずつ改善する(1-opt)か。
 pub(crate) const ONE_OPT: &str = "mip.one_opt";
+/// 飛び込みのヒューリスティックを使うか。
+pub(crate) const DIVING: &str = "mip.diving";
 /// 目的値の整数性で限界を切り上げるか。
 pub(crate) const OBJECTIVE_INTEGRALITY: &str = "mip.objective_integrality";
 /// ノードの上下限の伝播を使うか。
@@ -40,7 +42,7 @@ pub(crate) static ACCEPTED: LazyLock<Vec<ParamSpec>> = LazyLock::new(|| {
 });
 
 /// MIP エンジンのパラメータ。
-pub static PARAMS: [ParamSpec; 9] = [
+pub static PARAMS: [ParamSpec; 10] = [
     ParamSpec {
         id: NODE_SELECTION,
         kind: ParamKind::Enum {
@@ -116,6 +118,15 @@ pub static PARAMS: [ParamSpec; 9] = [
         stability: Stability::Experimental,
     },
     ParamSpec {
+        id: DIVING,
+        kind: ParamKind::Feature,
+        default: ParamValue::Feature(true),
+        summary: "飛び込み:根と一定のノードごとに、分数の整数変数を 1 つずつ切り上げて固定し、伝播して LP を解き直す",
+        doc: "off なら使わない(ベース)。on なら切り上げまでの距離が最も小さい変数を固定し、上下限を伝播して前の基底から\n          LP を解き直すことを、解が整数になるまで繰り返す(実行不能ならその歩を切り下げに変える)。実行可能解を探す\n          だけの 0-1 の問題で効く。",
+        since: "0.0.0",
+        stability: Stability::Experimental,
+    },
+    ParamSpec {
         id: OBJECTIVE_INTEGRALITY,
         kind: ParamKind::Feature,
         default: ParamValue::Feature(true),
@@ -187,6 +198,8 @@ pub(crate) struct HeuristicOptions {
     pub(crate) fix_and_resolve: bool,
     /// 見つけた点の 1-opt(`mip.one_opt`)。
     pub(crate) one_opt: bool,
+    /// 飛び込み(`mip.diving`)。
+    pub(crate) diving: bool,
 }
 
 /// 解釈済みの設定。
@@ -238,6 +251,7 @@ impl MipConfig {
                     },
                     fix_and_resolve: params.feature(FIX_AND_RESOLVE).unwrap_or(true),
                     one_opt: params.feature(ONE_OPT).unwrap_or(true),
+                    diving: params.feature(DIVING).unwrap_or(true),
                 },
                 pruning: Pruning {
                     objective_integrality: params.feature(OBJECTIVE_INTEGRALITY).unwrap_or(true),

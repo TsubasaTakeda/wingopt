@@ -111,6 +111,7 @@ fn options_with(rule: &str, warm: bool, extra: &[(&str, ParamValue)]) -> SolveOp
         ("mip.lock_rounding".to_owned(), ParamValue::Feature(false)),
         ("mip.fix_and_resolve".to_owned(), ParamValue::Feature(false)),
         ("mip.one_opt".to_owned(), ParamValue::Feature(false)),
+        ("mip.diving".to_owned(), ParamValue::Feature(false)),
         (
             "mip.objective_integrality".to_owned(),
             ParamValue::Feature(false),
@@ -221,6 +222,8 @@ fn branching_and_rounding_match_enumeration_and_change_the_search() {
     let round = [("mip.rounding", ParamValue::Feature(true))];
     let locks = [("mip.lock_rounding", ParamValue::Feature(true))];
     let fix = [("mip.fix_and_resolve", ParamValue::Feature(true))];
+    let dive = [("mip.diving", ParamValue::Feature(true))];
+    let mut diving = (0u64, 0u64);
     let (mut base, mut fractional, mut rounding) = ((0u64, 0u64), (0u64, 0u64), (0u64, 0u64));
     let (mut by_locks, mut fixing) = ((0u64, 0u64), (0u64, 0u64));
     let pseudo = [(
@@ -244,6 +247,7 @@ fn branching_and_rounding_match_enumeration_and_change_the_search() {
             (&round[..], &mut rounding),
             (&locks[..], &mut by_locks),
             (&fix[..], &mut fixing),
+            (&dive[..], &mut diving),
             (&pseudo[..], &mut by_pseudo),
             (&reliable[..], &mut by_reliability),
         ] {
@@ -271,6 +275,7 @@ fn branching_and_rounding_match_enumeration_and_change_the_search() {
         base.1
     );
     // ロックの丸めと、固定して解き直すヒューリスティックも、最初の暫定解を早める
+    assert!(diving.1 < base.1, "飛び込み: {} / {}", diving.1, base.1);
     assert!(
         by_locks.1 < base.1,
         "ロックの丸め: {} / {}",
