@@ -75,6 +75,7 @@ wingopt のドキュメント・コード・図で使う用語の正本です。
 | 信頼度分枝 | 擬似費用で選び、記録の少ない(信頼できない)変数だけ強い分枝で測る分枝変数の選び方 | `mip.branching = reliability` | — |
 | edge finding | CP の no_overlap で、区間の集まり Ω と区間 i が Ω の最も遅い終了までに収まらなければ、i を Ω の全ての後(前)に置くと推論して開始を詰める規則 | `cp.no_overlap = edge_finding`、`prop/edge_finding.rs` | 辺の発見(訳さない) |
 | 後回しの待ち行列 | CP の伝播で、手間の大きい伝播子を、安い伝播子が不動点に達してから呼ぶための待ち行列 | `Engine::deferred`、`Propagator::deferred` | 優先度付きキュー |
+| 順序の変数 | CP で、no_overlap の常に存在する区間の組ごとにエンジンが足す 0-1 変数(0 なら前の区間が先)。探索は開始時刻より先にこれを決める | `Precedence`(`prop/precedence.rs`)、`cp.precedence_branching` | 選言変数 |
 | 目的値の整数性 | 整数変数の費用が全て整数で連続変数の費用が 0 のとき、目的値が「定数項 + 整数」に限られる性質。限界の切り上げに使う | `mip.objective_integrality`、`bound.rs` | 目的の整数化 |
 | 枢軸行 | 基底逆行列の行 r と係数行列の積 $\alpha_{r\cdot} = (B^{-1})_{r\cdot} \bar A$ | `pivot_row` | ピボット行 |
 | 行の取りうる範囲 | 変数の上下限の範囲で、行の値が取りうる最小と最大 $[L_i, U_i]$ | `activity` | 活動範囲 |

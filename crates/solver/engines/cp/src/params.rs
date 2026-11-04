@@ -13,9 +13,11 @@ pub(crate) const VARIABLE_SELECTION: &str = "cp.variable_selection";
 pub(crate) const RESTARTS: &str = "cp.restarts";
 /// `no_overlap` の伝播の強さ。
 pub(crate) const NO_OVERLAP: &str = "cp.no_overlap";
+/// `no_overlap` の区間の順序で先に分けるか。
+pub(crate) const PRECEDENCE_BRANCHING: &str = "cp.precedence_branching";
 
 /// CP エンジンのパラメータ。
-pub static PARAMS: [ParamSpec; 3] = [
+pub static PARAMS: [ParamSpec; 4] = [
     ParamSpec {
         id: VARIABLE_SELECTION,
         kind: ParamKind::Enum {
@@ -49,6 +51,15 @@ pub static PARAMS: [ParamSpec; 3] = [
         since: "0.0.0",
         stability: Stability::Experimental,
     },
+    ParamSpec {
+        id: PRECEDENCE_BRANCHING,
+        kind: ParamKind::Feature,
+        default: ParamValue::Feature(true),
+        summary: "no_overlap の常に存在する区間の組ごとに順序の 0-1 変数を足し、開始時刻より先に順序で分ける",
+        doc: "off なら開始時刻の値で分ける(ベース)。on なら区間の組ごとに「どちらが先か」の変数をエンジンの中で足し\n          (選言型のモデルの順序の変数にあたる)、探索はそれを先に決める。全ての順序が決まれば開始は下限に置ける。",
+        since: "0.0.0",
+        stability: Stability::Experimental,
+    },
 ];
 
 /// 分ける変数の選び方。
@@ -77,6 +88,7 @@ pub(crate) struct CpConfig {
     pub(crate) variable_selection: VariableSelection,
     pub(crate) restarts: bool,
     pub(crate) no_overlap: NoOverlapRule,
+    pub(crate) precedence_branching: bool,
 }
 
 impl CpConfig {
@@ -108,6 +120,7 @@ impl CpConfig {
                 variable_selection,
                 restarts: params.feature(RESTARTS).unwrap_or(true),
                 no_overlap,
+                precedence_branching: params.feature(PRECEDENCE_BRANCHING).unwrap_or(true),
             },
             resolved,
         )

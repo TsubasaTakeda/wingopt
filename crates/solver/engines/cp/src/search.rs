@@ -53,6 +53,10 @@ struct State {
     engine: Engine,
     stack: Vec<Frame>,
     nodes: u64,
+    /// モデルの変数の数(解はこれだけを返す。後ろはエンジンが足した順序の変数)。
+    model_vars: usize,
+    /// 先に決める変数(順序の変数)。
+    first: Vec<bool>,
 }
 
 /// `compiled` を探索する。暫定解が見つかるたびに `on_incumbent(暫定解, 作業量, ノード数)` を呼ぶ。
@@ -67,7 +71,13 @@ pub(crate) fn search(
         bounds,
         props,
         objective,
+        model_vars,
+        orders,
     } = compiled;
+    let mut first = vec![false; bounds.len()];
+    for v in orders {
+        first[v] = true;
+    }
     let row = objective.as_ref().map(Objective::row);
     let mut s = State {
         objective,
@@ -76,6 +86,8 @@ pub(crate) fn search(
         engine: Engine::new(bounds.len(), props, row),
         stack: Vec::new(),
         nodes: 0,
+        model_vars,
+        first,
     };
     let mut incumbent: Option<Incumbent> = None;
     let mut failures = 0u64;
@@ -143,8 +155,14 @@ pub(crate) fn search(
 impl State {
     /// 次に分ける変数(値が決まっていない変数が無ければ `None`)。
     fn choose(&self) -> Option<usize> {
+        // 順序の変数が残っていれば、それを先に決める
+        self.choose_among(true).or_else(|| self.choose_among(false))
+    }
+
+    /// 値が決まっていない変数のうち、`first` の印が `first` のものから選ぶ。
+    fn choose_among(&self, first: bool) -> Option<usize> {
         let d = &self.domains;
-        let open = (0..d.len()).filter(|&v| !d.is_fixed(v));
+        let open = (0..d.len()).filter(|&v| !d.is_fixed(v) && self.first[v] == first);
         match self.config.variable_selection {
             VariableSelection::InputOrder => open.min(),
             VariableSelection::FirstFail => open.min_by_key(|&v| (d.size(v), v)),
@@ -179,7 +197,7 @@ impl State {
 
     /// 全ての変数の値が決まった状態を、暫定解にする。
     fn solution(&self) -> Incumbent {
-        let values: Vec<i64> = (0..self.domains.len())
+        let values: Vec<i64> = (0..self.model_vars)
             .map(|v| self.domains.lower(v))
             .collect();
         Incumbent {

@@ -33,4 +33,4 @@ flowchart LR
 | `src/prop/` | 伝播子(制約の種類ごとに 1 ファイル) |
 | `tests/conformance.rs` | 手計算できる問題集(8 クイーン・割当・スケジューリング・任意の区間など)と Capability・中断 |
 | `tests/random.rs` | 全列挙との突き合わせと、パラメータの効果テスト |
-| `tests/scheduling.rs` | ジョブショップで edge finding の効果を確かめるテスト |
+| `tests/scheduling.rs` | ジョブショップで edge finding と順序で分ける探索の効果を確かめるテスト |

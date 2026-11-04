@@ -13,4 +13,5 @@ CP エンジンの伝播子です。制約 1 本ぶんの、取りうる値を�
 | `indicator.rs` | 指示制約(リテラルが真なら行を伝播、行が成り立ちえなければリテラルを偽に) |
 | `no_overlap.rs` | no_overlap(2 つずつの順序)と区間 |
 | `edge_finding.rs` | no_overlap の edge finding(区間の集まりと 1 つの区間の順序。後回しで呼ぶ) |
+| `precedence.rs` | 区間の組の順序の変数と開始を結ぶ伝播子(`cp.precedence_branching`) |
 | `cumulative.rs` | cumulative(必ず使う部分の山) |

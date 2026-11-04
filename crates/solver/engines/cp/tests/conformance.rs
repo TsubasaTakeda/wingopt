@@ -291,7 +291,12 @@ fn continuous_variables_and_parameters_are_declared() {
     let ids: Vec<&str> = CpFactory.params().iter().map(|p| p.id).collect();
     assert_eq!(
         ids,
-        ["cp.variable_selection", "cp.restarts", "cp.no_overlap"]
+        [
+            "cp.variable_selection",
+            "cp.restarts",
+            "cp.no_overlap",
+            "cp.precedence_branching"
+        ]
     );
     assert_eq!(CpFactory.id(), "wingopt.cp");
 }

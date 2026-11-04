@@ -11,7 +11,7 @@ use crate::num::to_i64;
 use crate::params::{CpConfig, NoOverlapRule};
 use crate::prop::{
     AllDifferent, Clause, Cumulative, EdgeFinding, Element, Indicator, Linear, Lit, NoOverlap,
-    Propagator, Table, Task,
+    Precedence, Propagator, Table, Task,
 };
 use crate::tolerance::{IMPROVEMENT, UNBOUNDED_LIMIT};
 
@@ -22,6 +22,10 @@ pub(crate) struct Compiled {
     pub(crate) props: Vec<Propagator>,
     /// 目的(目的が無ければ `None`。最初の解で止める)。
     pub(crate) objective: Option<Objective>,
+    /// モデルの変数の数(`bounds` のこれより後ろは、エンジンが足した順序の変数)。
+    pub(crate) model_vars: usize,
+    /// 探索で開始時刻より先に決める順序の変数(`cp.precedence_branching`)。
+    pub(crate) orders: Vec<usize>,
 }
 
 /// 最小化の向きに揃えた目的 `Σ c_j x_j + constant`。
@@ -131,11 +135,15 @@ pub(crate) fn compile(model: &Model, config: CpConfig) -> Result<Compiled, Empty
         presence: iv.presence[k.index()].map(lit),
     };
     let no = &g.no_overlap;
+    let mut orders = Vec::new();
     for i in (0..no.len()).filter(|&i| active(no.group[i])) {
         let tasks: Vec<Task> = no.intervals.get(i).iter().map(|&k| task(k)).collect();
         if config.no_overlap == NoOverlapRule::EdgeFinding {
             let tasks = tasks.clone();
             props.push(Propagator::EdgeFinding(EdgeFinding { tasks }));
+        }
+        if config.precedence_branching {
+            orders.extend(precedences(&tasks, &mut bounds, &mut props));
         }
         props.push(Propagator::NoOverlap(NoOverlap { tasks }));
     }
@@ -152,7 +160,35 @@ pub(crate) fn compile(model: &Model, config: CpConfig) -> Result<Compiled, Empty
         bounds,
         props,
         objective: objective(model),
+        model_vars: vars.len(),
+        orders,
     })
+}
+
+/// 常に存在する区間の組ごとに 0-1 の順序の変数を足し(`bounds` の末尾)、[`Precedence`] で結ぶ。足した変数を返す。
+fn precedences(
+    tasks: &[Task],
+    bounds: &mut Vec<(i64, i64)>,
+    props: &mut Vec<Propagator>,
+) -> Vec<usize> {
+    let fixed: Vec<&Task> = tasks
+        .iter()
+        .filter(|t| t.size > 0 && t.presence.is_none())
+        .collect();
+    let mut orders = Vec::new();
+    for (k, &a) in fixed.iter().enumerate() {
+        for &b in &fixed[k + 1..] {
+            let order = bounds.len();
+            bounds.push((0, 1));
+            props.push(Propagator::Precedence(Precedence {
+                a: *a,
+                b: *b,
+                order,
+            }));
+            orders.push(order);
+        }
+    }
+    orders
 }
 
 /// 目的のレベル(1 つだけ)を、最小化の向きの 1 本の線形式にまとめる。

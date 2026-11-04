@@ -11,6 +11,7 @@ mod element;
 mod indicator;
 mod linear;
 mod no_overlap;
+mod precedence;
 mod table;
 
 pub(crate) use all_different::AllDifferent;
@@ -21,6 +22,7 @@ pub(crate) use element::Element;
 pub(crate) use indicator::Indicator;
 pub(crate) use linear::Linear;
 pub(crate) use no_overlap::{NoOverlap, Task};
+pub(crate) use precedence::Precedence;
 pub(crate) use table::Table;
 
 use crate::domain::{Conflict, Domains};
@@ -35,6 +37,7 @@ pub(crate) enum Propagator {
     Indicator(Indicator),
     NoOverlap(NoOverlap),
     EdgeFinding(EdgeFinding),
+    Precedence(Precedence),
     Cumulative(Cumulative),
 }
 
@@ -58,6 +61,7 @@ impl Propagator {
             }
             Self::NoOverlap(p) => task_vars(&p.tasks),
             Self::EdgeFinding(p) => task_vars(&p.tasks),
+            Self::Precedence(p) => vec![p.a.start, p.b.start, p.order],
             Self::Cumulative(p) => task_vars(&p.tasks),
         }
     }
@@ -78,6 +82,7 @@ impl Propagator {
             Self::Indicator(p) => p.propagate(d),
             Self::NoOverlap(p) => p.propagate(d),
             Self::EdgeFinding(p) => p.propagate(d),
+            Self::Precedence(p) => p.propagate(d),
             Self::Cumulative(p) => p.propagate(d),
         }
     }
