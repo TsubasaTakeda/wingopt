@@ -42,11 +42,11 @@ pub static PARAMS: [ParamSpec; 9] = [
     ParamSpec {
         id: LNS,
         kind: ParamKind::Enum {
-            choices: &["auto", "off", "random", "graph"],
+            choices: &["auto", "off", "random", "graph", "mixed"],
         },
         default: ParamValue::Enum(Cow::Borrowed("auto")),
-        summary: "再出発のたびに、暫定解の変数の大半を固定して残りを探す(大近傍探索。auto は graph)",
-        doc: "off は探索だけ(ベース)。random と graph は、目的があり暫定解があるとき、再出発のたびに直前の区間と同じ数の          失敗を近傍に使う。近傍 1 回では、暫定解のうち緩める変数以外を固定し、失敗 50 回まで探す。random は緩める変数を          無作為に、graph は無作為な変数から同じ制約に入る変数をたどって選ぶ。緩める割合は、探し尽くしたら増やし、          打ち切ったら減らす。`cp.restarts = off` では効かない。",
+        summary: "再出発のたびに、暫定解の変数の大半を固定して残りを探す(大近傍探索。auto は mixed)",
+        doc: "off は探索だけ(ベース)。random と graph は、目的があり暫定解があるとき、再出発のたびに直前の区間と同じ数の          失敗を近傍に使う。近傍 1 回では、暫定解のうち緩める変数以外を固定し、失敗 50 回まで探す。random は緩める変数を          無作為に、graph は無作為な変数から同じ制約に入る変数をたどって選び、mixed は近傍ごとに graph と random を          入れ替える。緩める割合は選び方ごとに、探し尽くしたら増やし、打ち切ったら減らす。`cp.restarts = off` では効かない。",
         since: "0.0.0",
         stability: Stability::Experimental,
     },
@@ -168,6 +168,8 @@ pub(crate) enum Lns {
     Random,
     /// 同じ制約に入る変数をたどって選ぶ。
     Graph,
+    /// 近傍ごとに、制約でたどる選び方と無作為な選び方を入れ替える。
+    Mixed,
 }
 
 /// 目的と費用の上限の行の左辺の下限の求め方。
@@ -269,15 +271,16 @@ impl CpConfig {
     }
 }
 
-/// `cp.lns`(auto は graph)。
+/// `cp.lns`(auto は mixed)。
 fn lns(params: &ParamValues, resolved: &mut Vec<(&'static str, ParamValue)>) -> Lns {
     match params.choice(LNS) {
         Some("off") => Lns::Off,
         Some("random") => Lns::Random,
         Some("graph") => Lns::Graph,
+        Some("mixed") => Lns::Mixed,
         _ => {
-            resolved.push((LNS, ParamValue::Enum(Cow::Borrowed("graph"))));
-            Lns::Graph
+            resolved.push((LNS, ParamValue::Enum(Cow::Borrowed("mixed"))));
+            Lns::Mixed
         }
     }
 }

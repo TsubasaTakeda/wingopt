@@ -92,14 +92,15 @@ fn lns_keeps_the_optimum() {
             out.levels[0].value.unwrap()
         };
         let expected = best("off");
-        assert_eq!(best("random"), expected, "seed {seed}");
-        assert_eq!(best("graph"), expected, "seed {seed}");
+        for lns in ["random", "graph", "mixed"] {
+            assert_eq!(best(lns), expected, "seed {seed} {lns}");
+        }
     }
 }
 
 #[test]
 fn lns_shrinks_the_search_on_set_cover() {
-    // 60 要素 × 150 集合:最適を示すまでのノードは off 17,145・random 1,772・graph 1,038
+    // 60 要素 × 150 集合:最適を示すまでのノードは off 17,145・random 1,772・graph 1,038・mixed 884
     let m = set_cover(60, 150, 20, 0);
     let run = |lns: &str| {
         let out = solve(&m, lns, Duration::from_secs(120));
@@ -107,10 +108,9 @@ fn lns_shrinks_the_search_on_set_cover() {
         (out.levels[0].value.unwrap(), out.stats.nodes.unwrap())
     };
     let off = run("off");
-    let random = run("random");
-    let graph = run("graph");
-    assert_eq!(off.0, random.0);
-    assert_eq!(off.0, graph.0);
-    assert!(5 * random.1 < off.1, "{off:?} {random:?}");
-    assert!(5 * graph.1 < off.1, "{off:?} {graph:?}");
+    for lns in ["random", "graph", "mixed"] {
+        let near = run(lns);
+        assert_eq!(off.0, near.0, "{lns}");
+        assert!(5 * near.1 < off.1, "{lns} {off:?} {near:?}");
+    }
 }

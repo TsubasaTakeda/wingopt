@@ -14,7 +14,7 @@ use crate::domain::Domains;
 use crate::engine::Engine;
 use crate::lns::Neighbourhood;
 use crate::params::{CpConfig, Lns, ValueSelection, VariableSelection};
-use crate::tolerance::{LNS_FAILURES, RESTART_BASE, STOP_CHECK_INTERVAL};
+use crate::tolerance::{LNS_FAILURES, LNS_MAX_HALVINGS, RESTART_BASE, STOP_CHECK_INTERVAL};
 
 /// 探索の終わり方。
 #[derive(Debug, Clone, PartialEq)]
@@ -130,6 +130,8 @@ pub(crate) fn search(
     let clock = Clock { stop, deadline };
     let mut restart = Luby::default();
     let mut neighbourhood = Neighbourhood::new(config.lns, seed);
+    // 続けて近傍で暫定解が良くならなかった回数
+    let mut stale = 0u32;
     let mut ok = s.engine.propagate(&mut s.domains, true).is_ok();
     let constant = s.objective.as_ref().map_or(0.0, |o| o.constant);
     let bound = if ok {
@@ -149,11 +151,16 @@ pub(crate) fn search(
             Pause::Stopped(t) => break End::Stopped(t),
         }
         s.unwind();
-        let lns = config.lns != Lns::Off && s.objective.is_some() && s.best.is_some();
-        if lns
-            && let Some(t) = s.neighbourhoods(limit, &mut neighbourhood, &clock, &mut on_incumbent)
-        {
-            break End::Stopped(t);
+        let lns = config.lns != Lns::Off && s.objective.is_some();
+        if let Some(before) = s.best.as_ref().map(|b| b.value).filter(|_| lns) {
+            // 近傍で良くならなかった回数だけ、次の近傍の失敗の数を半分にする(証明を遅くしすぎない)
+            let budget = limit >> stale.min(LNS_MAX_HALVINGS);
+            if let Some(t) = s.neighbourhoods(budget, &mut neighbourhood, &clock, &mut on_incumbent)
+            {
+                break End::Stopped(t);
+            }
+            let improved = s.best.as_ref().is_some_and(|b| b.value < before);
+            stale = if improved { 0 } else { stale + 1 };
         }
         ok = s.engine.propagate(&mut s.domains, true).is_ok();
         if !ok {

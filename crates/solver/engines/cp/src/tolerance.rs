@@ -31,3 +31,6 @@ pub(crate) const LNS_FRACTION_RANGE: (f64, f64) = (0.02, 0.9);
 
 /// 大近傍探索の、近傍 1 回で許す失敗の数。
 pub(crate) const LNS_FAILURES: u64 = 50;
+
+/// 大近傍探索で、近傍で暫定解が良くならなかったときに次の近傍の失敗の数を半分にする回数の上限(最少で区間の 1/16)。
+pub(crate) const LNS_MAX_HALVINGS: u32 = 4;

@@ -14,8 +14,10 @@ use crate::tolerance::{LNS_FRACTION, LNS_FRACTION_RANGE, LNS_FRACTION_STEP};
 pub(crate) struct Neighbourhood {
     kind: Lns,
     rng: Rng,
-    /// 根で値が決まっていない変数のうち、緩める割合。
-    fraction: f64,
+    /// 根で値が決まっていない変数のうち、緩める割合(無作為・制約でたどるの順。選び方ごとに調整する)。
+    fraction: [f64; 2],
+    /// 直前の近傍を制約でたどって選んだか(`mixed` では 1 回ごとに入れ替える)。
+    by_graph: bool,
 }
 
 impl Neighbourhood {
@@ -23,28 +25,36 @@ impl Neighbourhood {
         Self {
             kind,
             rng: Rng::new(seed),
-            fraction: LNS_FRACTION,
+            fraction: [LNS_FRACTION; 2],
+            by_graph: true,
         }
     }
 
     /// 緩めるモデルの変数の印(長さ `n`)。`free` は根で値が決まっていないモデルの変数。
     pub(crate) fn relax(&mut self, free: &[usize], n: usize, engine: &Engine) -> Vec<bool> {
+        self.by_graph = match self.kind {
+            Lns::Graph => true,
+            Lns::Mixed => !self.by_graph,
+            Lns::Random | Lns::Off => false,
+        };
         let mut relaxed = vec![false; n];
         if free.is_empty() {
             return relaxed;
         }
         let size = to_f64(i64::try_from(free.len()).unwrap_or(i64::MAX));
-        let target = usize::try_from(to_i64((self.fraction * size).round()))
+        let fraction = self.fraction[usize::from(self.by_graph)];
+        let target = usize::try_from(to_i64((fraction * size).round()))
             .unwrap_or(1)
             .clamp(1, free.len());
-        match self.kind {
-            Lns::Graph => self.graph(free, target, engine, &mut relaxed),
-            Lns::Random | Lns::Off => self.random(free, target, &mut relaxed),
+        if self.by_graph {
+            self.graph(free, target, engine, &mut relaxed);
+        } else {
+            self.random(free, target, &mut relaxed);
         }
         relaxed
     }
 
-    /// 近傍を探し尽くした(`exhausted`)なら緩める割合を増やし、失敗の上限で打ち切ったなら減らす。
+    /// 直前の近傍を探し尽くした(`exhausted`)なら、その選び方で緩める割合を増やし、失敗の上限で打ち切ったなら減らす。
     pub(crate) fn adapt(&mut self, exhausted: bool) {
         let step = if exhausted {
             LNS_FRACTION_STEP
@@ -52,7 +62,8 @@ impl Neighbourhood {
             -LNS_FRACTION_STEP
         };
         let (lo, hi) = LNS_FRACTION_RANGE;
-        self.fraction = (self.fraction + step).clamp(lo, hi);
+        let fraction = &mut self.fraction[usize::from(self.by_graph)];
+        *fraction = (*fraction + step).clamp(lo, hi);
     }
 
     /// 無作為に `target` 個を選ぶ。
