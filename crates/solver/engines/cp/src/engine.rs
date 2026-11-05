@@ -13,6 +13,8 @@ use crate::prop::Propagator;
 pub(crate) struct Engine {
     props: Vec<Propagator>,
     watch: Vec<Vec<usize>>,
+    /// 伝播子 → 見張る変数(重なりを除いたもの)。
+    members: Vec<Vec<usize>>,
     queue: VecDeque<usize>,
     /// 後回しの待ち行列(手間の大きい伝播子。`queue` が空になってから呼ぶ)。
     deferred: VecDeque<usize>,
@@ -37,18 +39,21 @@ impl Engine {
             props.len() - 1
         });
         let mut watch = vec![Vec::new(); n_vars];
+        let mut members = Vec::with_capacity(props.len());
         for (p, prop) in props.iter().enumerate() {
             let mut vars = prop.vars();
             vars.sort_unstable();
             vars.dedup();
-            for v in vars {
+            for &v in &vars {
                 watch[v].push(p);
             }
+            members.push(vars);
         }
         let n = props.len();
         Self {
             props,
             watch,
+            members,
             queue: VecDeque::new(),
             deferred: VecDeque::new(),
             queued: vec![false; n],
@@ -109,6 +114,11 @@ impl Engine {
             Propagator::Budget(budget) => budget.chosen(v, d),
             _ => false,
         })
+    }
+
+    /// 変数 `v` を見張る伝播子ごとの、その伝播子が見張る変数(大近傍探索の近傍を制約でたどるのに使う)。
+    pub(crate) fn related(&self, v: usize) -> impl Iterator<Item = &[usize]> {
+        self.watch[v].iter().map(|&p| self.members[p].as_slice())
     }
 
     /// 変数 `v` を見張る伝播子の重みの和(dom/wdeg の分母)。

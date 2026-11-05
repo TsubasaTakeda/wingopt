@@ -97,15 +97,23 @@ impl Solver for CpSolver {
         let name = "cp.search".to_owned();
         observer.on_event(&event(0, 0, EventKind::Phase { name }));
         let deadline = self.options.time_limit.map(|d| start + d);
-        let found = search(compiled, config, stop, deadline, |inc, work, nodes| {
-            let kind = EventKind::Incumbent {
-                solution: Solution {
-                    values: inc.values.iter().map(|&x| to_f64(x)).collect(),
-                },
-                levels: level(Some(inc.value), None),
-            };
-            observer.on_event(&event(work, nodes, kind));
-        });
+        let seed = self.options.seed;
+        let found = search(
+            compiled,
+            config,
+            seed,
+            stop,
+            deadline,
+            |inc, work, nodes| {
+                let kind = EventKind::Incumbent {
+                    solution: Solution {
+                        values: inc.values.iter().map(|&x| to_f64(x)).collect(),
+                    },
+                    levels: level(Some(inc.value), None),
+                };
+                observer.on_event(&event(work, nodes, kind));
+            },
+        );
         let value = found.incumbent.as_ref().map(|inc| inc.value);
         let (status, termination, bound) = match (&found.end, value) {
             (End::Completed, Some(v)) => (Status::Optimal, Termination::Completed, Some(v)),

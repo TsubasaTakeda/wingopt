@@ -29,6 +29,7 @@
   - [CP:変数と値の選び方](techniques/cp/variable-selection.md)
   - [CP:再出発](techniques/cp/restarts.md)
   - [CP:費用の上限と被覆の行](techniques/cp/cost-bound.md)
+  - [CP:大近傍探索](techniques/cp/lns.md)
   - [CP:スケジューリングの伝播と探索](techniques/cp/scheduling.md)
   - [局所探索:制約の違反量を減らす](techniques/ls/local-search.md)
 - [リファレンス](reference/README.md)

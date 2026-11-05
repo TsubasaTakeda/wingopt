@@ -42,3 +42,4 @@
 | `0035-cp-cost-bound-with-cover-rows.md` | CP の目的と費用の上限の行の下限を被覆の行で強める(`cp.cost_bound`)。下限が選ぶ変数から試す値の選び方(`cp.value_selection = objective`)を既定にする |
 | `0036-cp-cost-bound-shared-costs.md` | CP の費用の上限の下限で、変数の費用を被覆の行に分けて持たせ、変数を共有する行も使う(`cp.cost_bound = shared` を既定にする) |
 | `0037-cp-shift-costs-on-exactly-one-rows.md` | CP の費用の上限の下限で、割当の等式ごとに費用を最小の費用だけずらす(`cp.shift_costs`) |
+| `0038-cp-large-neighbourhood-search.md` | CP の再出発のたびに、暫定解の変数の大半を固定して残りを探す大近傍探索(`cp.lns`) |

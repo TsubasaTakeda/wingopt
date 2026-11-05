@@ -293,6 +293,7 @@ fn continuous_variables_and_parameters_are_declared() {
         ids,
         [
             "cp.cost_bound",
+            "cp.lns",
             "cp.shift_costs",
             "cp.value_selection",
             "cp.all_different",

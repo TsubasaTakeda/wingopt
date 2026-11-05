@@ -23,9 +23,11 @@ pub(crate) const PRECEDENCE_BRANCHING: &str = "cp.precedence_branching";
 pub(crate) const COST_BOUND: &str = "cp.cost_bound";
 /// 費用の上限の行の下限で、割当の等式ごとに費用をずらすか。
 pub(crate) const SHIFT_COSTS: &str = "cp.shift_costs";
+/// 再出発のたびに暫定解の近くを探す(大近傍探索)か、どう近傍を選ぶか。
+pub(crate) const LNS: &str = "cp.lns";
 
 /// CP エンジンのパラメータ。
-pub static PARAMS: [ParamSpec; 8] = [
+pub static PARAMS: [ParamSpec; 9] = [
     ParamSpec {
         id: COST_BOUND,
         kind: ParamKind::Enum {
@@ -34,6 +36,17 @@ pub static PARAMS: [ParamSpec; 8] = [
         default: ParamValue::Enum(Cow::Borrowed("auto")),
         summary: "目的の上限と、係数が 0 以上の費用の上限の行の、左辺の下限の求め方(auto は shared)",
         doc: "linear は目的を 1 本の線形の行として、各項の最小の和を下限にする(ベース)。cardinality は 0-1 変数の\n          「k 個以上を 1 にする」行(係数が全て等しい行)を互いに素に選び、行ごとに安い順に k 個の費用を足して下限を\n          強め、暫定値との差で 0-1 変数を固定する。shared は行を互いに素に選ばず、k の小さい行から順に、各変数の費用を\n          行の k 番目に安い組の費用までずつ分けて持たせる(変数を共有する行も使える)。選べる行が無ければ linear と同じ。",
+        since: "0.0.0",
+        stability: Stability::Experimental,
+    },
+    ParamSpec {
+        id: LNS,
+        kind: ParamKind::Enum {
+            choices: &["auto", "off", "random", "graph"],
+        },
+        default: ParamValue::Enum(Cow::Borrowed("auto")),
+        summary: "再出発のたびに、暫定解の変数の大半を固定して残りを探す(大近傍探索。auto は graph)",
+        doc: "off は探索だけ(ベース)。random と graph は、目的があり暫定解があるとき、再出発のたびに直前の区間と同じ数の          失敗を近傍に使う。近傍 1 回では、暫定解のうち緩める変数以外を固定し、失敗 50 回まで探す。random は緩める変数を          無作為に、graph は無作為な変数から同じ制約に入る変数をたどって選ぶ。緩める割合は、探し尽くしたら増やし、          打ち切ったら減らす。`cp.restarts = off` では効かない。",
         since: "0.0.0",
         stability: Stability::Experimental,
     },
@@ -146,6 +159,17 @@ pub(crate) enum ValueSelection {
     Objective,
 }
 
+/// 大近傍探索の近傍の選び方。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Lns {
+    /// 大近傍探索をしない。
+    Off,
+    /// 緩める変数を無作為に選ぶ。
+    Random,
+    /// 同じ制約に入る変数をたどって選ぶ。
+    Graph,
+}
+
 /// 目的と費用の上限の行の左辺の下限の求め方。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum CostBound {
@@ -178,6 +202,7 @@ pub(crate) struct CpConfig {
     pub(crate) cost_bound: CostBound,
     /// 割当の等式ごとに費用をずらす(`cp.shift_costs`)。
     pub(crate) shift_costs: bool,
+    pub(crate) lns: Lns,
 }
 
 impl CpConfig {
@@ -237,9 +262,23 @@ impl CpConfig {
                 precedence_branching: params.feature(PRECEDENCE_BRANCHING).unwrap_or(true),
                 cost_bound: cost_bound(params, &mut resolved),
                 shift_costs: params.feature(SHIFT_COSTS).unwrap_or(true),
+                lns: lns(params, &mut resolved),
             },
             resolved,
         )
+    }
+}
+
+/// `cp.lns`(auto は graph)。
+fn lns(params: &ParamValues, resolved: &mut Vec<(&'static str, ParamValue)>) -> Lns {
+    match params.choice(LNS) {
+        Some("off") => Lns::Off,
+        Some("random") => Lns::Random,
+        Some("graph") => Lns::Graph,
+        _ => {
+            resolved.push((LNS, ParamValue::Enum(Cow::Borrowed("graph"))));
+            Lns::Graph
+        }
     }
 }
 

@@ -46,3 +46,5 @@ $$
 | Luby 列 | `search.rs` の `luby`(単体テスト `luby_sequence_starts_as_expected`) | — |
 
 効果テストは `crates/solver/engines/cp/tests/random.rs` の `restarts_change_the_search_and_keep_the_optimum` です。
+
+根に戻るたびに暫定解の近くを探す大近傍探索(`cp.lns`)は、[CP:大近傍探索](lns.md) にあります。

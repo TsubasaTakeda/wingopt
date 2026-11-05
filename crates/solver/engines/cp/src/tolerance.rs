@@ -1,6 +1,6 @@
 //! CP エンジンの定数(取りうる値の集合の持ち方・無限の上下限の切り方・探索の刻み)。
 //!
-//! 値の意味と根拠は ADR 0025 と `docs/book/src/techniques/cp/`。関連:`domain.rs`、`compile.rs`、`search.rs`。
+//! 値の意味と根拠は ADR 0025・0038 と `docs/book/src/techniques/cp/`。関連:`domain.rs`、`compile.rs`、`search.rs`。
 
 /// 値ごとの印(ビット列)を持つ変数の幅の上限。これより広い変数は下限・上限だけで持つ。
 pub(crate) const BITSET_WIDTH: u64 = 4096;
@@ -19,3 +19,15 @@ pub(crate) const RESTART_BASE: u64 = 100;
 
 /// 停止の合図と時間制限を確かめる間隔(ノードの数)。
 pub(crate) const STOP_CHECK_INTERVAL: u64 = 256;
+
+/// 大近傍探索で、根で値が決まっていない変数のうち初めに緩める割合。
+pub(crate) const LNS_FRACTION: f64 = 0.2;
+
+/// 大近傍探索の、近傍 1 回ごとに緩める割合を増やす・減らす量。
+pub(crate) const LNS_FRACTION_STEP: f64 = 0.02;
+
+/// 大近傍探索の、緩める割合の範囲。
+pub(crate) const LNS_FRACTION_RANGE: (f64, f64) = (0.02, 0.9);
+
+/// 大近傍探索の、近傍 1 回で許す失敗の数。
+pub(crate) const LNS_FAILURES: u64 = 50;

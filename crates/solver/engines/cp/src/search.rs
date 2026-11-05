@@ -1,7 +1,8 @@
 //! 深さ優先の探索([`search`]):変数を 1 つ選び「x = 下限」と「x ≥ 下限 + 1」に分ける。解が見つかるたびに
 //! 目的の上限を締めて探し続け(暫定値より良い解だけを探す)、探し尽くせば最適。
 //!
-//! 変数の選び方は `cp.variable_selection`、再出発は `cp.restarts`(Luby 列)。関連:`engine.rs`、`domain.rs`、`solver.rs`。
+//! 変数の選び方は `cp.variable_selection`、再出発は `cp.restarts`(Luby 列)。再出発のたびに、暫定解の近くを探す
+//! (大近傍探索、`cp.lns`)。関連:`engine.rs`、`domain.rs`、`lns.rs`、`solver.rs`。
 
 use std::time::Instant;
 
@@ -11,8 +12,9 @@ use wingopt_solver_api::StopToken;
 use crate::compile::{Compiled, Objective};
 use crate::domain::Domains;
 use crate::engine::Engine;
-use crate::params::{CpConfig, ValueSelection, VariableSelection};
-use crate::tolerance::{RESTART_BASE, STOP_CHECK_INTERVAL};
+use crate::lns::Neighbourhood;
+use crate::params::{CpConfig, Lns, ValueSelection, VariableSelection};
+use crate::tolerance::{LNS_FAILURES, RESTART_BASE, STOP_CHECK_INTERVAL};
 
 /// 探索の終わり方。
 #[derive(Debug, Clone, PartialEq)]
@@ -40,6 +42,33 @@ pub(crate) struct Search {
     pub(crate) bound: Option<f64>,
 }
 
+/// 深さ優先の探索を止めた理由。
+enum Pause {
+    /// 探し尽くした(目的が無ければ、最初の解で止めたときも)。
+    Exhausted,
+    /// 失敗の数が上限に達した。
+    Limit,
+    /// 時間制限や停止の合図。
+    Stopped(Termination),
+}
+
+/// 停止の合図と時間制限。
+struct Clock<'a> {
+    stop: &'a StopToken,
+    deadline: Option<Instant>,
+}
+
+impl Clock<'_> {
+    fn check(&self) -> Option<Termination> {
+        if self.stop.is_stopped() {
+            return Some(Termination::Interrupted);
+        }
+        self.deadline
+            .is_some_and(|t| Instant::now() >= t)
+            .then_some(Termination::TimeLimit)
+    }
+}
+
 /// 探索の 1 段:分けた変数と値、右の枝(x ≠ 値)を試したか。
 struct Frame {
     var: usize,
@@ -59,12 +88,17 @@ struct State {
     model_vars: usize,
     /// 先に決める変数(順序の変数)。
     first: Vec<bool>,
+    /// 探索の段より下にある段の数(大近傍探索で暫定解に固定した段があれば 1)。
+    floor: usize,
+    best: Option<Incumbent>,
 }
 
-/// `compiled` を探索する。暫定解が見つかるたびに `on_incumbent(暫定解, 作業量, ノード数)` を呼ぶ。
+/// `compiled` を探索する。暫定解が見つかるたびに `on_incumbent(暫定解, 作業量, ノード数)` を呼ぶ。`seed` は大近傍探索の
+/// 近傍の選び方に使う。
 pub(crate) fn search(
     compiled: Compiled,
     config: CpConfig,
+    seed: u64,
     stop: &StopToken,
     deadline: Option<Instant>,
     mut on_incumbent: impl FnMut(&Incumbent, u64, u64),
@@ -90,11 +124,12 @@ pub(crate) fn search(
         nodes: 0,
         model_vars,
         first,
+        floor: 0,
+        best: None,
     };
-    let mut incumbent: Option<Incumbent> = None;
-    let mut failures = 0u64;
+    let clock = Clock { stop, deadline };
     let mut restart = Luby::default();
-    let mut limit = restart.next() * RESTART_BASE;
+    let mut neighbourhood = Neighbourhood::new(config.lns, seed);
     let mut ok = s.engine.propagate(&mut s.domains, true).is_ok();
     let constant = s.objective.as_ref().map_or(0.0, |o| o.constant);
     let bound = if ok {
@@ -103,58 +138,31 @@ pub(crate) fn search(
         None
     };
     let end = loop {
-        if s.nodes.is_multiple_of(STOP_CHECK_INTERVAL) {
-            if stop.is_stopped() {
-                break End::Stopped(Termination::Interrupted);
-            }
-            if deadline.is_some_and(|t| Instant::now() >= t) {
-                break End::Stopped(Termination::TimeLimit);
-            }
+        let limit = if config.restarts {
+            restart.next() * RESTART_BASE
+        } else {
+            u64::MAX
+        };
+        match s.dive(ok, limit, &clock, &mut on_incumbent).0 {
+            Pause::Limit => {}
+            Pause::Exhausted => break End::Completed,
+            Pause::Stopped(t) => break End::Stopped(t),
         }
-        if ok {
-            if let Some(var) = s.choose() {
-                let value = s.value(var);
-                s.stack.push(Frame {
-                    var,
-                    value,
-                    right: false,
-                });
-                s.domains.push_level();
-                s.nodes += 1;
-                ok = s.domains.fix(var, value).is_ok()
-                    && s.engine.propagate(&mut s.domains, false).is_ok();
-                continue;
-            }
-            let found = s.solution();
-            if let Some(objective) = &s.objective {
-                s.engine.set_cutoff(objective.improving_limit(found.value));
-            }
-            on_incumbent(&found, s.engine.calls, s.nodes);
-            incumbent = Some(found);
-            if s.objective.is_none() {
-                break End::Completed;
-            }
+        s.unwind();
+        let lns = config.lns != Lns::Off && s.objective.is_some() && s.best.is_some();
+        if lns
+            && let Some(t) = s.neighbourhoods(limit, &mut neighbourhood, &clock, &mut on_incumbent)
+        {
+            break End::Stopped(t);
         }
-        failures += 1;
-        if config.restarts && failures >= limit && !s.stack.is_empty() {
-            failures = 0;
-            limit = restart.next() * RESTART_BASE;
-            s.stack.clear();
-            s.domains.backtrack(0);
-            ok = s.engine.propagate(&mut s.domains, true).is_ok();
-            if !ok {
-                break End::Completed;
-            }
-            continue;
-        }
-        match s.backtrack() {
-            Some(result) => ok = result,
-            None => break End::Completed,
+        ok = s.engine.propagate(&mut s.domains, true).is_ok();
+        if !ok {
+            break End::Completed;
         }
     };
     Search {
         end,
-        incumbent,
+        incumbent: s.best,
         nodes: s.nodes,
         work: s.engine.calls,
         bound,
@@ -162,6 +170,103 @@ pub(crate) fn search(
 }
 
 impl State {
+    /// 今の状態から深さ優先で探す。失敗が `limit` 回に達したら(根に戻っていなければ)止める。暫定解が見つかるたびに
+    /// 目的の上限を締めて探し続ける。返すのは止めた理由と失敗の数。
+    fn dive(
+        &mut self,
+        mut ok: bool,
+        limit: u64,
+        clock: &Clock,
+        on_incumbent: &mut impl FnMut(&Incumbent, u64, u64),
+    ) -> (Pause, u64) {
+        let mut failures = 0u64;
+        loop {
+            if self.nodes.is_multiple_of(STOP_CHECK_INTERVAL)
+                && let Some(t) = clock.check()
+            {
+                return (Pause::Stopped(t), failures);
+            }
+            if ok {
+                if let Some(var) = self.choose() {
+                    let value = self.value(var);
+                    self.stack.push(Frame {
+                        var,
+                        value,
+                        right: false,
+                    });
+                    self.domains.push_level();
+                    self.nodes += 1;
+                    ok = self.domains.fix(var, value).is_ok()
+                        && self.engine.propagate(&mut self.domains, false).is_ok();
+                    continue;
+                }
+                let found = self.solution();
+                if let Some(objective) = &self.objective {
+                    self.engine
+                        .set_cutoff(objective.improving_limit(found.value));
+                }
+                on_incumbent(&found, self.engine.calls, self.nodes);
+                self.best = Some(found);
+                if self.objective.is_none() {
+                    return (Pause::Exhausted, failures);
+                }
+            }
+            failures += 1;
+            if failures >= limit && !self.stack.is_empty() {
+                return (Pause::Limit, failures);
+            }
+            match self.backtrack() {
+                Some(result) => ok = result,
+                None => return (Pause::Exhausted, failures),
+            }
+        }
+    }
+
+    /// 大近傍探索:失敗の数が `budget` に達するまで、暫定解のうち緩める変数以外を固定した近傍を探す(1 回の近傍は
+    /// 失敗 `LNS_FAILURES` 回まで)。近傍で見つけた解は暫定解になり、目的の上限も締まる。止まれば `Some`。
+    fn neighbourhoods(
+        &mut self,
+        budget: u64,
+        neighbourhood: &mut Neighbourhood,
+        clock: &Clock,
+        on_incumbent: &mut impl FnMut(&Incumbent, u64, u64),
+    ) -> Option<Termination> {
+        // 根(暫定値の上限を含めて伝播したもの)で値が決まっていない変数だけを緩める候補にする
+        if self.engine.propagate(&mut self.domains, true).is_err() {
+            return None;
+        }
+        let free: Vec<usize> = (0..self.model_vars)
+            .filter(|&v| !self.domains.is_fixed(v))
+            .collect();
+        let mut spent = 0u64;
+        while spent < budget {
+            let values = self.best.as_ref()?.values.clone();
+            let relaxed = neighbourhood.relax(&free, self.model_vars, &self.engine);
+            self.domains.push_level();
+            self.floor = 1;
+            let ok = free
+                .iter()
+                .all(|&v| relaxed[v] || self.domains.fix(v, values[v]).is_ok())
+                && self.engine.propagate(&mut self.domains, false).is_ok();
+            let (pause, failures) = self.dive(ok, LNS_FAILURES, clock, on_incumbent);
+            spent += failures.max(1);
+            self.unwind();
+            match pause {
+                Pause::Stopped(t) => return Some(t),
+                Pause::Exhausted => neighbourhood.adapt(true),
+                Pause::Limit => neighbourhood.adapt(false),
+            }
+        }
+        None
+    }
+
+    /// 根に戻る(探索の段と、大近傍探索で固定した段を捨てる)。
+    fn unwind(&mut self) {
+        self.stack.clear();
+        self.domains.backtrack(0);
+        self.floor = 0;
+    }
+
     /// 次に分ける変数(値が決まっていない変数が無ければ `None`)。
     fn choose(&self) -> Option<usize> {
         // 順序の変数が残っていれば、それを先に決める
@@ -204,7 +309,7 @@ impl State {
     /// 失敗した枝から戻り、まだ試していない右の枝を試す。試す枝が無ければ `None`(探し尽くした)。
     fn backtrack(&mut self) -> Option<bool> {
         while let Some(frame) = self.stack.pop() {
-            self.domains.backtrack(self.stack.len());
+            self.domains.backtrack(self.floor + self.stack.len());
             if frame.right {
                 continue;
             }
