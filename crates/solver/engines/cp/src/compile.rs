@@ -9,7 +9,7 @@ use wingopt_ir::{GroupId, Literal, Model, Sense};
 
 use crate::cover::{Covers, cardinality};
 use crate::num::to_i64;
-use crate::params::{AllDifferentRule, CpConfig, NoOverlapRule};
+use crate::params::{AllDifferentRule, CostBound, CpConfig, NoOverlapRule};
 use crate::prop::{
     AllDifferent, Clause, Cumulative, EdgeFinding, Element, Indicator, Linear, Lit, NoOverlap,
     Precedence, Propagator, Table, Task,
@@ -198,7 +198,7 @@ fn precedences(
     orders
 }
 
-/// 目的の上限の伝播子を返し、費用の上限の行の伝播子を `props` に足す(`cp.cost_bound = cardinality`)。被覆の行が
+/// 目的の上限の伝播子を返し、費用の上限の行の伝播子を `props` に足す(`cp.cost_bound` の cardinality・shared)。被覆の行が
 /// 選べれば [`Budget`]、そうでなければ目的の行(費用の上限の行は、線形の行の伝播子だけ)。
 fn cutoff(
     objective: Option<&Objective>,
@@ -206,9 +206,11 @@ fn cutoff(
     bounds: &[(i64, i64)],
     config: CpConfig,
 ) -> Option<Propagator> {
-    if !config.cover_bound {
-        return objective.map(|o| Propagator::Linear(o.row()));
-    }
+    let shared = match config.cost_bound {
+        CostBound::Linear => return objective.map(|o| Propagator::Linear(o.row())),
+        CostBound::Cardinality => false,
+        CostBound::Shared => true,
+    };
     let rows: Vec<&Linear> = props
         .iter()
         .filter_map(|p| match p {
@@ -221,12 +223,12 @@ fn cutoff(
     let budgets: Vec<Propagator> = rows
         .iter()
         .filter(|row| row.upper.is_finite() && cardinality(row, |v| bounds[v] == (0, 1)).is_none())
-        .filter_map(|row| covers.budget(&row.terms, row.upper))
+        .filter_map(|row| covers.budget(&row.terms, row.upper, shared))
         .map(Propagator::Budget)
         .collect();
     let cutoff = objective.map(|o| {
         covers
-            .budget(&o.terms, f64::INFINITY)
+            .budget(&o.terms, f64::INFINITY, shared)
             .map_or_else(|| Propagator::Linear(o.row()), Propagator::Budget)
     });
     props.extend(budgets);

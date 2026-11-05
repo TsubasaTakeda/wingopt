@@ -27,11 +27,11 @@ pub static PARAMS: [ParamSpec; 7] = [
     ParamSpec {
         id: COST_BOUND,
         kind: ParamKind::Enum {
-            choices: &["auto", "linear", "cardinality"],
+            choices: &["auto", "linear", "cardinality", "shared"],
         },
         default: ParamValue::Enum(Cow::Borrowed("auto")),
-        summary: "目的の上限と、係数が 0 以上の費用の上限の行の、左辺の下限の求め方(auto は cardinality)",
-        doc: "linear は目的を 1 本の線形の行として、各項の最小の和を下限にする(ベース)。cardinality は 0-1 変数の\n          「k 個以上を 1 にする」行(係数が全て等しい行)を互いに素に選び、行ごとに安い順に k 個の費用を足して下限を\n          強め、暫定値との差で 0-1 変数を固定する。選べる行が無ければ linear と同じ。",
+        summary: "目的の上限と、係数が 0 以上の費用の上限の行の、左辺の下限の求め方(auto は shared)",
+        doc: "linear は目的を 1 本の線形の行として、各項の最小の和を下限にする(ベース)。cardinality は 0-1 変数の\n          「k 個以上を 1 にする」行(係数が全て等しい行)を互いに素に選び、行ごとに安い順に k 個の費用を足して下限を\n          強め、暫定値との差で 0-1 変数を固定する。shared は行を互いに素に選ばず、k の小さい行から順に、各変数の費用を\n          行の k 番目に安い組の費用までずつ分けて持たせる(変数を共有する行も使える)。選べる行が無ければ linear と同じ。",
         since: "0.0.0",
         stability: Stability::Experimental,
     },
@@ -42,7 +42,7 @@ pub static PARAMS: [ParamSpec; 7] = [
         },
         default: ParamValue::Enum(Cow::Borrowed("auto")),
         summary: "分けた変数で最初に試す値(auto は objective)",
-        doc: "lower は下限(ベース)、middle は取りうる値のうち上下限の真ん中に最も近い値(値ごとの印を持たない広い変数は\n          下限)。objective は、目的と費用の上限の行の下限(`cp.cost_bound = cardinality`)が被覆の行で選ぶ 0-1 変数を 1、
+        doc: "lower は下限(ベース)、middle は取りうる値のうち上下限の真ん中に最も近い値(値ごとの印を持たない広い変数は\n          下限)。objective は、目的と費用の上限の行の下限(`cp.cost_bound` の cardinality・shared)が被覆の行で選ぶ 0-1 変数を 1、
           それ以外を下限にする(選べる行が無ければ lower と同じ)。左の枝で x = 値、右の枝で x ≠ 値 とする。",
         since: "0.0.0",
         stability: Stability::Experimental,
@@ -133,6 +133,17 @@ pub(crate) enum ValueSelection {
     Objective,
 }
 
+/// 目的と費用の上限の行の左辺の下限の求め方。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CostBound {
+    /// 各項の最小の和(線形の行)。
+    Linear,
+    /// 互いに素に選んだ被覆の行。
+    Cardinality,
+    /// 費用を分けて持たせた、変数を共有しうる被覆の行。
+    Shared,
+}
+
 /// `all_different` の伝播の強さ。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum AllDifferentRule {
@@ -151,8 +162,7 @@ pub(crate) struct CpConfig {
     pub(crate) all_different: AllDifferentRule,
     pub(crate) value_selection: ValueSelection,
     pub(crate) precedence_branching: bool,
-    /// 目的と費用の上限の行の下限を被覆の行で強める(`cp.cost_bound = cardinality`)。
-    pub(crate) cover_bound: bool,
+    pub(crate) cost_bound: CostBound,
 }
 
 impl CpConfig {
@@ -210,21 +220,22 @@ impl CpConfig {
                 all_different,
                 value_selection,
                 precedence_branching: params.feature(PRECEDENCE_BRANCHING).unwrap_or(true),
-                cover_bound: cover_bound(params, &mut resolved),
+                cost_bound: cost_bound(params, &mut resolved),
             },
             resolved,
         )
     }
 }
 
-/// `cp.cost_bound` が cardinality か(auto は cardinality)。
-fn cover_bound(params: &ParamValues, resolved: &mut Vec<(&'static str, ParamValue)>) -> bool {
+/// `cp.cost_bound`(auto は shared)。
+fn cost_bound(params: &ParamValues, resolved: &mut Vec<(&'static str, ParamValue)>) -> CostBound {
     match params.choice(COST_BOUND) {
-        Some("linear") => false,
-        Some("cardinality") => true,
+        Some("linear") => CostBound::Linear,
+        Some("cardinality") => CostBound::Cardinality,
+        Some("shared") => CostBound::Shared,
         _ => {
-            resolved.push((COST_BOUND, ParamValue::Enum(Cow::Borrowed("cardinality"))));
-            true
+            resolved.push((COST_BOUND, ParamValue::Enum(Cow::Borrowed("shared"))));
+            CostBound::Shared
         }
     }
 }

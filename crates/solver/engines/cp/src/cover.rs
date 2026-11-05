@@ -1,13 +1,13 @@
 //! 費用の上限の伝播子 [`Budget`] に使う被覆の行を、モデルの線形の行から選ぶ([`Covers`])。
 //!
 //! 係数が全て等しい 0-1 変数の行を、「k 個以上を 1 にする」被覆の行と「高々 1 つを 1 にする」詰め込みの行に分け、
-//! 被覆の行の変数を詰め込みの行で組にまとめる。説明は `docs/book/src/techniques/cp/cost-bound.md`。
+//! 被覆の行の変数を詰め込みの行で組にまとめ、変数の費用を行に持たせる。説明は `docs/book/src/techniques/cp/cost-bound.md`。
 //! 関連:`prop/budget.rs`(伝播子)、`compile.rs`(呼ぶ側)。
 
 use std::collections::{HashMap, HashSet};
 
 use crate::num::to_i64;
-use crate::prop::{Budget, Cover, Linear};
+use crate::prop::{Budget, Groups, Linear};
 use crate::tolerance::LINEAR_SLACK;
 
 /// 係数が全て等しい 0-1 変数の行が言う、1 にする数の下限 k と上限 m。
@@ -56,10 +56,16 @@ impl Covers {
         }
     }
 
-    /// 行 `Σ c_j x_j ≤ upper`(`terms` は `(変数, 係数)`)の伝播子を作る。被覆の行は、全ての変数の費用が 0 以上で、
-    /// 安い順に k 個の費用の和(下限への寄与)が大きいものから、変数を他の選んだ行と共有しないものを選ぶ。1 本も
+    /// 行 `Σ c_j x_j ≤ upper`(`terms` は `(変数, 係数)`)の伝播子を作る。使う被覆の行は、全ての変数の費用が 0 以上で、
+    /// 安い順に k 個の費用の和(下限への寄与)が正のもの。`shared` なら費用を行に分けて持たせ([`Covers::split`])、
+    /// そうでなければ寄与の大きい行から、変数を他の選んだ行と共有しないものを選ぶ([`Covers::disjoint`])。1 本も
     /// 選べなければ `None`(線形の行だけで足りる)。
-    pub(crate) fn budget(&self, terms: &[(usize, f64)], upper: f64) -> Option<Budget> {
+    pub(crate) fn budget(
+        &self,
+        terms: &[(usize, f64)],
+        upper: f64,
+        shared: bool,
+    ) -> Option<Budget> {
         let cost: HashMap<usize, f64> = terms.iter().copied().collect();
         let of = |v: usize| cost.get(&v).copied().unwrap_or(0.0);
         let mut touched: Vec<usize> = terms
@@ -80,41 +86,96 @@ impl Covers {
             .filter(|(gain, _)| *gain > 0.0)
             .collect();
         candidates.sort_by(|a, b| b.0.total_cmp(&a.0));
-        let mut claimed = HashSet::new();
-        let mut chosen = Vec::new();
-        for (_, row) in candidates {
-            if row.vars.iter().any(|v| claimed.contains(v)) {
-                continue;
+        let order: Vec<&Cardinality> = candidates.into_iter().map(|(_, row)| row).collect();
+        let mut rows = self.grouped(disjoint(order.iter().copied(), &of));
+        if shared {
+            // 根の下限(行の下限の和)の大きい方を使う。同じなら、費用をそのまま持たせる互いに素な方
+            let split = self.grouped(self.split(order.iter().copied(), &of));
+            if strength(&split) > strength(&rows) {
+                rows = split;
             }
-            claimed.extend(row.vars.iter().copied());
-            chosen.push(Cover {
-                groups: self.groups(&row.vars, &of),
-                need: need(row),
-            });
         }
-        if chosen.is_empty() {
+        if rows.is_empty() {
             return None;
         }
-        let mut place = HashMap::new();
-        for (r, row) in chosen.iter().enumerate() {
-            for (g, group) in row.groups.iter().enumerate() {
-                place.extend(group.iter().map(|&(v, _)| (v, (r, g))));
+        let claimed: HashSet<usize> = rows
+            .iter()
+            .flat_map(|(groups, _)| groups.iter().flatten().map(|&(v, _)| v))
+            .collect();
+        let loose = terms
+            .iter()
+            .copied()
+            .filter(|(v, _)| !claimed.contains(v))
+            .collect();
+        Some(Budget::new(loose, rows, upper))
+    }
+
+    /// 費用を行に分けて持たせる(`cp.cost_bound = shared`)。k の小さい行から順に、各変数の残りの費用のうち、行の
+    /// k 番目に安い組の残りの費用 θ までをその行に持たせる(行の下限は全ての費用を持たせたときと同じ)。最後に残った
+    /// 費用は、その変数を含む最初の行に戻す(どの行も変数を共有しなければ、cardinality と同じ費用になる)。
+    fn split<'a>(
+        &self,
+        rows: impl Iterator<Item = &'a Cardinality>,
+        cost: &impl Fn(usize) -> f64,
+    ) -> Vec<(&'a Cardinality, HashMap<usize, f64>)> {
+        let mut rows: Vec<(usize, &Cardinality)> = rows.enumerate().collect();
+        // 寄与の大きい順に並んだものを、k の小さい順に並べ直す(同じ k の中は寄与の大きい順のまま)
+        rows.sort_by_key(|&(_, row)| need(row));
+        let mut left: HashMap<usize, f64> = HashMap::new();
+        // 変数 → (その変数を含む最初の行、後の行に持たせた費用の和)
+        let mut owner: HashMap<usize, (usize, f64)> = HashMap::new();
+        let mut chosen: Vec<(usize, &Cardinality, HashMap<usize, f64>)> = Vec::new();
+        for (rank, row) in rows {
+            let groups = self.groups(&row.vars, &|v| {
+                left.get(&v).copied().unwrap_or_else(|| cost(v))
+            });
+            let mut cheapest: Vec<f64> = groups.iter().map(|g| g[0].1).collect();
+            cheapest.sort_by(f64::total_cmp);
+            let Some(&theta) = need(row).checked_sub(1).and_then(|k| cheapest.get(k)) else {
+                continue;
+            };
+            if theta <= 0.0 {
+                continue;
             }
-        }
-        Some(Budget {
-            loose: terms
+            let r = chosen.len();
+            let share = row
+                .vars
                 .iter()
-                .copied()
-                .filter(|(v, _)| !claimed.contains(v))
-                .collect(),
-            rows: chosen,
-            place,
-            upper,
-        })
+                .map(|&v| {
+                    let rest = left.entry(v).or_insert_with(|| cost(v));
+                    let s = rest.min(theta);
+                    *rest -= s;
+                    let (first, later) = owner.entry(v).or_insert((r, 0.0));
+                    if *first != r {
+                        *later += s;
+                    }
+                    (v, s)
+                })
+                .collect();
+            chosen.push((rank, row, share));
+        }
+        // 最初の行には、後の行に持たせなかった残りを全て持たせる(共有しない変数は費用がそのまま。丸めで揺れない)
+        for (v, (first, later)) in owner {
+            chosen[first].2.insert(v, cost(v) - later);
+        }
+        // 寄与の大きい順に戻す(伝播で変数を固定する順が cardinality と揃う)
+        chosen.sort_by_key(|&(rank, _, _)| rank);
+        chosen
+            .into_iter()
+            .map(|(_, row, share)| (row, share))
+            .collect()
+    }
+
+    /// 選んだ行と、行に持たせた費用を、組と k の組にする。
+    fn grouped(&self, chosen: Vec<(&Cardinality, HashMap<usize, f64>)>) -> Vec<(Groups, usize)> {
+        chosen
+            .into_iter()
+            .map(|(row, share)| (self.groups(&row.vars, &|v| share[&v]), need(row)))
+            .collect()
     }
 
     /// 被覆の行の変数 `vars` を、同じ詰め込みの行に入る変数ごとの組にまとめる(組の中は費用の昇順)。
-    fn groups(&self, vars: &[usize], cost: &impl Fn(usize) -> f64) -> Vec<Vec<(usize, f64)>> {
+    fn groups(&self, vars: &[usize], cost: &impl Fn(usize) -> f64) -> Groups {
         let mut left: HashSet<usize> = vars.iter().copied().collect();
         let mut groups = Vec::new();
         for &v in vars {
@@ -135,6 +196,35 @@ impl Covers {
         }
         groups
     }
+}
+
+/// 寄与の大きい順に並んだ行 `rows` から、変数を他の選んだ行と共有しないものを選び、費用をそのまま持たせる
+/// (`cp.cost_bound = cardinality`)。
+fn disjoint<'a>(
+    rows: impl Iterator<Item = &'a Cardinality>,
+    cost: &impl Fn(usize) -> f64,
+) -> Vec<(&'a Cardinality, HashMap<usize, f64>)> {
+    let mut claimed = HashSet::new();
+    let mut chosen = Vec::new();
+    for row in rows {
+        if row.vars.iter().any(|v| claimed.contains(v)) {
+            continue;
+        }
+        claimed.extend(row.vars.iter().copied());
+        chosen.push((row, row.vars.iter().map(|&v| (v, cost(v))).collect()));
+    }
+    chosen
+}
+
+/// 全ての変数が未定のときの、行の下限の和(行ごとに、組の最も安い費用の安い方から k 個)。
+fn strength(rows: &[(Groups, usize)]) -> f64 {
+    rows.iter()
+        .map(|(groups, k)| {
+            let mut cheapest: Vec<f64> = groups.iter().map(|g| g[0].1).collect();
+            cheapest.sort_by(f64::total_cmp);
+            cheapest.iter().take(*k).sum::<f64>()
+        })
+        .sum()
 }
 
 /// 被覆の行の k。

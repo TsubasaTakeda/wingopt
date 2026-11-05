@@ -40,3 +40,4 @@
 | `0033-cp-all-different-and-value-selection.md` | CP の all_different の伝播を選べるようにし(`cp.all_different`、既定は決まった値の除去だけ)、値の選び方(`cp.value_selection`)を足す |
 | `0034-feasibility-only-problems.md` | 実行可能解を探すだけの問題:費用 0 の LP は主単体法、目的が定数なら強い分枝をしない、飛び込み(`mip.diving`) |
 | `0035-cp-cost-bound-with-cover-rows.md` | CP の目的と費用の上限の行の下限を被覆の行で強める(`cp.cost_bound`)。下限が選ぶ変数から試す値の選び方(`cp.value_selection = objective`)を既定にする |
+| `0036-cp-cost-bound-shared-costs.md` | CP の費用の上限の下限で、変数の費用を被覆の行に分けて持たせ、変数を共有する行も使う(`cp.cost_bound = shared` を既定にする) |

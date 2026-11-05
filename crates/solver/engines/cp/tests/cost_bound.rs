@@ -127,7 +127,7 @@ fn cost_bound_matches_enumeration() {
         let m = random_model(seed);
         let expected = enumerate(&m);
         feasible += usize::from(expected.is_some());
-        for bound in ["linear", "cardinality"] {
+        for bound in ["linear", "cardinality", "shared"] {
             for value in ["lower", "objective"] {
                 for restarts in ["off", "on"] {
                     let params = [
@@ -152,9 +152,9 @@ fn cost_bound_matches_enumeration() {
 }
 
 /// シフト計画の形:人 `people` × 日 `days` × シフト 3 種(0 は休み)の 0-1 の割当。日ごとに `need` 人以上が出勤し、
-/// 連続 3 日は出勤できない。目的は時給 × 勤務時間の和。(4 人 × 4 日で、ノードは linear 44.8 万・cardinality 72・
-/// objective 50)
-fn shifts(people: u32, days: u32, need: f64) -> Model {
+/// 連続 3 日は出勤できない。人ごとに `min_days` 日以上出勤する(0 なら行を足さない。日ごとの行と変数を共有する)。
+/// 目的は時給 × 勤務時間の和。(4 人 × 4 日で、ノードは linear 44.8 万・cardinality 72・objective 50)
+fn shifts(people: u32, days: u32, need: f64, min_days: f64) -> Model {
     let mut m = Model::default();
     let g = m.groups.push("g").unwrap();
     let x: Vec<Vec<[VarId; 3]>> = (0..people)
@@ -175,6 +175,13 @@ fn shifts(people: u32, days: u32, need: f64) -> Model {
                 .flat_map(|c| [(c[1], 1.0), (c[2], 1.0)])
                 .collect();
             m.linear.push(g, row, 0.0, f64::NEG_INFINITY, 2.0).unwrap();
+        }
+        if min_days > 0.0 {
+            let row: Vec<_> = person
+                .iter()
+                .flat_map(|c| [(c[1], 1.0), (c[2], 1.0)])
+                .collect();
+            m.linear.push(g, row, 0.0, min_days, f64::INFINITY).unwrap();
         }
     }
     for d in 0..days as usize {
@@ -202,7 +209,7 @@ fn shifts(people: u32, days: u32, need: f64) -> Model {
 
 #[test]
 fn cost_bound_shrinks_the_search_on_shift_scheduling() {
-    let m = shifts(4, 4, 2.0);
+    let m = shifts(4, 4, 2.0, 0.0);
     let run = |params: &[(&str, &str)]| {
         let out = solve(&m, params);
         assert_eq!(out.status, Status::Optimal, "{params:?}");
@@ -222,4 +229,20 @@ fn cost_bound_shrinks_the_search_on_shift_scheduling() {
     // 下限が強いほど早く刈れ、下限が選ぶ変数から試すと最初の解が良い
     assert!(10 * cardinality.1 < linear.1, "{linear:?} {cardinality:?}");
     assert!(guided.1 < cardinality.1, "{cardinality:?} {guided:?}");
+}
+
+#[test]
+fn shared_costs_use_overlapping_cover_rows() {
+    // 人ごとの最少勤務日数の行は日ごとの必要人数の行と変数を共有するので、cardinality は片方の行しか使えない
+    // (ノードは cardinality 8.9 万・shared 48)
+    let m = shifts(2, 8, 1.0, 2.0);
+    let run = |bound: &str| {
+        let out = solve(&m, &[("cp.cost_bound", bound)]);
+        assert_eq!(out.status, Status::Optimal, "{bound}");
+        (out.levels[0].value.unwrap(), out.stats.nodes.unwrap())
+    };
+    let cardinality = run("cardinality");
+    let shared = run("shared");
+    assert_eq!(cardinality.0, shared.0);
+    assert!(100 * shared.1 < cardinality.1, "{cardinality:?} {shared:?}");
 }

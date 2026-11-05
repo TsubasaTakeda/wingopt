@@ -16,7 +16,7 @@ mod precedence;
 mod table;
 
 pub(crate) use all_different::AllDifferent;
-pub(crate) use budget::{Budget, Cover};
+pub(crate) use budget::{Budget, Groups};
 pub(crate) use clause::{Clause, Lit};
 pub(crate) use cumulative::Cumulative;
 pub(crate) use edge_finding::EdgeFinding;
@@ -75,8 +75,8 @@ impl Propagator {
         matches!(self, Self::EdgeFinding(_))
     }
 
-    /// 取りうる値を狭める。解が無いと分かれば `Conflict`。
-    pub(crate) fn propagate(&self, d: &mut Domains) -> Result<(), Conflict> {
+    /// 取りうる値を狭める。解が無いと分かれば `Conflict`(`&mut` は伝播子が作業用の領域を使い回すため)。
+    pub(crate) fn propagate(&mut self, d: &mut Domains) -> Result<(), Conflict> {
         match self {
             Self::Linear(p) => p.propagate(d),
             Self::AllDifferent(p) => p.propagate(d),

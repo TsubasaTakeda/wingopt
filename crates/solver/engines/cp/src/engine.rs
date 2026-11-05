@@ -103,7 +103,7 @@ impl Engine {
     }
 
     /// `v` を見張る費用の上限の伝播子(目的を含む)のどれかが、左辺の下限で 1 に選ぶ 0-1 変数か
-    /// (`cp.cost_bound = cardinality` のときだけ true になりうる)。
+    /// (`cp.cost_bound` が cardinality・shared のときだけ true になりうる)。
     pub(crate) fn chosen_by_bound(&self, v: usize, d: &Domains) -> bool {
         self.watch[v].iter().any(|&p| match &self.props[p] {
             Propagator::Budget(budget) => budget.chosen(v, d),
