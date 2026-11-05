@@ -63,6 +63,7 @@
 | ID | 型 | 既定値 | 範囲 | 安定性 | 追加版 | 説明 |
 | --- | --- | --- | --- | --- | --- | --- |
 | `cp.cost_bound` | enum | `auto` | `auto \| linear \| cardinality \| shared` | experimental | 0.0.0 | 目的の上限と、係数が 0 以上の費用の上限の行の、左辺の下限の求め方(auto は shared) |
+| `cp.shift_costs` | feature | `on` | `on \| off` | experimental | 0.0.0 | 費用の上限の行の下限(cardinality・shared)で、割当の等式ごとに費用を最小の費用だけずらす |
 | `cp.value_selection` | enum | `auto` | `auto \| lower \| middle \| objective` | experimental | 0.0.0 | 分けた変数で最初に試す値(auto は objective) |
 | `cp.all_different` | enum | `auto` | `auto \| forward_checking \| hall_intervals` | experimental | 0.0.0 | all_different の伝播の強さ(auto は forward_checking) |
 | `cp.variable_selection` | enum | `auto` | `auto \| input_order \| first_fail \| dom_wdeg` | experimental | 0.0.0 | 探索で分ける変数の選び方(auto は dom_wdeg) |

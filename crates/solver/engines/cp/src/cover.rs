@@ -26,6 +26,8 @@ pub(crate) struct Covers {
     packing: Vec<Vec<usize>>,
     /// 変数 → その変数を含む被覆の行(k ≥ 1)。
     covering: Vec<Vec<usize>>,
+    /// 「ちょうど 1 つが 1」の行(割当の等式)の番号。
+    exactly_one: Vec<usize>,
 }
 
 impl Covers {
@@ -49,23 +51,34 @@ impl Covers {
                 }
             }
         }
+        let exactly_one = (0..rows.len())
+            .filter(|&r| rows[r].at_least == 1 && rows[r].at_most == Some(1))
+            .collect();
         Self {
             rows,
             packing,
             covering,
+            exactly_one,
         }
     }
 
     /// 行 `Σ c_j x_j ≤ upper`(`terms` は `(変数, 係数)`)の伝播子を作る。使う被覆の行は、全ての変数の費用が 0 以上で、
     /// 安い順に k 個の費用の和(下限への寄与)が正のもの。`shared` なら費用を行に分けて持たせ([`Covers::split`])、
     /// そうでなければ寄与の大きい行から、変数を他の選んだ行と共有しないものを選ぶ([`Covers::disjoint`])。1 本も
-    /// 選べなければ `None`(線形の行だけで足りる)。
+    /// 選べなければ `None`(線形の行だけで足りる)。`shift` なら先に費用をずらす([`Covers::shifted`])。
     pub(crate) fn budget(
         &self,
         terms: &[(usize, f64)],
         upper: f64,
         shared: bool,
+        shift: bool,
     ) -> Option<Budget> {
+        let (shifted, constant) = if shift {
+            self.shifted(terms)
+        } else {
+            (terms.to_vec(), 0.0)
+        };
+        let terms = &shifted[..];
         let cost: HashMap<usize, f64> = terms.iter().copied().collect();
         let of = |v: usize| cost.get(&v).copied().unwrap_or(0.0);
         let mut touched: Vec<usize> = terms
@@ -107,7 +120,46 @@ impl Covers {
             .copied()
             .filter(|(v, _)| !claimed.contains(v))
             .collect();
-        Some(Budget::new(loose, rows, upper))
+        Some(Budget::new(loose, rows, constant, upper))
+    }
+
+    /// 割当の等式ごとに、行の変数の費用から行の最小の費用 m を引き、m を定数に足す(`cp.shift_costs`)。行の中で
+    /// ちょうど 1 つが 1 なので、どの解でも左辺は変わらない。費用が負の変数(確定済みのシフトとの違い 1 − x など)を
+    /// 0 以上にして、被覆の行で数えられるようにする。変数を共有しない行を前から使い、m ≥ 0 の行は使わない(費用は
+    /// 既に 0 以上で、ずらすと行への持たせ方だけが変わる)。
+    /// 返すのは、ずらした項(`terms` に無かった変数は後ろに足す)と定数。
+    fn shifted(&self, terms: &[(usize, f64)]) -> (Vec<(usize, f64)>, f64) {
+        let mut cost: HashMap<usize, f64> = terms.iter().copied().collect();
+        let (mut added, mut used, mut constant) = (Vec::new(), HashSet::new(), 0.0);
+        for &r in &self.exactly_one {
+            let row = &self.rows[r];
+            if row.vars.iter().any(|v| used.contains(v)) {
+                continue;
+            }
+            let m = row
+                .vars
+                .iter()
+                .map(|v| cost.get(v).copied().unwrap_or(0.0))
+                .fold(f64::INFINITY, f64::min);
+            if m >= -slack(0.0) {
+                continue;
+            }
+            used.extend(row.vars.iter().copied());
+            constant += m;
+            for &v in &row.vars {
+                *cost.entry(v).or_insert_with(|| {
+                    added.push(v);
+                    0.0
+                }) -= m;
+            }
+        }
+        let shifted = terms
+            .iter()
+            .map(|&(v, _)| v)
+            .chain(added)
+            .map(|v| (v, cost[&v]))
+            .collect();
+        (shifted, constant)
     }
 
     /// 費用を行に分けて持たせる(`cp.cost_bound = shared`)。k の小さい行から順に、各変数の残りの費用のうち、行の

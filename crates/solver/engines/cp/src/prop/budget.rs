@@ -20,6 +20,8 @@ pub(crate) struct Budget {
     vars: Vec<usize>,
     /// 変数 → 番号。
     slot: HashMap<usize, usize>,
+    /// 左辺の定数(割当の等式で費用をずらした分。`cp.shift_costs`)。
+    constant: f64,
     /// 番号 → その変数が入る行と組の位置。
     place: Vec<Vec<(usize, usize)>>,
     /// 作業用:番号 → 増え幅(伝播のたびに使い回す)。
@@ -86,8 +88,13 @@ impl RowBound {
 }
 
 impl Budget {
-    /// 行の外の項 `loose`、被覆の行 `rows`(組の項 `(変数, 持たせた費用)` と k の組)と上限から作る。
-    pub(crate) fn new(loose: Vec<(usize, f64)>, rows: Vec<(Groups, usize)>, upper: f64) -> Self {
+    /// 行の外の項 `loose`、被覆の行 `rows`(組の項 `(変数, 持たせた費用)` と k の組)、左辺の定数と上限から作る。
+    pub(crate) fn new(
+        loose: Vec<(usize, f64)>,
+        rows: Vec<(Groups, usize)>,
+        constant: f64,
+        upper: f64,
+    ) -> Self {
         let (mut vars, mut slot, mut place) = (Vec::new(), HashMap::new(), Vec::new());
         let rows = rows
             .into_iter()
@@ -116,6 +123,7 @@ impl Budget {
             .collect();
         Self {
             loose,
+            constant,
             raise: vec![Raise::default(); vars.len()],
             rows,
             vars,
@@ -127,7 +135,7 @@ impl Budget {
 
     /// 左辺の下限。行が満たせないと分かれば `Conflict`。
     pub(crate) fn bound(&self, d: &Domains) -> Result<f64, Conflict> {
-        let mut total = loose_min(&self.loose, d);
+        let mut total = self.constant + loose_min(&self.loose, d);
         for row in &self.rows {
             total += row.bound(d)?.cost;
         }
@@ -140,7 +148,7 @@ impl Budget {
             return Ok(());
         }
         let mut bounds = Vec::with_capacity(self.rows.len());
-        let mut total = loose_min(&self.loose, d);
+        let mut total = self.constant + loose_min(&self.loose, d);
         for row in &self.rows {
             let b = row.bound(d)?;
             total += b.cost;

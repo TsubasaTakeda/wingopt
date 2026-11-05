@@ -36,7 +36,8 @@ impl Rng {
 /// 0-1 変数の数(全列挙は 2^BINS 点)。
 const BINS: usize = 10;
 
-/// 被覆の行(k 個以上)・詰め込みの行(高々 1 つ)・係数の違う費用の上限の行と、負の費用を含む目的を持つ 0-1 のモデル。
+/// 被覆の行(k 個以上)・詰め込みの行(高々 1 つ)・割当の等式・係数の違う費用の上限の行と、負の費用を含む目的を持つ
+/// 0-1 のモデル。
 fn random_model(seed: u64) -> Model {
     let mut rng = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
     let mut m = Model::default();
@@ -58,6 +59,12 @@ fn random_model(seed: u64) -> Model {
             let row: Vec<_> = vars.iter().map(|&v| (v, 1.0)).collect();
             m.linear.push(g, row, 0.0, f64::NEG_INFINITY, 1.0).unwrap();
         }
+    }
+    // 割当の等式(ちょうど 1 つが 1。負の費用があれば cp.shift_costs がずらす)
+    let vars = subset(&mut rng);
+    if vars.len() >= 2 {
+        let row: Vec<_> = vars.iter().map(|&v| (v, 1.0)).collect();
+        m.linear.push(g, row, 0.0, 1.0, 1.0).unwrap();
     }
     let weights: Vec<_> = x.iter().map(|&v| (v, rng.small(0, 4))).collect();
     let cap = rng.small(4, 10);
@@ -127,16 +134,23 @@ fn cost_bound_matches_enumeration() {
         let m = random_model(seed);
         let expected = enumerate(&m);
         feasible += usize::from(expected.is_some());
-        for bound in ["linear", "cardinality", "shared"] {
+        for (bound, shift) in [
+            ("linear", "on"),
+            ("cardinality", "off"),
+            ("cardinality", "on"),
+            ("shared", "on"),
+        ] {
             for value in ["lower", "objective"] {
                 for restarts in ["off", "on"] {
                     let params = [
                         ("cp.cost_bound", bound),
+                        ("cp.shift_costs", shift),
                         ("cp.value_selection", value),
                         ("cp.restarts", restarts),
                     ];
                     let outcome = solve(&m, &params);
-                    let label = format!("seed {seed} {bound} {value} restarts={restarts}");
+                    let label =
+                        format!("seed {seed} {bound} shift={shift} {value} restarts={restarts}");
                     match expected {
                         Some(best) => {
                             assert_eq!(outcome.status, Status::Optimal, "{label}");
@@ -245,4 +259,32 @@ fn shared_costs_use_overlapping_cover_rows() {
     let shared = run("shared");
     assert_eq!(cardinality.0, shared.0);
     assert!(100 * shared.1 < cardinality.1, "{cardinality:?} {shared:?}");
+}
+
+/// `shifts` の目的に、休みの変数ごとに費用 −`bonus` を足す(確定済みの休みとの違い `bonus` × (1 − x) の形)。
+fn with_rest_bonus(mut m: Model, bonus: f64) -> Model {
+    let n = m.vars.kind.len();
+    // shifts の変数は 1 マスごとに (休み, シフト 1, シフト 2) の順
+    let rest: Vec<_> = (0..n)
+        .step_by(3)
+        .map(|v| (VarId::from_index(v).unwrap(), -bonus))
+        .collect();
+    m.objective.terms.push("rest", rest, 0.0).unwrap();
+    m.objective.levels[0].weights.push((TermId(1), 1.0));
+    m
+}
+
+#[test]
+fn shifted_costs_count_negative_rest_costs() {
+    // 休みの費用が負だと必要人数の行が使えない。割当の等式で費用をずらすと使える(ノードは off 3.8 万・on 50)
+    let m = with_rest_bonus(shifts(4, 4, 2.0, 0.0), 20.0);
+    let run = |shift: &str| {
+        let out = solve(&m, &[("cp.shift_costs", shift)]);
+        assert_eq!(out.status, Status::Optimal, "{shift}");
+        (out.levels[0].value.unwrap(), out.stats.nodes.unwrap())
+    };
+    let off = run("off");
+    let on = run("on");
+    assert_eq!(off.0, on.0);
+    assert!(100 * on.1 < off.1, "{off:?} {on:?}");
 }

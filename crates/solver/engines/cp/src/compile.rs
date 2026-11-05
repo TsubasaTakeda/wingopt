@@ -223,12 +223,12 @@ fn cutoff(
     let budgets: Vec<Propagator> = rows
         .iter()
         .filter(|row| row.upper.is_finite() && cardinality(row, |v| bounds[v] == (0, 1)).is_none())
-        .filter_map(|row| covers.budget(&row.terms, row.upper, shared))
+        .filter_map(|row| covers.budget(&row.terms, row.upper, shared, config.shift_costs))
         .map(Propagator::Budget)
         .collect();
     let cutoff = objective.map(|o| {
         covers
-            .budget(&o.terms, f64::INFINITY, shared)
+            .budget(&o.terms, f64::INFINITY, shared, config.shift_costs)
             .map_or_else(|| Propagator::Linear(o.row()), Propagator::Budget)
     });
     props.extend(budgets);
