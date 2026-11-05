@@ -292,6 +292,7 @@ fn continuous_variables_and_parameters_are_declared() {
     assert_eq!(
         ids,
         [
+            "cp.cost_bound",
             "cp.value_selection",
             "cp.all_different",
             "cp.variable_selection",

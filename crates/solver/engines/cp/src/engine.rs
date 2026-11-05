@@ -7,7 +7,7 @@
 use std::collections::VecDeque;
 
 use crate::domain::{Conflict, Domains};
-use crate::prop::{Linear, Propagator};
+use crate::prop::Propagator;
 
 /// 伝播子と、変数 → 伝播子の見張りの表、待ち行列。
 pub(crate) struct Engine {
@@ -19,21 +19,21 @@ pub(crate) struct Engine {
     queued: Vec<bool>,
     /// 伝播子ごとの失敗の数(dom/wdeg の重み。初めは 1)。
     weight: Vec<u64>,
-    /// 目的 `Σ c_j x_j ≤ cutoff` の伝播子の番号(目的が無ければ `None`)。
+    /// 目的 `Σ c_j x_j ≤ cutoff` の伝播子(線形の行か、被覆の行を使うもの)の番号(目的が無ければ `None`)。
     objective: Option<usize>,
     /// 伝播子を呼んだ回数(作業量)。
     pub(crate) calls: u64,
 }
 
 impl Engine {
-    /// 伝播子 `props` と、目的の行(上限は暫定解が見つかるまで +∞)から作る。
+    /// 伝播子 `props` と、目的の伝播子(上限は暫定解が見つかるまで +∞)から作る。
     pub(crate) fn new(
         n_vars: usize,
         mut props: Vec<Propagator>,
-        objective: Option<Linear>,
+        objective: Option<Propagator>,
     ) -> Self {
-        let objective = objective.map(|row| {
-            props.push(Propagator::Linear(row));
+        let objective = objective.map(|prop| {
+            props.push(prop);
             props.len() - 1
         });
         let mut watch = vec![Vec::new(); n_vars];
@@ -60,10 +60,19 @@ impl Engine {
 
     /// 目的の上限を `cutoff` にする(暫定解より良い解だけを探す)。
     pub(crate) fn set_cutoff(&mut self, cutoff: f64) {
-        if let Some(p) = self.objective
-            && let Propagator::Linear(row) = &mut self.props[p]
-        {
-            row.upper = cutoff;
+        match self.objective.map(|p| &mut self.props[p]) {
+            Some(Propagator::Linear(row)) => row.upper = cutoff,
+            Some(Propagator::Budget(bound)) => bound.upper = cutoff,
+            _ => {}
+        }
+    }
+
+    /// 今の取りうる値での目的(定数項を除く)の下限。目的が無いか、目的の行が満たせなければ `None`。
+    pub(crate) fn objective_bound(&self, d: &Domains) -> Option<f64> {
+        match self.objective.map(|p| &self.props[p]) {
+            Some(Propagator::Linear(row)) => Some(row.min_activity(d)),
+            Some(Propagator::Budget(bound)) => bound.bound(d).ok(),
+            _ => None,
         }
     }
 
@@ -91,6 +100,15 @@ impl Engine {
             self.enqueue_changed(d);
         }
         Ok(())
+    }
+
+    /// `v` を見張る費用の上限の伝播子(目的を含む)のどれかが、左辺の下限で 1 に選ぶ 0-1 変数か
+    /// (`cp.cost_bound = cardinality` のときだけ true になりうる)。
+    pub(crate) fn chosen_by_bound(&self, v: usize, d: &Domains) -> bool {
+        self.watch[v].iter().any(|&p| match &self.props[p] {
+            Propagator::Budget(budget) => budget.chosen(v, d),
+            _ => false,
+        })
     }
 
     /// 変数 `v` を見張る伝播子の重みの和(dom/wdeg の分母)。

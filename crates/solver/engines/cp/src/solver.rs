@@ -110,7 +110,7 @@ impl Solver for CpSolver {
         let (status, termination, bound) = match (&found.end, value) {
             (End::Completed, Some(v)) => (Status::Optimal, Termination::Completed, Some(v)),
             (End::Completed, None) => (Status::Infeasible, Termination::Completed, None),
-            (End::Stopped(t), Some(_)) => (Status::Feasible, *t, None),
+            (End::Stopped(t), Some(_)) => (Status::Feasible, *t, found.bound),
             (End::Stopped(t), None) => (Status::NotFound, *t, None),
         };
         let levels = if value.is_some() {

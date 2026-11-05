@@ -62,7 +62,8 @@
 
 | ID | 型 | 既定値 | 範囲 | 安定性 | 追加版 | 説明 |
 | --- | --- | --- | --- | --- | --- | --- |
-| `cp.value_selection` | enum | `auto` | `auto \| lower \| middle` | experimental | 0.0.0 | 分けた変数で最初に試す値(auto は lower) |
+| `cp.cost_bound` | enum | `auto` | `auto \| linear \| cardinality` | experimental | 0.0.0 | 目的の上限と、係数が 0 以上の費用の上限の行の、左辺の下限の求め方(auto は cardinality) |
+| `cp.value_selection` | enum | `auto` | `auto \| lower \| middle \| objective` | experimental | 0.0.0 | 分けた変数で最初に試す値(auto は objective) |
 | `cp.all_different` | enum | `auto` | `auto \| forward_checking \| hall_intervals` | experimental | 0.0.0 | all_different の伝播の強さ(auto は forward_checking) |
 | `cp.variable_selection` | enum | `auto` | `auto \| input_order \| first_fail \| dom_wdeg` | experimental | 0.0.0 | 探索で分ける変数の選び方(auto は dom_wdeg) |
 | `cp.restarts` | feature | `on` | `on \| off` | experimental | 0.0.0 | 失敗の数が Luby 列 × 100 に達したら根に戻って探し直す |

@@ -69,6 +69,11 @@ impl Linear {
         act.min > self.upper + slack(self.upper) || act.max < self.lower - slack(self.lower)
     }
 
+    /// 行の値の最小(各項の最小の和)。
+    pub(crate) fn min_activity(&self, d: &Domains) -> f64 {
+        self.activity(d).min
+    }
+
     fn activity(&self, d: &Domains) -> Activity {
         let mut act = Activity { min: 0.0, max: 0.0 };
         for &(v, a) in &self.terms {

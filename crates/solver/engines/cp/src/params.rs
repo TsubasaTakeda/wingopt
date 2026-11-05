@@ -19,17 +19,31 @@ pub(crate) const VALUE_SELECTION: &str = "cp.value_selection";
 pub(crate) const ALL_DIFFERENT: &str = "cp.all_different";
 /// `no_overlap` の区間の順序で先に分けるか。
 pub(crate) const PRECEDENCE_BRANCHING: &str = "cp.precedence_branching";
+/// 目的の上限と費用の上限の行の伝播の強さ。
+pub(crate) const COST_BOUND: &str = "cp.cost_bound";
 
 /// CP エンジンのパラメータ。
-pub static PARAMS: [ParamSpec; 6] = [
+pub static PARAMS: [ParamSpec; 7] = [
+    ParamSpec {
+        id: COST_BOUND,
+        kind: ParamKind::Enum {
+            choices: &["auto", "linear", "cardinality"],
+        },
+        default: ParamValue::Enum(Cow::Borrowed("auto")),
+        summary: "目的の上限と、係数が 0 以上の費用の上限の行の、左辺の下限の求め方(auto は cardinality)",
+        doc: "linear は目的を 1 本の線形の行として、各項の最小の和を下限にする(ベース)。cardinality は 0-1 変数の\n          「k 個以上を 1 にする」行(係数が全て等しい行)を互いに素に選び、行ごとに安い順に k 個の費用を足して下限を\n          強め、暫定値との差で 0-1 変数を固定する。選べる行が無ければ linear と同じ。",
+        since: "0.0.0",
+        stability: Stability::Experimental,
+    },
     ParamSpec {
         id: VALUE_SELECTION,
         kind: ParamKind::Enum {
-            choices: &["auto", "lower", "middle"],
+            choices: &["auto", "lower", "middle", "objective"],
         },
         default: ParamValue::Enum(Cow::Borrowed("auto")),
-        summary: "分けた変数で最初に試す値(auto は lower)",
-        doc: "lower は下限(ベース)、middle は取りうる値のうち上下限の真ん中に最も近い値(値ごとの印を持たない広い変数は\n          下限)。左の枝で x = 値、右の枝で x ≠ 値 とする。",
+        summary: "分けた変数で最初に試す値(auto は objective)",
+        doc: "lower は下限(ベース)、middle は取りうる値のうち上下限の真ん中に最も近い値(値ごとの印を持たない広い変数は\n          下限)。objective は、目的と費用の上限の行の下限(`cp.cost_bound = cardinality`)が被覆の行で選ぶ 0-1 変数を 1、
+          それ以外を下限にする(選べる行が無ければ lower と同じ)。左の枝で x = 値、右の枝で x ≠ 値 とする。",
         since: "0.0.0",
         stability: Stability::Experimental,
     },
@@ -115,6 +129,8 @@ pub(crate) enum ValueSelection {
     Lower,
     /// 上下限の真ん中に最も近い値。
     Middle,
+    /// 目的の下限が選ぶ 0-1 変数は 1、それ以外は下限。
+    Objective,
 }
 
 /// `all_different` の伝播の強さ。
@@ -135,6 +151,8 @@ pub(crate) struct CpConfig {
     pub(crate) all_different: AllDifferentRule,
     pub(crate) value_selection: ValueSelection,
     pub(crate) precedence_branching: bool,
+    /// 目的と費用の上限の行の下限を被覆の行で強める(`cp.cost_bound = cardinality`)。
+    pub(crate) cover_bound: bool,
 }
 
 impl CpConfig {
@@ -156,9 +174,13 @@ impl CpConfig {
         let value_selection = match params.choice(VALUE_SELECTION) {
             Some("middle") => ValueSelection::Middle,
             Some("lower") => ValueSelection::Lower,
+            Some("objective") => ValueSelection::Objective,
             _ => {
-                resolved.push((VALUE_SELECTION, ParamValue::Enum(Cow::Borrowed("lower"))));
-                ValueSelection::Lower
+                resolved.push((
+                    VALUE_SELECTION,
+                    ParamValue::Enum(Cow::Borrowed("objective")),
+                ));
+                ValueSelection::Objective
             }
         };
         let all_different = match params.choice(ALL_DIFFERENT) {
@@ -188,8 +210,21 @@ impl CpConfig {
                 all_different,
                 value_selection,
                 precedence_branching: params.feature(PRECEDENCE_BRANCHING).unwrap_or(true),
+                cover_bound: cover_bound(params, &mut resolved),
             },
             resolved,
         )
+    }
+}
+
+/// `cp.cost_bound` が cardinality か(auto は cardinality)。
+fn cover_bound(params: &ParamValues, resolved: &mut Vec<(&'static str, ParamValue)>) -> bool {
+    match params.choice(COST_BOUND) {
+        Some("linear") => false,
+        Some("cardinality") => true,
+        _ => {
+            resolved.push((COST_BOUND, ParamValue::Enum(Cow::Borrowed("cardinality"))));
+            true
+        }
     }
 }

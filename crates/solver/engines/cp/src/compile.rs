@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 
 use wingopt_ir::{GroupId, Literal, Model, Sense};
 
+use crate::cover::{Covers, cardinality};
 use crate::num::to_i64;
 use crate::params::{AllDifferentRule, CpConfig, NoOverlapRule};
 use crate::prop::{
@@ -22,6 +23,8 @@ pub(crate) struct Compiled {
     pub(crate) props: Vec<Propagator>,
     /// 目的(目的が無ければ `None`。最初の解で止める)。
     pub(crate) objective: Option<Objective>,
+    /// 目的の上限の伝播子(`cp.cost_bound`。上限は暫定解が見つかるまで +∞)。
+    pub(crate) cutoff: Option<Propagator>,
     /// モデルの変数の数(`bounds` のこれより後ろは、エンジンが足した順序の変数)。
     pub(crate) model_vars: usize,
     /// 探索で開始時刻より先に決める順序の変数(`cp.precedence_branching`)。
@@ -157,10 +160,13 @@ pub(crate) fn compile(model: &Model, config: CpConfig) -> Result<Compiled, Empty
             capacity: to_i64(cu.capacity[i]),
         }));
     }
+    let objective = objective(model);
+    let cutoff = cutoff(objective.as_ref(), &mut props, &bounds, config);
     Ok(Compiled {
         bounds,
         props,
-        objective: objective(model),
+        objective,
+        cutoff,
         model_vars: vars.len(),
         orders,
     })
@@ -190,6 +196,41 @@ fn precedences(
         }
     }
     orders
+}
+
+/// 目的の上限の伝播子を返し、費用の上限の行の伝播子を `props` に足す(`cp.cost_bound = cardinality`)。被覆の行が
+/// 選べれば [`Budget`]、そうでなければ目的の行(費用の上限の行は、線形の行の伝播子だけ)。
+fn cutoff(
+    objective: Option<&Objective>,
+    props: &mut Vec<Propagator>,
+    bounds: &[(i64, i64)],
+    config: CpConfig,
+) -> Option<Propagator> {
+    if !config.cover_bound {
+        return objective.map(|o| Propagator::Linear(o.row()));
+    }
+    let rows: Vec<&Linear> = props
+        .iter()
+        .filter_map(|p| match p {
+            Propagator::Linear(row) => Some(row),
+            _ => None,
+        })
+        .collect();
+    let covers = Covers::new(&rows, bounds);
+    // 係数が等しくない(被覆・詰め込みの行でない)、上限のある行
+    let budgets: Vec<Propagator> = rows
+        .iter()
+        .filter(|row| row.upper.is_finite() && cardinality(row, |v| bounds[v] == (0, 1)).is_none())
+        .filter_map(|row| covers.budget(&row.terms, row.upper))
+        .map(Propagator::Budget)
+        .collect();
+    let cutoff = objective.map(|o| {
+        covers
+            .budget(&o.terms, f64::INFINITY)
+            .map_or_else(|| Propagator::Linear(o.row()), Propagator::Budget)
+    });
+    props.extend(budgets);
+    cutoff
 }
 
 /// 目的のレベル(1 つだけ)を、最小化の向きの 1 本の線形式にまとめる。

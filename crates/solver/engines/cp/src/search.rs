@@ -36,6 +36,8 @@ pub(crate) struct Search {
     pub(crate) incumbent: Option<Incumbent>,
     pub(crate) nodes: u64,
     pub(crate) work: u64,
+    /// 根の伝播のあとの目的の下限(最小化の向き。全ての解はこれ以上)。
+    pub(crate) bound: Option<f64>,
 }
 
 /// 探索の 1 段:分けた変数と値、右の枝(x ≠ 値)を試したか。
@@ -71,6 +73,7 @@ pub(crate) fn search(
         bounds,
         props,
         objective,
+        cutoff,
         model_vars,
         orders,
     } = compiled;
@@ -78,12 +81,11 @@ pub(crate) fn search(
     for v in orders {
         first[v] = true;
     }
-    let row = objective.as_ref().map(Objective::row);
     let mut s = State {
         objective,
         config,
         domains: Domains::new(&bounds),
-        engine: Engine::new(bounds.len(), props, row),
+        engine: Engine::new(bounds.len(), props, cutoff),
         stack: Vec::new(),
         nodes: 0,
         model_vars,
@@ -94,6 +96,12 @@ pub(crate) fn search(
     let mut restart = Luby::default();
     let mut limit = restart.next() * RESTART_BASE;
     let mut ok = s.engine.propagate(&mut s.domains, true).is_ok();
+    let constant = s.objective.as_ref().map_or(0.0, |o| o.constant);
+    let bound = if ok {
+        s.engine.objective_bound(&s.domains).map(|b| b + constant)
+    } else {
+        None
+    };
     let end = loop {
         if s.nodes.is_multiple_of(STOP_CHECK_INTERVAL) {
             if stop.is_stopped() {
@@ -149,6 +157,7 @@ pub(crate) fn search(
         incumbent,
         nodes: s.nodes,
         work: s.engine.calls,
+        bound,
     }
 }
 
@@ -187,6 +196,7 @@ impl State {
                     .min_by_key(|&x| ((x - middle).abs(), x))
                     .unwrap_or(lo)
             }
+            ValueSelection::Objective if self.engine.chosen_by_bound(var, d) => hi,
             _ => lo,
         }
     }

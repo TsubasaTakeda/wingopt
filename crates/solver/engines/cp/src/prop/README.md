@@ -6,6 +6,7 @@ CP エンジンの伝播子です。制約 1 本ぶんの、取りうる値を�
 | --- | --- |
 | `mod.rs` | 伝播子の種類(`Propagator`)・見張る変数・呼び分け |
 | `linear.rs` | 線形制約(上下限の整合)。目的の上限にも使う |
+| `budget.rs` | 費用の上限の行(目的の上限を含む)の、被覆の行を使う下限と固定(`cp.cost_bound`) |
 | `all_different.rs` | all_different(決まった値の除去と Hall 区間) |
 | `element.rs` | element(添字と結果の範囲を互いに詰める) |
 | `table.rs` | table(全ての取りうる値に支えがあるようにする) |

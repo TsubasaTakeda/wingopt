@@ -4,6 +4,7 @@
 //! 数式は `docs/book/src/techniques/cp/propagation.md`。関連:`../engine.rs`(呼び出しの順)、`../compile.rs`(作る側)。
 
 mod all_different;
+mod budget;
 mod clause;
 mod cumulative;
 mod edge_finding;
@@ -15,6 +16,7 @@ mod precedence;
 mod table;
 
 pub(crate) use all_different::AllDifferent;
+pub(crate) use budget::{Budget, Cover};
 pub(crate) use clause::{Clause, Lit};
 pub(crate) use cumulative::Cumulative;
 pub(crate) use edge_finding::EdgeFinding;
@@ -39,6 +41,7 @@ pub(crate) enum Propagator {
     EdgeFinding(EdgeFinding),
     Precedence(Precedence),
     Cumulative(Cumulative),
+    Budget(Budget),
 }
 
 impl Propagator {
@@ -63,6 +66,7 @@ impl Propagator {
             Self::EdgeFinding(p) => task_vars(&p.tasks),
             Self::Precedence(p) => vec![p.a.start, p.b.start, p.order],
             Self::Cumulative(p) => task_vars(&p.tasks),
+            Self::Budget(p) => p.vars(),
         }
     }
 
@@ -84,6 +88,7 @@ impl Propagator {
             Self::EdgeFinding(p) => p.propagate(d),
             Self::Precedence(p) => p.propagate(d),
             Self::Cumulative(p) => p.propagate(d),
+            Self::Budget(p) => p.propagate(d),
         }
     }
 }
