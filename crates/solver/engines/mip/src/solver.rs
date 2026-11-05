@@ -13,7 +13,7 @@ use wingopt_solver_api::{
 };
 use wingopt_solver_lp::LpData;
 
-use crate::branch::{End, Search, search};
+use crate::branch::{End, Limits, Search, search};
 use crate::params::{ACCEPTED, MipConfig};
 
 /// MIP エンジンのファクトリ。
@@ -69,7 +69,8 @@ impl Solver for MipSolver {
             .iter()
             .map(|k| matches!(k, VarKind::Integer | VarKind::Binary))
             .collect();
-        let (config, resolved) = MipConfig::from_params(&self.options.params);
+        let (mut config, resolved) = MipConfig::from_params(&self.options.params);
+        config.seed = self.options.seed;
         let has_objective = !model.objective.levels.is_empty();
         // 元の向きの値:sense_sign · (最小化の向きの値)
         let original = |v: f64| data.sense_sign * v;
@@ -96,6 +97,7 @@ impl Solver for MipSolver {
             &data,
             &integer,
             config,
+            Limits::default(),
             stop,
             deadline,
             |inc, work, nodes| {

@@ -74,6 +74,7 @@ impl Heuristics {
             locks: Locks::new(data),
             columns: options
                 .heuristics
+                .improvement
                 .one_opt
                 .then(|| Columns::new(data, integer)),
             lp: options.lp,

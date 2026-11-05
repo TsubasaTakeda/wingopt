@@ -5,7 +5,9 @@
 //! 次に調べるノードは [`NodeSelection`] で選ぶ:深さ優先(最後に作ったノード、ベース)・最良優先(下界が最小の
 //! ノード)・hybrid(暫定解が出るまで深さ優先、その後は最良優先)。ノードは変数の上下限だけを持つ。緩和の解で整数でない整数変数 `x_j = v` を `select.rs` の規則で選び、`x_j ≤ ⌊v⌋`(先に探す)と
 //! `x_j ≥ ⌈v⌉` の 2 つに分ける。緩和の値が暫定値以上のノードは枝刈りする。値はすべて最小化の向きで扱う。
-//! 説明と数式は `docs/book/src/techniques/mip/branch-and-bound.md`。関連:`solver.rs`、`tolerance.rs`。
+//! 暫定解があれば、ノードごとに RINS(`rins.rs`)で部分問題を解く。RINS の部分問題もこの探索で解く(ノードの上限と
+//! 目的の上限を [`Limits`] で渡す)。説明と数式は `docs/book/src/techniques/mip/branch-and-bound.md`。
+//! 関連:`solver.rs`、`tolerance.rs`。
 
 use std::rc::Rc;
 use std::time::Instant;
@@ -20,6 +22,7 @@ use crate::node::{Node, Parent, Solved, children, lowest, next, open_bound, root
 use crate::params::MipConfig;
 use crate::propagate::Propagator;
 use crate::relax::{Next, after_lp, solve_node};
+use crate::rins::Rins;
 use crate::select::Selector;
 use crate::tolerance::PRUNE;
 
@@ -65,6 +68,15 @@ pub(crate) struct Search {
     pub(crate) unresolved_bound: Option<f64>,
 }
 
+/// 探索の上限(元の問題では無し。RINS の部分問題で使う)。
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Limits {
+    /// LP 緩和を解くノードの数の上限(達したら `Termination::IterationLimit` で止める)。
+    pub(crate) nodes: Option<u64>,
+    /// 目的値(最小化の向き)の上限。これ以上のノードと解は捨てる(暫定値と同じ扱い)。
+    pub(crate) cutoff: Option<f64>,
+}
+
 /// 探索で使う部品。
 struct Tools {
     /// 目的値が整数の刻みなら、緩和の値を切り上げた限界で枝刈りする(`mip.objective_integrality`)。
@@ -74,6 +86,7 @@ struct Tools {
     propagator: Option<Propagator>,
     heuristics: Heuristics,
     selector: Selector,
+    rins: Option<Rins>,
 }
 
 impl Tools {
@@ -89,6 +102,11 @@ impl Tools {
                 .then(|| Propagator::new(data, integer)),
             heuristics: Heuristics::new(data, integer, options),
             selector: Selector::new(data, options.branching),
+            rins: options
+                .heuristics
+                .improvement
+                .rins
+                .then(|| Rins::new(options)),
         }
     }
 }
@@ -99,6 +117,7 @@ pub(crate) fn search(
     data: &LpData,
     integer: &[bool],
     options: MipConfig,
+    limits: Limits,
     stop: &StopToken,
     deadline: Option<Instant>,
     mut on_incumbent: impl FnMut(&Incumbent, u64, u64),
@@ -114,16 +133,16 @@ pub(crate) fn search(
     let mut open = vec![root];
     let mut first = true;
     while let Some(mut node) = next(&mut open, rule, result.incumbent.is_some()) {
-        if let Some(termination) = stopped(stop, deadline) {
+        if let Some(termination) = halted(&result, limits, stop, deadline) {
             result.open_bound = lowest(open_bound(&open, &node), result.unresolved_bound);
             result.end = End::Stopped(termination);
             return result;
         }
-        if pruned(node.bound, result.incumbent.as_ref()) {
+        if pruned(node.bound, best(&result, limits)) {
             continue;
         }
         // 上下限の伝播:暫定解があれば、目的値が暫定値より良いことも行として使う
-        if !propagate_node(&tools, data, &mut node, result.incumbent.as_ref()) {
+        if !propagate_node(&tools, data, &mut node, best(&result, limits)) {
             continue;
         }
         relaxation.lower.clone_from(&node.lower);
@@ -155,7 +174,7 @@ pub(crate) fn search(
             tools.selector.record(origin, value);
         }
         let bound = tools.rounding.tighten(value);
-        if pruned(bound, result.incumbent.as_ref()) {
+        if pruned(bound, best(&result, limits)) {
             continue;
         }
         let at = Solved {
@@ -177,15 +196,14 @@ pub(crate) fn search(
                 &mut on_incumbent,
             ),
             Some(j) => {
-                let (h, limits) = (&tools.heuristics, (stop, deadline));
                 try_heuristics(
-                    h,
+                    &mut tools,
                     data,
                     integer,
                     &at,
                     &mut result,
                     &mut on_incumbent,
-                    limits,
+                    (limits, stop, deadline),
                 );
                 // 後に積んだ方を先に探す(最良優先でも下界が同じなら後の方)ので、x_j ≤ ⌊v⌋ を後に積む
                 let parent = Parent { value, bound };
@@ -197,7 +215,7 @@ pub(crate) fn search(
     }
     // 未解決のノードが、最後の暫定解でも刈れないなら、最適性(実行不能性)は示せていない
     if let Some(bound) = result.unresolved_bound
-        && !pruned(bound, result.incumbent.as_ref())
+        && !pruned(bound, best(&result, limits))
     {
         result.open_bound = Some(bound);
         result.end = End::Incomplete;
@@ -206,20 +224,28 @@ pub(crate) fn search(
 }
 
 /// ノードの上下限を伝播で詰める(親で分枝した変数を含む行から始める。`mip.propagation` が off なら何もしない)。
-/// 暫定解 `incumbent` があれば、目的値がそれより良いことも行として使う。空になれば false。
-fn propagate_node(
-    tools: &Tools,
-    data: &LpData,
-    node: &mut Node,
-    incumbent: Option<&Incumbent>,
-) -> bool {
+/// 暫定値(か目的の上限)`best` があれば、目的値がそれより良いことも行として使う。空になれば false。
+fn propagate_node(tools: &Tools, data: &LpData, node: &mut Node, best: Option<f64>) -> bool {
     let Some(p) = &tools.propagator else {
         return true;
     };
-    let cutoff = incumbent.map(|inc| tools.rounding.improving_limit(inc.value) - data.constant);
+    let cutoff = best.map(|value| tools.rounding.improving_limit(value) - data.constant);
     let changed = node.origin.map(|o| [o.var]);
     let changed = changed.as_ref().map(<[usize; 1]>::as_slice);
     p.propagate(data, &mut node.lower, &mut node.upper, changed, cutoff)
+}
+
+/// ノードの上限(`limits.nodes`)・中断・時間制限を確かめる。
+fn halted(
+    result: &Search,
+    limits: Limits,
+    stop: &StopToken,
+    deadline: Option<Instant>,
+) -> Option<Termination> {
+    if limits.nodes.is_some_and(|n| result.nodes >= n) {
+        return Some(Termination::IterationLimit);
+    }
+    stopped(stop, deadline)
 }
 
 /// 中断・時間制限を確かめる。
@@ -233,20 +259,55 @@ fn stopped(stop: &StopToken, deadline: Option<Instant>) -> Option<Termination> {
     }
 }
 
-/// ノード `start` でヒューリスティックを試し、見つけた点が今の暫定解より良ければ暫定解にする。
+/// ノード `start` でヒューリスティックを試し、見つけた点が今の暫定解より良ければ暫定解にする。続けて RINS を試す。
 fn try_heuristics(
-    heuristics: &Heuristics,
+    tools: &mut Tools,
     data: &LpData,
     integer: &[bool],
     start: &Solved<'_>,
     result: &mut Search,
     on_incumbent: &mut impl FnMut(&Incumbent, u64, u64),
-    (stop, deadline): (&StopToken, Option<Instant>),
+    (limits, stop, deadline): (Limits, &StopToken, Option<Instant>),
 ) {
-    let found = heuristics.run(data, integer, result.nodes, start, stop, deadline);
+    let found = tools
+        .heuristics
+        .run(data, integer, result.nodes, start, stop, deadline);
     result.iterations += found.iterations;
     if let Some((x, value)) = found.point
-        && !pruned(value, result.incumbent.as_ref())
+        && !pruned(value, best(result, limits))
+    {
+        accept(result, x, value, on_incumbent);
+    }
+    try_rins(
+        &mut tools.rins,
+        data,
+        integer,
+        start.x,
+        result,
+        on_incumbent,
+        (limits, stop, deadline),
+    );
+}
+
+/// 暫定解があれば、ノードの緩和の解 `x` で RINS を試し、見つけた点が暫定解より良ければ暫定解にする。
+fn try_rins(
+    rins: &mut Option<Rins>,
+    data: &LpData,
+    integer: &[bool],
+    x: &[f64],
+    result: &mut Search,
+    on_incumbent: &mut impl FnMut(&Incumbent, u64, u64),
+    (limits, stop, deadline): (Limits, &StopToken, Option<Instant>),
+) {
+    let (Some(rins), Some(inc)) = (rins.as_mut(), result.incumbent.as_ref()) else {
+        return;
+    };
+    let Some(rinsed) = rins.run(data, integer, x, inc, result.nodes, (stop, deadline)) else {
+        return;
+    };
+    result.iterations += rinsed.iterations;
+    if let Some((x, value)) = rinsed.point
+        && !pruned(value, best(result, limits))
     {
         accept(result, x, value, on_incumbent);
     }
@@ -264,9 +325,18 @@ fn accept(
     result.incumbent = Some(incumbent);
 }
 
-/// 下界 `bound` のノードの先に、暫定解より良い解が無いか。
-fn pruned(bound: f64, incumbent: Option<&Incumbent>) -> bool {
-    incumbent.is_some_and(|inc| bound >= inc.value - PRUNE * (1.0 + inc.value.abs()))
+/// 枝刈りに使う値:暫定値と目的の上限(`limits.cutoff`)の小さい方。
+fn best(result: &Search, limits: Limits) -> Option<f64> {
+    let value = result.incumbent.as_ref().map(|inc| inc.value);
+    match (value, limits.cutoff) {
+        (Some(a), Some(b)) => Some(a.min(b)),
+        (a, b) => a.or(b),
+    }
+}
+
+/// 下界 `bound` のノードの先に、`best`(暫定値か目的の上限)より良い解が無いか。
+fn pruned(bound: f64, best: Option<f64>) -> bool {
+    best.is_some_and(|value| bound >= value - PRUNE * (1.0 + value.abs()))
 }
 
 /// 最小化の向きの目的値 `cᵀx + c₀`。

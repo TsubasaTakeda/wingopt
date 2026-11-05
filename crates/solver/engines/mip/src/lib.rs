@@ -17,6 +17,8 @@ mod params;
 mod propagate;
 mod pseudocost;
 mod relax;
+mod rins;
+mod rng;
 mod select;
 mod solver;
 mod tolerance;

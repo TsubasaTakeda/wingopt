@@ -23,6 +23,8 @@ flowchart LR
 
 この図の読み方:LP 緩和の解から候補の点を作り、元の問題で実行可能なものだけを 1-opt で改善して、最も良い点を暫定解の候補にします。丸めの 2 つは毎ノード、LP を解く固定と飛び込みは根と一定のノードごとに試します。
 
+暫定解が見つかったあとに、部分問題を解いて暫定解を良くする RINS(`mip.rins`)は、[MIP:RINS](rins.md) にあります。
+
 <!-- wingopt:param mip.lock_rounding -->
 
 <!-- wingopt:param mip.fix_and_resolve -->

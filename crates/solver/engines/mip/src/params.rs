@@ -27,6 +27,8 @@ pub(crate) const FIX_AND_RESOLVE: &str = "mip.fix_and_resolve";
 pub(crate) const ONE_OPT: &str = "mip.one_opt";
 /// 飛び込みのヒューリスティックを使うか。
 pub(crate) const DIVING: &str = "mip.diving";
+/// 暫定解と LP 緩和の解で値が同じ整数変数を固定した部分問題を解く(RINS)か。
+pub(crate) const RINS: &str = "mip.rins";
 /// 目的値の整数性で限界を切り上げるか。
 pub(crate) const OBJECTIVE_INTEGRALITY: &str = "mip.objective_integrality";
 /// ノードの上下限の伝播を使うか。
@@ -42,7 +44,7 @@ pub(crate) static ACCEPTED: LazyLock<Vec<ParamSpec>> = LazyLock::new(|| {
 });
 
 /// MIP エンジンのパラメータ。
-pub static PARAMS: [ParamSpec; 10] = [
+pub static PARAMS: [ParamSpec; 11] = [
     ParamSpec {
         id: NODE_SELECTION,
         kind: ParamKind::Enum {
@@ -127,6 +129,15 @@ pub static PARAMS: [ParamSpec; 10] = [
         stability: Stability::Experimental,
     },
     ParamSpec {
+        id: RINS,
+        kind: ParamKind::Feature,
+        default: ParamValue::Feature(true),
+        summary: "RINS:暫定解があるとき、LP 緩和の解と暫定解で値が同じ整数変数を固定し、残りを小さな分枝限定法で解く",
+        doc: "off なら使わない(ベース)。on なら暫定解が変わったノードと一定のノードごとに、ノードの LP 緩和の解と暫定解で\n          値が同じ整数変数を暫定解の値に固定し(固定できる整数変数が 3 割未満なら試さない)、暫定値より良い解を\n          ノード 500 までの分枝限定法で探す。部分問題のノードの合計は、元の探索のノード数までにする。",
+        since: "0.0.0",
+        stability: Stability::Experimental,
+    },
+    ParamSpec {
         id: OBJECTIVE_INTEGRALITY,
         kind: ParamKind::Feature,
         default: ParamValue::Feature(true),
@@ -189,6 +200,15 @@ pub(crate) struct RoundingOptions {
     pub(crate) locks: bool,
 }
 
+/// 見つけた点・暫定解を改善するヒューリスティック。
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct ImprovementOptions {
+    /// 見つけた点の 1-opt(`mip.one_opt`)。
+    pub(crate) one_opt: bool,
+    /// 部分問題を解く改善(`mip.rins`、`rins.rs`)。
+    pub(crate) rins: bool,
+}
+
 /// 暫定解を探すヒューリスティック(`heuristic.rs`)。
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct HeuristicOptions {
@@ -196,10 +216,9 @@ pub(crate) struct HeuristicOptions {
     pub(crate) rounding: RoundingOptions,
     /// 整数変数を固定して解き直す(`mip.fix_and_resolve`)。
     pub(crate) fix_and_resolve: bool,
-    /// 見つけた点の 1-opt(`mip.one_opt`)。
-    pub(crate) one_opt: bool,
     /// 飛び込み(`mip.diving`)。
     pub(crate) diving: bool,
+    pub(crate) improvement: ImprovementOptions,
 }
 
 /// 解釈済みの設定。
@@ -212,6 +231,8 @@ pub(crate) struct MipConfig {
     pub(crate) pruning: Pruning,
     /// LP 緩和の解き方(`lp.*` のパラメータ。解き直しでは presolve を切る)。
     pub(crate) lp: LpConfig,
+    /// 乱数の種(`SolveOptions::seed`。RINS の無作為な固定に使う。`from_params` では 0)。
+    pub(crate) seed: u64,
 }
 
 impl MipConfig {
@@ -250,14 +271,18 @@ impl MipConfig {
                         locks: params.feature(LOCK_ROUNDING).unwrap_or(true),
                     },
                     fix_and_resolve: params.feature(FIX_AND_RESOLVE).unwrap_or(true),
-                    one_opt: params.feature(ONE_OPT).unwrap_or(true),
                     diving: params.feature(DIVING).unwrap_or(true),
+                    improvement: ImprovementOptions {
+                        one_opt: params.feature(ONE_OPT).unwrap_or(true),
+                        rins: params.feature(RINS).unwrap_or(true),
+                    },
                 },
                 pruning: Pruning {
                     objective_integrality: params.feature(OBJECTIVE_INTEGRALITY).unwrap_or(true),
                     propagation: params.feature(PROPAGATION).unwrap_or(true),
                 },
                 lp,
+                seed: 0,
             },
             resolved.into_iter().chain(lp_resolved).collect(),
         )

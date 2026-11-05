@@ -40,3 +40,22 @@ pub(crate) const STRONG_CANDIDATES: usize = 8;
 pub(crate) const DIVE_INTERVAL: u64 = 200;
 /// 飛び込みで固定する変数の数の上限(1 回の飛び込みで解く LP の数の上限)。
 pub(crate) const DIVE_DEPTH: usize = 1000;
+
+/// RINS を試すノードの間隔(暫定解が変わったノードでも試す)。
+pub(crate) const RINS_INTERVAL: u64 = 200;
+
+/// RINS の部分問題の分枝限定法のノードの上限。
+pub(crate) const RINS_NODES: u64 = 500;
+
+/// RINS で初めに固定する整数変数の割合の下限。LP 緩和の解と暫定解で値が同じ変数がこれより少なければ、違う変数からも
+/// 無作為に選んで固定する。
+pub(crate) const RINS_FIXED: f64 = 0.5;
+
+/// RINS の部分問題ごとに、固定する割合を増やす・減らす量。
+pub(crate) const RINS_FIXED_STEP: f64 = 0.1;
+
+/// RINS で固定する割合の範囲。
+pub(crate) const RINS_FIXED_RANGE: (f64, f64) = (0.3, 0.95);
+
+/// RINS で良い解が見つからなかったときに、試す間隔を 2 倍にする回数の上限(最大で `RINS_INTERVAL` の 4 倍)。
+pub(crate) const RINS_MAX_BACKOFF: u32 = 2;

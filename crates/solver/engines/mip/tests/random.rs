@@ -112,6 +112,7 @@ fn options_with(rule: &str, warm: bool, extra: &[(&str, ParamValue)]) -> SolveOp
         ("mip.fix_and_resolve".to_owned(), ParamValue::Feature(false)),
         ("mip.one_opt".to_owned(), ParamValue::Feature(false)),
         ("mip.diving".to_owned(), ParamValue::Feature(false)),
+        ("mip.rins".to_owned(), ParamValue::Feature(false)),
         (
             "mip.objective_integrality".to_owned(),
             ParamValue::Feature(false),
@@ -223,6 +224,12 @@ fn branching_and_rounding_match_enumeration_and_change_the_search() {
     let locks = [("mip.lock_rounding", ParamValue::Feature(true))];
     let fix = [("mip.fix_and_resolve", ParamValue::Feature(true))];
     let dive = [("mip.diving", ParamValue::Feature(true))];
+    // RINS は暫定解が要るので、丸めと一緒に試す(全列挙と一致することだけを確かめる。効果は rins.rs)
+    let rins = [
+        ("mip.rounding", ParamValue::Feature(true)),
+        ("mip.rins", ParamValue::Feature(true)),
+    ];
+    let mut by_rins = (0u64, 0u64);
     let mut diving = (0u64, 0u64);
     let (mut base, mut fractional, mut rounding) = ((0u64, 0u64), (0u64, 0u64), (0u64, 0u64));
     let (mut by_locks, mut fixing) = ((0u64, 0u64), (0u64, 0u64));
@@ -248,6 +255,7 @@ fn branching_and_rounding_match_enumeration_and_change_the_search() {
             (&locks[..], &mut by_locks),
             (&fix[..], &mut fixing),
             (&dive[..], &mut diving),
+            (&rins[..], &mut by_rins),
             (&pseudo[..], &mut by_pseudo),
             (&reliable[..], &mut by_reliability),
         ] {

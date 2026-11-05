@@ -25,6 +25,7 @@
   - [MIP:分枝変数の選び方と丸め](techniques/mip/branching-and-rounding.md)
   - [MIP:上下限の伝播](techniques/mip/propagation.md)
   - [MIP:暫定解を探すヒューリスティック](techniques/mip/heuristics.md)
+  - [MIP:RINS(部分問題で暫定解を良くする)](techniques/mip/rins.md)
   - [CP:伝播と探索](techniques/cp/propagation.md)
   - [CP:変数と値の選び方](techniques/cp/variable-selection.md)
   - [CP:再出発](techniques/cp/restarts.md)

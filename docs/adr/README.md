@@ -43,3 +43,4 @@
 | `0036-cp-cost-bound-shared-costs.md` | CP の費用の上限の下限で、変数の費用を被覆の行に分けて持たせ、変数を共有する行も使う(`cp.cost_bound = shared` を既定にする) |
 | `0037-cp-shift-costs-on-exactly-one-rows.md` | CP の費用の上限の下限で、割当の等式ごとに費用を最小の費用だけずらす(`cp.shift_costs`) |
 | `0038-cp-large-neighbourhood-search.md` | CP の再出発のたびに、暫定解の変数の大半を固定して残りを探す大近傍探索(`cp.lns`) |
+| `0039-mip-rins.md` | MIP に RINS(暫定解と LP 緩和の解で値が同じ整数変数を固定した部分問題で、暫定解を良くする。`mip.rins`)を足す |
