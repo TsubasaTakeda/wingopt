@@ -145,7 +145,7 @@ pub(crate) fn search(
     };
     let end = loop {
         let limit = if config.restarts {
-            restarts.next()
+            restarts.next(s.best.is_some())
         } else {
             u64::MAX
         };

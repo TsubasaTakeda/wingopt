@@ -309,6 +309,8 @@ fn geometric_restart_intervals_shrink_the_proof() {
         assert_eq!(outcome.levels[0].value, Some(best), "{interval}");
         nodes(&outcome)
     };
-    let (luby, geometric) = (run("luby"), run("geometric"));
+    let (luby, geometric, hybrid) = (run("luby"), run("geometric"), run("hybrid"));
     assert!(2 * geometric < luby, "{luby} {geometric}");
+    // 暫定解はすぐ見つかるので、hybrid も証明では等比の間隔になる
+    assert!(2 * hybrid < luby, "{luby} {hybrid}");
 }

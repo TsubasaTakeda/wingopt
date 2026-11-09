@@ -1,6 +1,6 @@
 # CP:再出発
 
-**再出発**は、失敗の数が上限に達したら探索を根に戻してやり直す工夫です(`cp.restarts`、既定は on)。深さ優先の探索は、初めの方で悪い値を選ぶと、その下の大きな木を調べ尽くすまで抜け出せません。戻ってやり直すと、そこまでに学んだこと(暫定解と [dom/wdeg](variable-selection.md) の重み)を使って、別の変数から探し直せます。上限の伸ばし方は `cp.restart_interval` で選びます(既定は 1.5 倍ずつ伸ばす等比の間隔)。
+**再出発**は、失敗の数が上限に達したら探索を根に戻してやり直す工夫です(`cp.restarts`、既定は on)。深さ優先の探索は、初めの方で悪い値を選ぶと、その下の大きな木を調べ尽くすまで抜け出せません。戻ってやり直すと、そこまでに学んだこと(暫定解と [dom/wdeg](variable-selection.md) の重み)を使って、別の変数から探し直せます。上限の伸ばし方は `cp.restart_interval` で選びます(既定は、暫定解が見つかるまで Luby 列、見つかってからは 1.5 倍ずつ伸ばす等比の間隔)。
 
 ```mermaid
 flowchart LR
@@ -18,7 +18,8 @@ flowchart LR
 | `cp.restart_interval` | 段 | $k$ 回目の上限 $L_k$ |
 | --- | --- | --- |
 | `luby` | ベース | $100 \cdot \mathrm{Luby}(k)$ |
-| `geometric` | 発展形(`auto` の既定) | $100 \cdot 1.5^{k-1}$(整数に切り捨て) |
+| `geometric` | 発展形 | $100 \cdot 1.5^{k-1}$(整数に切り捨て) |
+| `hybrid` | 発展形(`auto` の既定) | 暫定解が無い間は `luby`、見つかってからは `geometric`(それぞれの列の続きを使う) |
 
 ## 規則
 
@@ -36,7 +37,7 @@ $$
 
 **戻るときに残すもの:** 暫定解(目的の行の上限)と、伝播子の失敗の重み。根の伝播は、締めた目的の行を含めて全ての伝播子でやり直します。
 
-## 等比の間隔を既定にした理由
+## 等比の間隔と hybrid を既定にした理由
 
 Luby 列は、長い区間の合間に短い区間を挟み続けます。最適性の証明(暫定解より良い解が無いことを示す探索)は 1 本の長い探索が要るので、短い区間に戻るたびに途中の探索木を捨てます。wingopt-bench の課題 CP-4 では、グラフ彩色の頂点 40 の証明が再出発なしで 2.5 秒、Luby 列で 17.4 秒でした。等比の間隔では、$k$ 回目までに捨てる失敗の合計は $L_k$ の 2 倍ほど($\sum_{i<k} 1.5^{i} \approx 2 \cdot 1.5^{k-1}$)に収まります。
 
@@ -54,6 +55,15 @@ wingopt-bench の課題と同じモデル(リリースビルド、30 秒。秒�
 - 証明は、どの等比の間隔でも Luby 列より速くなりました。倍率を大きくするほど証明は速く、暫定値は少し悪くなる傾向で、1.5 倍は暫定値が最も良く、証明も 2 倍に近い速さでした。
 - 再出発を切ると証明はさらに速い問題がありますが、シフト計画の 50 人 × 28 日では解が見つからず、大近傍探索(根に戻るたびに行う)も使えないので、再出発は既定で残します。
 
+**最初の解を探す間は Luby 列にする理由:** 等比の間隔では、wingopt-bench の課題 CP-1 の 200 クイーン(目的なし)が 30 秒で解けなくなりました(Luby 列では 7,272 ノード・0.3 秒)。区間が伸びると、悪い部分木に入ったまま長く抜け出せないことがあります。解までの探索の長さが分からないときは、Luby 列が最良の固定の間隔に対数の倍率の内で近いことが知られています(Luby・Sinclair・Zuckerman 1993)。一方、テストの n クイーン(30・50・80・100・150)では、等比の間隔の方がノードが少ないものもありました(50・80・100)。結果がばらつくので、最初の解を探す間は保証のある Luby 列を使い、暫定解が見つかって証明の探索になってから等比の間隔に切り替えます。
+
+| 既定の構成(30 秒) | `luby` | `geometric` | `hybrid`(既定) |
+| --- | --- | --- | --- |
+| n クイーン 200(CP-1) | 0.32 s | 30 秒で見つからない | 0.28 s |
+| グラフ彩色 頂点 40 seed 0・1 | 4.7 s・9.7 s | 2.3 s・2.8 s | 2.0 s・2.0 s |
+| 費用付きの 16 クイーン seed 0・1 | 11.4 s・23.1 s | 3.3 s・11.9 s | 3.1 s・5.7 s |
+| シフト計画 c6・c7 | 10.8 s・1.3 s | 1.4 s・4.1 s | 1.9 s・0.75 s |
+
 ## 正しさと終わること
 
 再出発は探す順序を変えるだけで、解を捨てません。根に戻るので、それまでに探した枝も含めてまた全体を探します。上限 $L_k$ は $k$ とともに限りなく大きくなるので、いつか 1 回の探索で全ての枝を調べ尽くせる長さになり、そのとき探索は終わります(暫定解は最適)。
@@ -64,7 +74,8 @@ wingopt-bench の課題と同じモデル(リリースビルド、30 秒。秒�
 | --- | --- |
 | `cp.restarts = off`(ベース) | 1 本の深さ優先の探索 |
 | `cp.restarts = on`、`luby` | 失敗が Luby 列 × 100 に達するたびに根へ戻る |
-| `cp.restarts = on`、`geometric`(既定) | 失敗が 100 × 1.5^(k−1) に達するたびに根へ戻る |
+| `cp.restarts = on`、`geometric` | 失敗が 100 × 1.5^(k−1) に達するたびに根へ戻る |
+| `cp.restarts = on`、`hybrid`(既定) | 暫定解が無い間は Luby 列、見つかってからは等比の上限で根へ戻る |
 
 `input_order` や `first_fail` は重みを使わないので、戻っても同じ順で探します(暫定解の上限が締まった分だけ木が小さい)。再出発が効くのは主に `dom_wdeg` と組み合わせたときです。
 
@@ -73,8 +84,8 @@ wingopt-bench の課題と同じモデル(リリースビルド、30 秒。秒�
 | 手順 | ファイル | 定数(`tolerance.rs`) |
 | --- | --- | --- |
 | 失敗の数え方と根への戻り | `crates/solver/engines/cp/src/search.rs` の `search` | — |
-| 上限の列(Luby 列・等比) | `restart.rs` の `Restarts`(単体テスト `luby_sequence_starts_as_expected`・`geometric_intervals_grow_by_half`) | `RESTART_BASE` = 100、`RESTART_GROWTH` = (3, 2) |
+| 上限の列(Luby 列・等比・hybrid) | `restart.rs` の `Restarts`(単体テスト `luby_sequence_starts_as_expected`・`geometric_intervals_grow_by_half`・`hybrid_switches_to_geometric_after_a_solution`) | `RESTART_BASE` = 100、`RESTART_GROWTH` = (3, 2) |
 
-効果テストは `crates/solver/engines/cp/tests/random.rs` の `restarts_change_the_search_and_keep_the_optimum` と `geometric_restart_intervals_shrink_the_proof` です。後者は、重み付きの割当(7 変数)で最適を示すまでのノードが `luby` 93,423 → `geometric` 22,897 になることを確かめます。
+効果テストは `crates/solver/engines/cp/tests/random.rs` の `restarts_change_the_search_and_keep_the_optimum` と `geometric_restart_intervals_shrink_the_proof` です。後者は、重み付きの割当(7 変数)で最適を示すまでのノードが、`geometric`・`hybrid` とも `luby`(93,423)の半分未満(`geometric` 22,897)になることを確かめます。
 
 根に戻るたびに暫定解の近くを探す大近傍探索(`cp.lns`)は、[CP:大近傍探索](lns.md) にあります。

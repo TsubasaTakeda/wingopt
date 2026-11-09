@@ -101,11 +101,11 @@ pub static PARAMS: [ParamSpec; 10] = [
     ParamSpec {
         id: RESTART_INTERVAL,
         kind: ParamKind::Enum {
-            choices: &["auto", "luby", "geometric"],
+            choices: &["auto", "luby", "geometric", "hybrid"],
         },
         default: ParamValue::Enum(Cow::Borrowed("auto")),
-        summary: "再出発までの失敗の数の伸ばし方(auto は geometric)",
-        doc: "luby(ベース)は Luby 列 1, 1, 2, 1, 1, 2, 4, … × 100。geometric は 100 から 1.5 倍ずつ伸ばす(短い区間で\n          暫定解を探し、伸びた区間で証明の探索木を捨てずに済む)。`cp.restarts = off` では効かない。",
+        summary: "再出発までの失敗の数の伸ばし方(auto は hybrid)",
+        doc: "luby(ベース)は Luby 列 1, 1, 2, 1, 1, 2, 4, … × 100。geometric は 100 から 1.5 倍ずつ伸ばす(短い区間で\n          暫定解を探し、伸びた区間で証明の探索木を捨てずに済む)。hybrid は暫定解が見つかるまで luby、見つかってからは\n          geometric(最初の解を探す間は短い区間を挟み続け、証明では探索木を捨てない)。`cp.restarts = off` では効かない。",
         since: "0.0.0",
         stability: Stability::Experimental,
     },
@@ -180,6 +180,8 @@ pub(crate) enum RestartInterval {
     Luby,
     /// `RESTART_BASE` から `RESTART_GROWTH` 倍ずつ。
     Geometric,
+    /// 暫定解が見つかるまで Luby 列、見つかってからは等比。
+    Hybrid,
 }
 
 /// 大近傍探索の近傍の選び方。
@@ -296,7 +298,7 @@ impl CpConfig {
     }
 }
 
-/// `cp.restart_interval`(auto は geometric)。
+/// `cp.restart_interval`(auto は hybrid)。
 fn restart_interval(
     params: &ParamValues,
     resolved: &mut Vec<(&'static str, ParamValue)>,
@@ -304,12 +306,10 @@ fn restart_interval(
     match params.choice(RESTART_INTERVAL) {
         Some("luby") => RestartInterval::Luby,
         Some("geometric") => RestartInterval::Geometric,
+        Some("hybrid") => RestartInterval::Hybrid,
         _ => {
-            resolved.push((
-                RESTART_INTERVAL,
-                ParamValue::Enum(Cow::Borrowed("geometric")),
-            ));
-            RestartInterval::Geometric
+            resolved.push((RESTART_INTERVAL, ParamValue::Enum(Cow::Borrowed("hybrid"))));
+            RestartInterval::Hybrid
         }
     }
 }
