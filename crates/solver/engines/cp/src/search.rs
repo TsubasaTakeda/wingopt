@@ -91,6 +91,8 @@ struct State {
     /// 探索の段より下にある段の数(大近傍探索で暫定解に固定した段があれば 1)。
     floor: usize,
     best: Option<Incumbent>,
+    /// 次に停止の合図と時間制限を確かめる、伝播子を呼んだ回数。
+    next_check: u64,
 }
 
 /// `compiled` を探索する。暫定解が見つかるたびに `on_incumbent(暫定解, 作業量, ノード数)` を呼ぶ。`seed` は大近傍探索の
@@ -126,6 +128,7 @@ pub(crate) fn search(
         first,
         floor: 0,
         best: None,
+        next_check: 0,
     };
     let clock = Clock { stop, deadline };
     let mut restart = Luby::default();
@@ -188,10 +191,11 @@ impl State {
     ) -> (Pause, u64) {
         let mut failures = 0u64;
         loop {
-            if self.nodes.is_multiple_of(STOP_CHECK_INTERVAL)
-                && let Some(t) = clock.check()
-            {
-                return (Pause::Stopped(t), failures);
+            if self.engine.calls >= self.next_check {
+                self.next_check = self.engine.calls + STOP_CHECK_INTERVAL;
+                if let Some(t) = clock.check() {
+                    return (Pause::Stopped(t), failures);
+                }
             }
             if ok {
                 if let Some(var) = self.choose() {

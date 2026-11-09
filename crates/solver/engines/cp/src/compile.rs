@@ -103,7 +103,7 @@ pub(crate) fn compile(model: &Model, config: CpConfig) -> Result<Compiled, Empty
     for i in (0..g.all_different.len()).filter(|&i| active(g.all_different.group[i])) {
         let vars = indices(g.all_different.vars.get(i));
         let hall = config.all_different == AllDifferentRule::HallIntervals;
-        props.push(Propagator::AllDifferent(AllDifferent { vars, hall }));
+        props.push(Propagator::AllDifferent(AllDifferent::new(vars, hall)));
     }
     let el = &g.element;
     for i in (0..el.len()).filter(|&i| active(el.group[i])) {

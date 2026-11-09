@@ -101,6 +101,7 @@ wingopt のドキュメント・コード・図で使う用語の正本です。
 | 伝播子 | 制約 1 本ぶんの、取りうる値を狭める規則。解を失わない | `cp/src/prop/` の `Propagator` | プロパゲータ |
 | 不動点(伝播の) | どの伝播子を呼んでも取りうる値が変わらなくなった状態 | `Engine::propagate` | 収束(反復法の収束と区別する) |
 | 戻し用の記録 | 探索で戻るために、取りうる値の変更を積んでおく記録 | `Domains` の `trail` | トレイル |
+| 段の印 | 探索のある時点の段の深さと、その段の通し番号の組。その段が残っていれば、その時点のあとの変更は戻されていない(伝播子が前の結果を使い回せるかの判定に使う) | `domain.rs` の `Stamp`・`Domains::alive` | — |
 | Hall 区間 | all_different で、取りうる値がその中に収まる変数がちょうど区間の幅だけある区間。その値は他の変数が取れない | `prop/all_different.rs` | — |
 | 必ず使う部分 | 区間の開始がどこでも覆う時刻 $[\mathrm{lst}, \mathrm{est} + \ell)$。cumulative の山に積む | `prop/cumulative.rs` の `compulsory` | compulsory part |
 | dom/wdeg | 取りうる値の数を、変数を見張る伝播子の失敗の数の和で割った値が最小の変数から分ける選び方 | `cp.variable_selection = dom_wdeg` | — |

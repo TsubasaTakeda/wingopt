@@ -305,3 +305,35 @@ fn continuous_variables_and_parameters_are_declared() {
     );
     assert_eq!(CpFactory.id(), "wingopt.cp");
 }
+
+#[test]
+fn auto_resolves_to_the_value_named_in_the_summary() {
+    // パラメータの説明の「auto は X」と、エンジンが解決して返す値が一致する(説明と実装の食い違いを防ぐ。CP-1 では
+    // 説明が forward_checking なのに hall_intervals を選んでいた)
+    let mut m = Model::default();
+    m.vars.push(VarKind::Integer, 0.0, 1.0).unwrap();
+    let mut solver = CpFactory.create(SolveOptions::default()).unwrap();
+    let out = solver.solve(&m, &mut NullObserver, &StopToken::default());
+    let resolved: Vec<(&str, String)> = out
+        .resolved
+        .iter()
+        .map(|(k, v)| (*k, v.to_string()))
+        .collect();
+    let mut named = 0;
+    for spec in CpFactory.params() {
+        let Some(rest) = spec.summary.split("auto は ").nth(1) else {
+            continue;
+        };
+        let value: String = rest
+            .chars()
+            .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+            .collect();
+        assert!(
+            resolved.contains(&(spec.id, value.clone())),
+            "{}: 説明は {value}、解決は {resolved:?}",
+            spec.id
+        );
+        named += 1;
+    }
+    assert!(named > 0);
+}

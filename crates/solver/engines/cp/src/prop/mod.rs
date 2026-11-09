@@ -49,7 +49,7 @@ impl Propagator {
     pub(crate) fn vars(&self) -> Vec<usize> {
         match self {
             Self::Linear(p) => p.terms.iter().map(|&(v, _)| v).collect(),
-            Self::AllDifferent(p) => p.vars.clone(),
+            Self::AllDifferent(p) => p.vars(),
             Self::Element(p) => {
                 let mut vars = vec![p.index, p.result];
                 vars.extend(&p.array);

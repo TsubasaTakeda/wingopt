@@ -80,7 +80,7 @@ pub static PARAMS: [ParamSpec; 9] = [
         },
         default: ParamValue::Enum(Cow::Borrowed("auto")),
         summary: "all_different の伝播の強さ(auto は forward_checking)",
-        doc: "forward_checking は値の決まった変数の値を他の変数から外すだけ(1 回 O(n × 決まった変数の数))。\n          hall_intervals(ベース)はそれに加え、取りうる値が区間 [a, b] に収まる変数がちょうど b − a + 1 個ある区間の値を\n          他の変数から外す(1 回 O(n² log n))。",
+        doc: "forward_checking は値の決まった変数の値を他の変数から外すだけ(前の呼び出しのあとに新しく決まった変数の分だけ)。\n          hall_intervals(ベース)はそれに加え、取りうる値が区間 [a, b] に収まる変数がちょうど b − a + 1 個ある区間の値を\n          他の変数から外す(1 回 O(n²))。",
         since: "0.0.0",
         stability: Stability::Experimental,
     },
@@ -241,9 +241,9 @@ impl CpConfig {
             _ => {
                 resolved.push((
                     ALL_DIFFERENT,
-                    ParamValue::Enum(Cow::Borrowed("hall_intervals")),
+                    ParamValue::Enum(Cow::Borrowed("forward_checking")),
                 ));
-                AllDifferentRule::HallIntervals
+                AllDifferentRule::ForwardChecking
             }
         };
         let no_overlap = match params.choice(NO_OVERLAP) {

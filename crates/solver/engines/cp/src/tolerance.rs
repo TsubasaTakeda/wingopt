@@ -17,8 +17,8 @@ pub(crate) const IMPROVEMENT: f64 = 1e-9;
 /// 再出発の失敗の数の単位(Luby 列の 1 にあたる失敗の数)。
 pub(crate) const RESTART_BASE: u64 = 100;
 
-/// 停止の合図と時間制限を確かめる間隔(ノードの数)。
-pub(crate) const STOP_CHECK_INTERVAL: u64 = 256;
+/// 停止の合図と時間制限を確かめる間隔(伝播子を呼んだ回数。1 ノードの伝播が重い問題でも時間制限を過ぎすぎない)。
+pub(crate) const STOP_CHECK_INTERVAL: u64 = 1024;
 
 /// 大近傍探索で、根で値が決まっていない変数のうち初めに緩める割合。
 pub(crate) const LNS_FRACTION: f64 = 0.2;

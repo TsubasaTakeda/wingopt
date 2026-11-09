@@ -1,7 +1,8 @@
 //! 変数の取りうる値の集合([`Domains`]):下限・上限と、幅が狭い変数だけ値ごとの印(ビット列)を持つ。
 //!
 //! 変更は戻し用の記録(trail)に積み、[`Domains::backtrack`] で探索の段まで戻す。変わった変数は
-//! [`Domains::take_changed`] で伝播の側が受け取る。関連:`engine.rs`(伝播の待ち行列)、`search.rs`(段の出し入れ)。
+//! [`Domains::take_changed`] で伝播の側が受け取る。今の段の印([`Stamp`])で、ある時点の変更がまだ戻されていないかを
+//! 伝播子が確かめられる。関連:`engine.rs`(伝播の待ち行列)、`search.rs`(段の出し入れ)。
 
 use crate::tolerance::BITSET_WIDTH;
 
@@ -21,6 +22,15 @@ enum Undo {
     Count(u32, u64),
 }
 
+/// ある時点の段の印。その時点のあとの変更は、[`Domains::alive`] が true の間は戻されていない。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Stamp {
+    /// その時点の段の数。
+    depth: usize,
+    /// その時点の最も深い段の通し番号(段が無ければ 0)。
+    id: u64,
+}
+
 /// 変数ごとの取りうる値の集合。
 pub(crate) struct Domains {
     lower: Vec<i64>,
@@ -33,6 +43,9 @@ pub(crate) struct Domains {
     trail: Vec<Undo>,
     /// 各段の始まりの trail の長さ。
     levels: Vec<usize>,
+    /// 各段の通し番号(段を始めるたびに 1 増やす。同じ深さの段を見分ける)。
+    level_ids: Vec<u64>,
+    next_id: u64,
     changed: Vec<usize>,
     is_changed: Vec<bool>,
 }
@@ -67,6 +80,8 @@ impl Domains {
             count,
             trail: Vec::new(),
             levels: Vec::new(),
+            level_ids: Vec::new(),
+            next_id: 1,
             changed: Vec::new(),
             is_changed: vec![false; n],
         }
@@ -198,6 +213,22 @@ impl Domains {
     /// 探索の段を 1 つ始める。
     pub(crate) fn push_level(&mut self) {
         self.levels.push(self.trail.len());
+        self.level_ids.push(self.next_id);
+        self.next_id += 1;
+    }
+
+    /// 今の段の印。
+    pub(crate) fn stamp(&self) -> Stamp {
+        Stamp {
+            depth: self.levels.len(),
+            id: self.level_ids.last().copied().unwrap_or(0),
+        }
+    }
+
+    /// 印 `stamp` の時点のあとの変更が、まだ戻されていないか(その時点の段が残っているか)。
+    pub(crate) fn alive(&self, stamp: Stamp) -> bool {
+        stamp.depth == 0
+            || (self.levels.len() >= stamp.depth && self.level_ids[stamp.depth - 1] == stamp.id)
     }
 
     /// 段 `level` の始まりの状態に戻す(`level` 以降の段を捨てる)。
@@ -222,6 +253,7 @@ impl Domains {
             }
         }
         self.levels.truncate(level);
+        self.level_ids.truncate(level);
         self.take_changed();
     }
 
