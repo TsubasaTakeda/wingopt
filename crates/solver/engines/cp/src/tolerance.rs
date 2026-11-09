@@ -14,8 +14,11 @@ pub(crate) const LINEAR_SLACK: f64 = 1e-9;
 /// 目的の係数が整数でないときの、暫定値から改善を求める量(相対)。
 pub(crate) const IMPROVEMENT: f64 = 1e-9;
 
-/// 再出発の失敗の数の単位(Luby 列の 1 にあたる失敗の数)。
+/// 再出発の失敗の数の単位(Luby 列の 1 にあたる失敗の数と、等比の間隔の最初の失敗の数)。
 pub(crate) const RESTART_BASE: u64 = 100;
+
+/// 等比の再出発の間隔の倍率(分子, 分母)。1.5 倍ずつ伸ばす。
+pub(crate) const RESTART_GROWTH: (u64, u64) = (3, 2);
 
 /// 停止の合図と時間制限を確かめる間隔(伝播子を呼んだ回数。1 ノードの伝播が重い問題でも時間制限を過ぎすぎない)。
 pub(crate) const STOP_CHECK_INTERVAL: u64 = 1024;

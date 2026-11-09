@@ -1,7 +1,7 @@
 //! 深さ優先の探索([`search`]):変数を 1 つ選び「x = 下限」と「x ≥ 下限 + 1」に分ける。解が見つかるたびに
 //! 目的の上限を締めて探し続け(暫定値より良い解だけを探す)、探し尽くせば最適。
 //!
-//! 変数の選び方は `cp.variable_selection`、再出発は `cp.restarts`(Luby 列)。再出発のたびに、暫定解の近くを探す
+//! 変数の選び方は `cp.variable_selection`、再出発は `cp.restarts`(間隔は `restart.rs`)。再出発のたびに、暫定解の近くを探す
 //! (大近傍探索、`cp.lns`)。関連:`engine.rs`、`domain.rs`、`lns.rs`、`solver.rs`。
 
 use std::time::Instant;
@@ -14,7 +14,8 @@ use crate::domain::Domains;
 use crate::engine::Engine;
 use crate::lns::Neighbourhood;
 use crate::params::{CpConfig, Lns, ValueSelection, VariableSelection};
-use crate::tolerance::{LNS_FAILURES, LNS_MAX_HALVINGS, RESTART_BASE, STOP_CHECK_INTERVAL};
+use crate::restart::Restarts;
+use crate::tolerance::{LNS_FAILURES, LNS_MAX_HALVINGS, STOP_CHECK_INTERVAL};
 
 /// 探索の終わり方。
 #[derive(Debug, Clone, PartialEq)]
@@ -131,7 +132,7 @@ pub(crate) fn search(
         next_check: 0,
     };
     let clock = Clock { stop, deadline };
-    let mut restart = Luby::default();
+    let mut restarts = Restarts::new(config.restart_interval);
     let mut neighbourhood = Neighbourhood::new(config.lns, seed);
     // 続けて近傍で暫定解が良くならなかった回数
     let mut stale = 0u32;
@@ -144,7 +145,7 @@ pub(crate) fn search(
     };
     let end = loop {
         let limit = if config.restarts {
-            restart.next() * RESTART_BASE
+            restarts.next()
         } else {
             u64::MAX
         };
@@ -346,41 +347,5 @@ impl State {
             value: self.objective.as_ref().map_or(0.0, |o| o.value(&values)),
             values,
         }
-    }
-}
-
-/// Luby 列 1, 1, 2, 1, 1, 2, 4, 1, …(再出発の間隔の倍数)。
-#[derive(Default)]
-struct Luby {
-    index: u64,
-}
-
-impl Luby {
-    fn next(&mut self) -> u64 {
-        self.index += 1;
-        luby(self.index)
-    }
-}
-
-/// Luby 列の `i` 番目(1 始まり)。
-fn luby(mut i: u64) -> u64 {
-    loop {
-        // i = 2^k − 1 なら 2^(k−1)、そうでなければ 2^(k−1) − 1 を引いた位置の値
-        let k = 64 - i.leading_zeros();
-        if i == (1u64 << k) - 1 {
-            return 1u64 << (k - 1);
-        }
-        i -= (1u64 << (k - 1)) - 1;
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::luby;
-
-    #[test]
-    fn luby_sequence_starts_as_expected() {
-        let seq: Vec<u64> = (1..=15).map(luby).collect();
-        assert_eq!(seq, [1, 1, 2, 1, 1, 2, 4, 1, 1, 2, 1, 1, 2, 4, 8]);
     }
 }

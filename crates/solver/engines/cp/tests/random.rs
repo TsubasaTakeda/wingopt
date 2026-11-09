@@ -206,9 +206,11 @@ fn every_parameter_combination_matches_enumeration() {
                 ("off", "edge_finding"),
                 ("on", "edge_finding"),
             ] {
+                let interval = if seed % 2 == 0 { "luby" } else { "geometric" };
                 let params = [
                     ("cp.variable_selection", selection),
                     ("cp.restarts", restarts),
+                    ("cp.restart_interval", interval),
                     ("cp.no_overlap", rule),
                 ];
                 let outcome = solve(&m, &params);
@@ -295,4 +297,18 @@ fn restarts_change_the_search_and_keep_the_optimum() {
         counts.push(nodes(&outcome));
     }
     assert_ne!(counts[0], counts[1], "{counts:?}");
+}
+
+#[test]
+fn geometric_restart_intervals_shrink_the_proof() {
+    // 区間が伸びないと、証明の途中の探索木を捨て続ける(n = 7 で luby 93,423・geometric 22,897 ノード)
+    let (m, best) = weighted_permutation(7);
+    let run = |interval: &str| {
+        let outcome = solve(&m, &[("cp.restart_interval", interval)]);
+        assert_eq!(outcome.status, Status::Optimal, "{interval}");
+        assert_eq!(outcome.levels[0].value, Some(best), "{interval}");
+        nodes(&outcome)
+    };
+    let (luby, geometric) = (run("luby"), run("geometric"));
+    assert!(2 * geometric < luby, "{luby} {geometric}");
 }

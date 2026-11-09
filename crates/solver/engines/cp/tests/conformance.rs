@@ -298,6 +298,7 @@ fn continuous_variables_and_parameters_are_declared() {
             "cp.value_selection",
             "cp.all_different",
             "cp.variable_selection",
+            "cp.restart_interval",
             "cp.restarts",
             "cp.no_overlap",
             "cp.precedence_branching"

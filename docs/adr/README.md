@@ -45,3 +45,4 @@
 | `0038-cp-large-neighbourhood-search.md` | CP の再出発のたびに、暫定解の変数の大半を固定して残りを探す大近傍探索(`cp.lns`) |
 | `0039-mip-rins.md` | MIP に RINS(暫定解と LP 緩和の解で値が同じ整数変数を固定した部分問題で、暫定解を良くする。`mip.rins`)を足す |
 | `0040-cp-all-different-incremental.md` | CP の all_different の決まった値の除去を扱い直しにし、Hall 区間をまとめて外す。`auto` を説明どおり `forward_checking` にする |
+| `0041-cp-geometric-restarts.md` | CP の再出発の間隔を、Luby 列から 1.5 倍ずつ伸ばす等比の間隔に変える(`cp.restart_interval`) |

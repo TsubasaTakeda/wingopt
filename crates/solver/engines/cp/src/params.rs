@@ -11,6 +11,8 @@ use wingopt_solver_api::{ParamKind, ParamSpec, ParamValue, ParamValues, Stabilit
 pub(crate) const VARIABLE_SELECTION: &str = "cp.variable_selection";
 /// 再出発するか。
 pub(crate) const RESTARTS: &str = "cp.restarts";
+/// 再出発の間隔の伸ばし方。
+pub(crate) const RESTART_INTERVAL: &str = "cp.restart_interval";
 /// `no_overlap` の伝播の強さ。
 pub(crate) const NO_OVERLAP: &str = "cp.no_overlap";
 /// 分けた変数で最初に試す値の選び方。
@@ -27,7 +29,7 @@ pub(crate) const SHIFT_COSTS: &str = "cp.shift_costs";
 pub(crate) const LNS: &str = "cp.lns";
 
 /// CP エンジンのパラメータ。
-pub static PARAMS: [ParamSpec; 9] = [
+pub static PARAMS: [ParamSpec; 10] = [
     ParamSpec {
         id: COST_BOUND,
         kind: ParamKind::Enum {
@@ -97,11 +99,23 @@ pub static PARAMS: [ParamSpec; 9] = [
         stability: Stability::Experimental,
     },
     ParamSpec {
+        id: RESTART_INTERVAL,
+        kind: ParamKind::Enum {
+            choices: &["auto", "luby", "geometric"],
+        },
+        default: ParamValue::Enum(Cow::Borrowed("auto")),
+        summary: "再出発までの失敗の数の伸ばし方(auto は geometric)",
+        doc: "luby(ベース)は Luby 列 1, 1, 2, 1, 1, 2, 4, … × 100。geometric は 100 から 1.5 倍ずつ伸ばす(短い区間で\n          暫定解を探し、伸びた区間で証明の探索木を捨てずに済む)。`cp.restarts = off` では効かない。",
+        since: "0.0.0",
+        stability: Stability::Experimental,
+    },
+    ParamSpec {
         id: RESTARTS,
         kind: ParamKind::Feature,
         default: ParamValue::Feature(true),
-        summary: "失敗の数が Luby 列 × 100 に達したら根に戻って探し直す",
-        doc: "off なら 1 本の深さ優先の探索(ベース)。on なら Luby 列 1, 1, 2, 1, 1, 2, 4, … × 100 回の失敗ごとに根へ戻る。\
+        summary: "失敗の数が上限(`cp.restart_interval` で伸ばす)に達したら根に戻って探し直す",
+        doc: "off なら 1 本の深さ優先の探索(ベース)。on なら失敗の数が上限に達するたびに根へ戻る(上限の伸ばし方は\
+          `cp.restart_interval`)。\
           暫定解と dom_wdeg の重みは残すので、戻るたびに違う変数から探す。",
         since: "0.0.0",
         stability: Stability::Experimental,
@@ -159,6 +173,15 @@ pub(crate) enum ValueSelection {
     Objective,
 }
 
+/// 再出発の間隔の伸ばし方。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum RestartInterval {
+    /// Luby 列 × `RESTART_BASE`。
+    Luby,
+    /// `RESTART_BASE` から `RESTART_GROWTH` 倍ずつ。
+    Geometric,
+}
+
 /// 大近傍探索の近傍の選び方。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Lns {
@@ -197,6 +220,7 @@ pub(crate) enum AllDifferentRule {
 pub(crate) struct CpConfig {
     pub(crate) variable_selection: VariableSelection,
     pub(crate) restarts: bool,
+    pub(crate) restart_interval: RestartInterval,
     pub(crate) no_overlap: NoOverlapRule,
     pub(crate) all_different: AllDifferentRule,
     pub(crate) value_selection: ValueSelection,
@@ -258,6 +282,7 @@ impl CpConfig {
             Self {
                 variable_selection,
                 restarts: params.feature(RESTARTS).unwrap_or(true),
+                restart_interval: restart_interval(params, &mut resolved),
                 no_overlap,
                 all_different,
                 value_selection,
@@ -268,6 +293,24 @@ impl CpConfig {
             },
             resolved,
         )
+    }
+}
+
+/// `cp.restart_interval`(auto は geometric)。
+fn restart_interval(
+    params: &ParamValues,
+    resolved: &mut Vec<(&'static str, ParamValue)>,
+) -> RestartInterval {
+    match params.choice(RESTART_INTERVAL) {
+        Some("luby") => RestartInterval::Luby,
+        Some("geometric") => RestartInterval::Geometric,
+        _ => {
+            resolved.push((
+                RESTART_INTERVAL,
+                ParamValue::Enum(Cow::Borrowed("geometric")),
+            ));
+            RestartInterval::Geometric
+        }
     }
 }
 

@@ -11,6 +11,7 @@ mod lns;
 mod num;
 mod params;
 mod prop;
+mod restart;
 mod rng;
 mod search;
 mod solver;
