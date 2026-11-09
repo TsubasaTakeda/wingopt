@@ -99,7 +99,7 @@ impl Tools {
             propagator: options
                 .pruning
                 .propagation
-                .then(|| Propagator::new(data, integer)),
+                .then(|| Propagator::new(data, integer, options.pruning.exactly_one)),
             heuristics: Heuristics::new(data, integer, options),
             selector: Selector::new(data, options.branching),
             rins: options
@@ -269,9 +269,14 @@ fn try_heuristics(
     on_incumbent: &mut impl FnMut(&Incumbent, u64, u64),
     (limits, stop, deadline): (Limits, &StopToken, Option<Instant>),
 ) {
-    let found = tools
-        .heuristics
-        .run(data, integer, result.nodes, start, stop, deadline);
+    let found = tools.heuristics.run(
+        data,
+        integer,
+        (result.nodes, result.incumbent.is_some()),
+        start,
+        stop,
+        deadline,
+    );
     result.iterations += found.iterations;
     if let Some((x, value)) = found.point
         && !pruned(value, best(result, limits))

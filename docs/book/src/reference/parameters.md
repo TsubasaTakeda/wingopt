@@ -16,7 +16,7 @@
 | `lp.simplex.method` | enum | `auto` | `auto \| primal \| dual` | experimental | 0.0.0 | 単体法の種類(auto は dual。費用が全て 0 の LP では primal) |
 | `lp.simplex.pricing` | enum | `auto` | `auto \| bland \| dantzig \| partial \| devex` | experimental | 0.0.0 | 単体法の入る変数の選び方(auto は partial) |
 | `lp.simplex.dual_pricing` | enum | `auto` | `auto \| largest_infeasibility \| steepest_edge` | experimental | 0.0.0 | 双対単体法の出る変数の選び方(auto は steepest_edge) |
-| `lp.simplex.dual_ratio` | enum | `auto` | `auto \| textbook \| bound_flipping` | experimental | 0.0.0 | 双対単体法の比の検定(auto は textbook) |
+| `lp.simplex.dual_ratio` | enum | `auto` | `auto \| textbook \| harris \| bound_flipping` | experimental | 0.0.0 | 双対単体法の比の検定(auto は textbook) |
 | `lp.simplex.dual_perturbation` | feature | `on` | `on \| off` | experimental | 0.0.0 | 双対単体法で退化した枢軸が続いたら、費用を摂動して同点を崩す(off は Bland の規則に切り替える) |
 | `lp.simplex.factorization` | enum | `auto` | `auto \| dense_inverse \| lu` | experimental | 0.0.0 | 単体法の基底の持ち方(auto は lu) |
 | `lp.simplex.reduced_costs` | enum | `auto` | `auto \| recompute \| update` | experimental | 0.0.0 | 単体法の被約費用の求め方(auto は主単体法なら recompute、双対単体法なら update) |
@@ -38,9 +38,11 @@
 | `mip.fix_and_resolve` | feature | `on` | `on \| off` | experimental | 0.0.0 | 固定して解き直す:根と一定のノードごとに、整数変数を丸めて固定し、連続変数の LP を解いて暫定解を探す |
 | `mip.one_opt` | feature | `on` | `on \| off` | experimental | 0.0.0 | 1-opt:ヒューリスティックで見つけた点の整数変数を 1 つずつ、行を破らない限り目的が良くなる向きへ動かす |
 | `mip.diving` | feature | `on` | `on \| off` | experimental | 0.0.0 | 飛び込み:根と一定のノードごとに、分数の整数変数を 1 つずつ切り上げて固定し、伝播して LP を解き直す |
+| `mip.dive_backtracking` | feature | `on` | `on \| off` | experimental | 0.0.0 | 飛び込みで切り上げも切り下げも駄目なら前の歩へ戻り、暫定解が無い間は飛び込みを 10 ノードごとに試す |
 | `mip.rins` | feature | `on` | `on \| off` | experimental | 0.0.0 | RINS:暫定解があるとき、LP 緩和の解と暫定解で値が同じ整数変数を固定し、残りを小さな分枝限定法で解く |
 | `mip.objective_integrality` | feature | `on` | `on \| off` | experimental | 0.0.0 | 目的値が整数の刻みになる問題で、LP 緩和の限界を切り上げて枝刈りする |
 | `mip.propagation` | feature | `on` | `on \| off` | experimental | 0.0.0 | ノードの上下限の伝播:行の取りうる範囲から変数の上下限を詰め、LP を解く前に実行不能なノードを捨てる |
+| `mip.exactly_one` | feature | `on` | `on \| off` | experimental | 0.0.0 | 上下限の伝播で、「ちょうど 1 つが 1」の 0-1 変数の組の寄与を、1 になる 1 つの変数の係数として扱う |
 | `lp.algorithm` | enum | `auto` | `auto \| simplex \| ipm` | experimental | 0.0.0 | LP のアルゴリズム(auto は simplex) |
 | `lp.ipm.method` | enum | `auto` | `auto \| affine_scaling \| path_following \| mehrotra` | experimental | 0.0.0 | 内点法の方式(auto は mehrotra) |
 | `lp.ipm.starting_point` | enum | `auto` | `auto \| ones \| mehrotra` | experimental | 0.0.0 | 主双対内点法の初期点(auto は mehrotra) |
@@ -49,7 +51,7 @@
 | `lp.simplex.method` | enum | `auto` | `auto \| primal \| dual` | experimental | 0.0.0 | 単体法の種類(auto は dual。費用が全て 0 の LP では primal) |
 | `lp.simplex.pricing` | enum | `auto` | `auto \| bland \| dantzig \| partial \| devex` | experimental | 0.0.0 | 単体法の入る変数の選び方(auto は partial) |
 | `lp.simplex.dual_pricing` | enum | `auto` | `auto \| largest_infeasibility \| steepest_edge` | experimental | 0.0.0 | 双対単体法の出る変数の選び方(auto は steepest_edge) |
-| `lp.simplex.dual_ratio` | enum | `auto` | `auto \| textbook \| bound_flipping` | experimental | 0.0.0 | 双対単体法の比の検定(auto は textbook) |
+| `lp.simplex.dual_ratio` | enum | `auto` | `auto \| textbook \| harris \| bound_flipping` | experimental | 0.0.0 | 双対単体法の比の検定(auto は textbook) |
 | `lp.simplex.dual_perturbation` | feature | `on` | `on \| off` | experimental | 0.0.0 | 双対単体法で退化した枢軸が続いたら、費用を摂動して同点を崩す(off は Bland の規則に切り替える) |
 | `lp.simplex.factorization` | enum | `auto` | `auto \| dense_inverse \| lu` | experimental | 0.0.0 | 単体法の基底の持ち方(auto は lu) |
 | `lp.simplex.reduced_costs` | enum | `auto` | `auto \| recompute \| update` | experimental | 0.0.0 | 単体法の被約費用の求め方(auto は主単体法なら recompute、双対単体法なら update) |

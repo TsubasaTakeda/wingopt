@@ -155,6 +155,7 @@ impl LpConfig {
                 // 長い歩幅は反復の増減が問題によって分かれた(dual-simplex.md の表)ので、auto は教科書どおり
                 dual_ratio: match resolve(SIMPLEX_DUAL_RATIO, "textbook") {
                     "bound_flipping" => DualRatio::BoundFlipping,
+                    "harris" => DualRatio::Harris,
                     _ => DualRatio::Textbook,
                 },
                 dual_perturbation: params.feature(SIMPLEX_DUAL_PERTURBATION).unwrap_or(true),

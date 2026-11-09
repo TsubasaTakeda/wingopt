@@ -59,13 +59,15 @@ macro_rules! base {
             ("mip.one_opt", "off"),
             ("mip.diving", "off"),
             ("mip.rins", "off"),
+            ("mip.dive_backtracking", "off"),
+            ("mip.exactly_one", "off"),
             $(($k, $v)),*
         ]
     };
 }
 
 /// 全方式:ベース → 工夫を 1 つ足したもの → 既定の組み合わせ。
-const RULES: [Variant; 14] = [
+const RULES: [Variant; 16] = [
     ("base", base!()),
     ("best_first", base!("mip.node_selection" => "best_first")),
     ("hybrid", base!("mip.node_selection" => "hybrid")),
@@ -85,6 +87,11 @@ const RULES: [Variant; 14] = [
     ),
     ("diving", base!("mip.diving" => "on")),
     ("rins", base!("mip.rounding" => "on", "mip.rins" => "on")),
+    (
+        "dive_backtracking",
+        base!("mip.diving" => "on", "mip.dive_backtracking" => "on"),
+    ),
+    ("exactly_one", base!("mip.exactly_one" => "on")),
     ("default", &[]),
 ];
 
@@ -331,9 +338,11 @@ fn factory_declares_integer_capabilities_and_node_selection() {
         "mip.fix_and_resolve",
         "mip.one_opt",
         "mip.diving",
+        "mip.dive_backtracking",
         "mip.rins",
         "mip.objective_integrality",
         "mip.propagation",
+        "mip.exactly_one",
     ]
     .into_iter()
     .chain(lp_ids)

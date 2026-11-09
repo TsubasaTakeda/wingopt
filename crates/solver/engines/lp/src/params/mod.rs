@@ -142,10 +142,11 @@ pub static PARAMS: [ParamSpec; 17] = [
     ),
     choice(
         SIMPLEX_DUAL_RATIO,
-        &["auto", "textbook", "bound_flipping"],
+        &["auto", "textbook", "harris", "bound_flipping"],
         "双対単体法の比の検定(auto は textbook)",
-        "textbook は双対の歩幅が最小の折れ点で止める(ベース)、bound_flipping は双対の目的の傾きが正の間は折れ点を\
-         越え、越えた変数(両側に上下限のあるもの)を反対の上下限へ移す(長い歩幅)。",
+        "textbook は双対の歩幅が最小の折れ点で止める(ベース)、harris は比に許容の幅を足した上限の内で枢軸が最大の\
+         変数を選ぶ(小さすぎる枢軸を避ける)、bound_flipping は双対の目的の傾きが正の間は折れ点を越え、越えた変数\
+         (両側に上下限のあるもの)を反対の上下限へ移す(長い歩幅)。",
     ),
     feature(
         SIMPLEX_DUAL_PERTURBATION,

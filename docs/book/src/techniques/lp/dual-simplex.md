@@ -164,7 +164,10 @@ wingopt-bench と同じ作り方の問題(リリースビルド、seed 0・1、�
 | `lp.simplex.dual_ratio` | 段 | 入る変数 |
 | --- | --- | --- |
 | `textbook` | ベース(`auto` の既定) | 比 $\lvert d_j \rvert / \lvert \alpha_{rj} \rvert$ が最小の $j$(最初の折れ点で止める) |
+| `harris` | 発展形 | 比に許容の幅を足した上限 $\theta_{\max} = \min_j (\lvert d_j \rvert + \delta) / \lvert \alpha_{rj} \rvert$ の内で、$\lvert \alpha_{rj} \rvert$ が最大の $j$ |
 | `bound_flipping` | 発展形 | 双対の目的の傾きが正の間は折れ点を越え、越えた変数を反対の上下限へ移す |
+
+**Harris の 2 段の規則**:教科書どおりの規則は、比が最小の変数を、枢軸 $\lvert \alpha_{rj} \rvert$ がどれほど小さくても選びます。費用を摂動したあとは比の同点がほとんど無くなり、小さな枢軸を選び続けて基底の条件が悪くなることがあります(時刻添字型の RCPSP の根の LP で、全ての変数が $[0, 1]$ なのに基底変数の値が数千に外れ、30 秒で終わらなかった。LP-15)。`harris` は 1 段目で、被約費用の符号が許容 $\delta$ = `DUAL_FEASIBILITY` を超えて破れない歩幅の上限 $\theta_{\max}$ を求め、2 段目で比が $\theta_{\max}$ 以下の候補から $\lvert \alpha_{rj} \rvert$ が最大のものを選びます。枢軸の小さい候補は上限を大きくするだけなので選ばれにくくなります。その LP は 17,830 反復・5.9 秒で解けました(`bound_flipping` は 357 反復)。ほかの LP では反復が 1〜4 割増えることがあり、MIP 全体でも良し悪しが分かれたので、`auto` は `textbook` のままにしています。
 
 **考え方**:双対の歩幅 $t = \lvert \theta \rvert$ を 0 から増やしたときの双対の目的は、$t$ について区分線形です。傾きは出る変数のはみ出し $\delta_r$ から始まり、折れ点 $t_j = \lvert d_j \rvert / \lvert \alpha_{rj} \rvert$($j \in \mathcal{E}$)を越えるたびに減ります。折れ点 $t_j$ を越えると $d_j$ の符号が変わるので、教科書どおりの規則はそこで止めます。しかし $j$ の両側に上下限があれば、$j$ を**反対の上下限へ移せば** $d_j$ の新しい符号はその置き場所に合い、双対実行可能のまま先へ進めます。移すと出る変数は $\lvert \alpha_{rj} \rvert (u_j - l_j)$ だけ目標へ近づくので、傾きはその分だけ減ります。
 

@@ -7,6 +7,7 @@
 mod bound;
 mod branch;
 mod dive;
+mod exactly_one;
 mod fix_resolve;
 mod heuristic;
 mod implied;

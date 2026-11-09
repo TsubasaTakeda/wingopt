@@ -2,9 +2,13 @@
 //!
 //! 行 `lo ≤ Σ a_j x_j ≤ hi` で、他の変数の上下限から決まる取りうる範囲の最小・最大を使い、`x_j` が取れる範囲を求める
 //! (整数変数は整数に丸める)。暫定解があれば、目的も「暫定値より良い」という 1 本の行として扱う。範囲が空になれば
-//! そのノードは実行不能。説明と数式は `docs/book/src/techniques/mip/propagation.md`。関連:`branch.rs`(使う側)。
+//! そのノードは実行不能。「ちょうど 1 つが 1」の組の全ての変数を含む行では、組の寄与を 1 つの変数の係数として扱う
+//! (`mip.exactly_one`、`exactly_one.rs`)。説明と数式は `docs/book/src/techniques/mip/propagation.md`。
+//! 関連:`branch.rs`(使う側)。
 
 use wingopt_solver_lp::LpData;
+
+use crate::exactly_one::{ExactlyOne, RowGroups, parts};
 
 use crate::tolerance::{INTEGRALITY, PROPAGATION_FEASIBILITY, PROPAGATION_MIN_CHANGE};
 
@@ -16,6 +20,8 @@ pub(crate) struct Propagator {
     /// 目的の行(費用が 0 でない `(変数, 費用)`)。
     objective: Vec<(usize, f64)>,
     integer: Vec<bool>,
+    /// 「ちょうど 1 つが 1」の組(`mip.exactly_one` が off なら `None`)。
+    groups: Option<ExactlyOne>,
 }
 
 /// 調べる行の待ち行列(同じ行は 1 度だけ並ぶ)。
@@ -50,8 +56,8 @@ struct Activity {
 }
 
 impl Propagator {
-    /// `data` の行列から作る(根で 1 回)。
-    pub(crate) fn new(data: &LpData, integer: &[bool]) -> Self {
+    /// `data` の行列から作る(根で 1 回)。`groups` なら「ちょうど 1 つが 1」の組も使う。
+    pub(crate) fn new(data: &LpData, integer: &[bool], groups: bool) -> Self {
         let (n, m) = (data.vars(), data.rows_len());
         let objective: Vec<(usize, f64)> = (0..n)
             .filter(|&j| data.cost[j] != 0.0)
@@ -83,6 +89,7 @@ impl Propagator {
             col_rows,
             objective,
             integer: integer.to_vec(),
+            groups: groups.then(|| ExactlyOne::new(data, integer)),
         }
     }
 
@@ -123,7 +130,8 @@ impl Propagator {
         {
             budget -= 1;
             let (row, lo, hi) = self.row(data, i, cutoff);
-            let Some(tightened) = self.tighten_row(&row, lo, hi, lower, upper) else {
+            let grouped = self.groups.as_ref().filter(|_| i < m).map(|g| g.row(i));
+            let Some(tightened) = self.tighten_row(&row, grouped, lo, hi, lower, upper) else {
                 return false;
             };
             for j in tightened {
@@ -152,16 +160,29 @@ impl Propagator {
         (row.collect(), data.row_lower[i], data.row_upper[i])
     }
 
-    /// 1 本の行で上下限を詰め、変わった変数を返す。行が満たせなければ `None`。
+    /// 1 本の行で上下限を詰め、変わった変数を返す。行が満たせなければ `None`。`grouped` は項ごとの組の位置と
+    /// 組ごとの行に無い変数(組として扱う項は、組の寄与の範囲で数える)。
     fn tighten_row(
         &self,
         row: &[(usize, f64)],
+        grouped: Option<RowGroups<'_>>,
         lo: f64,
         hi: f64,
         lower: &mut [f64],
         upper: &mut [f64],
     ) -> Option<Vec<usize>> {
-        let act = activity(row, lower, upper);
+        let (no_slots, no_groups): RowGroups<'_> = (&[], &[]);
+        let (slots, missing) = grouped.unwrap_or((no_slots, no_groups));
+        let slot = |t: usize| slots.get(t).copied().flatten();
+        let mut act = activity(row, slots, lower, upper);
+        let groups = parts(row, slots, missing, lower, upper);
+        for p in &groups {
+            if !p.open {
+                return None;
+            }
+            act.min += p.min;
+            act.max += p.max;
+        }
         let slack = |v: f64| PROPAGATION_FEASIBILITY * (1.0 + v.abs());
         if (act.min_infinite == 0 && act.min > hi + slack(hi))
             || (act.max_infinite == 0 && act.max < lo - slack(lo))
@@ -169,7 +190,21 @@ impl Propagator {
             return None;
         }
         let mut tightened = Vec::new();
-        for &(j, a) in row {
+        for (t, &(j, a)) in row.iter().enumerate() {
+            if let Some(s) = slot(t) {
+                // 組の変数:j を 1 にすると組の寄与が a になる。行を外れるなら j は 0
+                let p = groups[s];
+                let too_big = act.min_infinite == 0 && act.min - p.min + a > hi + slack(hi);
+                let too_small = act.max_infinite == 0 && act.max - p.max + a < lo - slack(lo);
+                if too_big || too_small {
+                    match self.apply(j, f64::NEG_INFINITY, 0.0, lower, upper) {
+                        Some(true) => tightened.push(j),
+                        Some(false) => {}
+                        None => return None,
+                    }
+                }
+                continue;
+            }
             let (min_j, max_j) = if a > 0.0 {
                 (a * lower[j], a * upper[j])
             } else {
@@ -252,15 +287,23 @@ impl Propagator {
     }
 }
 
-/// 行の取りうる範囲 `Σ a_j x_j`。
-fn activity(row: &[(usize, f64)], lower: &[f64], upper: &[f64]) -> Activity {
+/// 行の取りうる範囲 `Σ a_j x_j` のうち、組に入らない項(`slots[t]` が `None` か、`slots` が短い)の分。
+fn activity(
+    row: &[(usize, f64)],
+    slots: &[Option<usize>],
+    lower: &[f64],
+    upper: &[f64],
+) -> Activity {
     let mut act = Activity {
         min: 0.0,
         min_infinite: 0,
         max: 0.0,
         max_infinite: 0,
     };
-    for &(j, a) in row {
+    for (t, &(j, a)) in row.iter().enumerate() {
+        if slots.get(t).copied().flatten().is_some() {
+            continue;
+        }
         let (lo, hi) = if a > 0.0 {
             (a * lower[j], a * upper[j])
         } else {

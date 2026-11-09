@@ -27,12 +27,16 @@ pub(crate) const FIX_AND_RESOLVE: &str = "mip.fix_and_resolve";
 pub(crate) const ONE_OPT: &str = "mip.one_opt";
 /// 飛び込みのヒューリスティックを使うか。
 pub(crate) const DIVING: &str = "mip.diving";
+/// 飛び込みで行き詰まったら前の歩へ戻り、暫定解が無い間は飛び込みを多く試すか。
+pub(crate) const DIVE_BACKTRACKING: &str = "mip.dive_backtracking";
 /// 暫定解と LP 緩和の解で値が同じ整数変数を固定した部分問題を解く(RINS)か。
 pub(crate) const RINS: &str = "mip.rins";
 /// 目的値の整数性で限界を切り上げるか。
 pub(crate) const OBJECTIVE_INTEGRALITY: &str = "mip.objective_integrality";
 /// ノードの上下限の伝播を使うか。
 pub(crate) const PROPAGATION: &str = "mip.propagation";
+/// 上下限の伝播で「ちょうど 1 つが 1」の組を使うか。
+pub(crate) const EXACTLY_ONE: &str = "mip.exactly_one";
 
 /// MIP エンジンが受け付ける全てのパラメータ:MIP の [`PARAMS`] と、LP 緩和に渡す LP のパラメータ(ADR 0021)。
 pub(crate) static ACCEPTED: LazyLock<Vec<ParamSpec>> = LazyLock::new(|| {
@@ -44,7 +48,7 @@ pub(crate) static ACCEPTED: LazyLock<Vec<ParamSpec>> = LazyLock::new(|| {
 });
 
 /// MIP エンジンのパラメータ。
-pub static PARAMS: [ParamSpec; 11] = [
+pub static PARAMS: [ParamSpec; 13] = [
     ParamSpec {
         id: NODE_SELECTION,
         kind: ParamKind::Enum {
@@ -129,6 +133,15 @@ pub static PARAMS: [ParamSpec; 11] = [
         stability: Stability::Experimental,
     },
     ParamSpec {
+        id: DIVE_BACKTRACKING,
+        kind: ParamKind::Feature,
+        default: ParamValue::Feature(true),
+        summary: "飛び込みで切り上げも切り下げも駄目なら前の歩へ戻り、暫定解が無い間は飛び込みを 10 ノードごとに試す",
+        doc: "off なら行き詰まったら諦め、飛び込みは根と 200 ノードごと(ベース)。on なら切り下げを試していない前の歩へ\n          戻ってそちらを試し(1 回の飛び込みで 50 回まで)、暫定解が見つかるまでは 10 ノードごとに飛び込む。\n          `mip.diving = off` では効かない。",
+        since: "0.0.0",
+        stability: Stability::Experimental,
+    },
+    ParamSpec {
         id: RINS,
         kind: ParamKind::Feature,
         default: ParamValue::Feature(true),
@@ -153,6 +166,15 @@ pub static PARAMS: [ParamSpec; 11] = [
         default: ParamValue::Feature(true),
         summary: "ノードの上下限の伝播:行の取りうる範囲から変数の上下限を詰め、LP を解く前に実行不能なノードを捨てる",
         doc: "off なら上下限は分枝で変えたものだけ(ベース)。on なら各ノードで LP を解く前に、分枝した変数を含む行から          上下限を詰める(整数変数は整数に丸める)。暫定解があれば「暫定値より良い」を目的の行として加える。",
+        since: "0.0.0",
+        stability: Stability::Experimental,
+    },
+    ParamSpec {
+        id: EXACTLY_ONE,
+        kind: ParamKind::Feature,
+        default: ParamValue::Feature(true),
+        summary: "上下限の伝播で、「ちょうど 1 つが 1」の 0-1 変数の組の寄与を、1 になる 1 つの変数の係数として扱う",
+        doc: "off なら行の項を 1 つずつ数える(ベース)。on なら係数が全て 1 で右辺が 1 の 0-1 変数の等式を組にし、組の\n          全ての変数を含む行では、組の寄与を 1 になりうる変数の係数の最小〜最大として数え、行を外れる変数を 0 に\n          固定する(時刻添字型の開始時刻の和から時間窓が出る)。`mip.propagation = off` では効かない。",
         since: "0.0.0",
         stability: Stability::Experimental,
     },
@@ -189,6 +211,8 @@ pub(crate) struct Pruning {
     pub(crate) objective_integrality: bool,
     /// ノードの上下限の伝播(`mip.propagation`)。
     pub(crate) propagation: bool,
+    /// 伝播で「ちょうど 1 つが 1」の組を使う(`mip.exactly_one`)。
+    pub(crate) exactly_one: bool,
 }
 
 /// 毎ノード試す丸め(`heuristic.rs`)。
@@ -218,6 +242,8 @@ pub(crate) struct HeuristicOptions {
     pub(crate) fix_and_resolve: bool,
     /// 飛び込み(`mip.diving`)。
     pub(crate) diving: bool,
+    /// 飛び込みで前の歩へ戻り、暫定解が無い間は多く試す(`mip.dive_backtracking`)。
+    pub(crate) dive_backtracking: bool,
     pub(crate) improvement: ImprovementOptions,
 }
 
@@ -272,6 +298,7 @@ impl MipConfig {
                     },
                     fix_and_resolve: params.feature(FIX_AND_RESOLVE).unwrap_or(true),
                     diving: params.feature(DIVING).unwrap_or(true),
+                    dive_backtracking: params.feature(DIVE_BACKTRACKING).unwrap_or(true),
                     improvement: ImprovementOptions {
                         one_opt: params.feature(ONE_OPT).unwrap_or(true),
                         rins: params.feature(RINS).unwrap_or(true),
@@ -280,6 +307,7 @@ impl MipConfig {
                 pruning: Pruning {
                     objective_integrality: params.feature(OBJECTIVE_INTEGRALITY).unwrap_or(true),
                     propagation: params.feature(PROPAGATION).unwrap_or(true),
+                    exactly_one: params.feature(EXACTLY_ONE).unwrap_or(true),
                 },
                 lp,
                 seed: 0,

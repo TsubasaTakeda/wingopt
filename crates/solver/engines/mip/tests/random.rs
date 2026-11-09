@@ -114,6 +114,11 @@ fn options_with(rule: &str, warm: bool, extra: &[(&str, ParamValue)]) -> SolveOp
         ("mip.diving".to_owned(), ParamValue::Feature(false)),
         ("mip.rins".to_owned(), ParamValue::Feature(false)),
         (
+            "mip.dive_backtracking".to_owned(),
+            ParamValue::Feature(false),
+        ),
+        ("mip.exactly_one".to_owned(), ParamValue::Feature(false)),
+        (
             "mip.objective_integrality".to_owned(),
             ParamValue::Feature(false),
         ),

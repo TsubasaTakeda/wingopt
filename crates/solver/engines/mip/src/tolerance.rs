@@ -59,3 +59,12 @@ pub(crate) const RINS_FIXED_RANGE: (f64, f64) = (0.3, 0.95);
 
 /// RINS で良い解が見つからなかったときに、試す間隔を 2 倍にする回数の上限(最大で `RINS_INTERVAL` の 4 倍)。
 pub(crate) const RINS_MAX_BACKOFF: u32 = 2;
+
+/// 飛び込みが行き詰まったときに前の歩へ戻る回数の上限(1 回の飛び込みあたり)。
+pub(crate) const DIVE_BACKTRACKS: usize = 50;
+
+/// 「ちょうど 1 つが 1」の組を行の中で組として扱うときに、行に無くてよい組の変数の数(係数 0 の項は行に現れない)。
+pub(crate) const GROUP_MISSING: usize = 2;
+
+/// 暫定解が無い間に飛び込みを試すノードの間隔(暫定解が見つかってからは `DIVE_INTERVAL`)。
+pub(crate) const DIVE_INTERVAL_FIRST: u64 = 10;

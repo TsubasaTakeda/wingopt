@@ -1,5 +1,6 @@
-//! 双対単体法の比の検定(入る変数の選び方):最初の折れ点で止める教科書どおりの規則(ベース)と、上下限を跨ぐ長い
-//! 歩幅(bound flipping)。後者は折れ点を越えても双対の目的が増え続ける間、両側に上下限のある変数を反対の上下限へ移す。
+//! 双対単体法の比の検定(入る変数の選び方):最初の折れ点で止める教科書どおりの規則(ベース)、許容の幅の内で枢軸の
+//! 大きい変数を選ぶ Harris の 2 段の規則、上下限を跨ぐ長い歩幅(bound flipping)。長い歩幅は、折れ点を越えても
+//! 双対の目的が増え続ける間、両側に上下限のある変数を反対の上下限へ移す。
 //! 説明と数式は `docs/book/src/techniques/lp/dual-simplex.md`。関連:`dual.rs`(使う側)、`pivot_row.rs`。
 
 use std::cmp::Ordering;
@@ -14,6 +15,8 @@ use crate::tolerance::{DUAL_FEASIBILITY, PIVOT, PRIMAL_FEASIBILITY};
 pub enum DualRatio {
     /// 双対の歩幅が最小の折れ点(最初に被約費用の符号が変わる変数)で止める。
     Textbook,
+    /// 比に許容の幅を足した上限の内で、枢軸 `|α_rj|` が最大の変数を選ぶ(小さすぎる枢軸を避ける)。
+    Harris,
     /// 双対の目的の傾きが正の間は折れ点を越え、越えた変数を反対の上下限へ移す(bound flipping)。
     BoundFlipping,
 }
@@ -50,6 +53,9 @@ pub(super) fn choose(
     bland: bool,
 ) -> Option<Entering> {
     let candidates = candidates(sf, state, row, reduced, push.increase);
+    if rule == DualRatio::Harris && !bland {
+        return harris(&candidates);
+    }
     let first = first_breakpoint(&candidates, bland)?;
     // 最初の折れ点を越えられなければ、長い歩幅でも教科書どおりと同じ(並べ替えを省く)
     if rule == DualRatio::Textbook || bland || !can_flip(sf, first, push.amount) {
@@ -122,6 +128,25 @@ fn first_breakpoint(candidates: &[Candidate], bland: bool) -> Option<&Candidate>
         }
     }
     best
+}
+
+/// Harris の 2 段の規則。1 段目で、被約費用の符号が許容 `DUAL_FEASIBILITY` を超えて破れない双対の歩幅の上限
+/// `θ_max = min_j (|d_j| + δ) / |α_rj|` を求め、2 段目で比が `θ_max` 以下の候補から `|α_rj|` が最大のもの(同じなら
+/// 添字が小さい方)を選ぶ。枢軸の小さい候補は上限を大きくするだけなので、選ばれにくい。
+fn harris(candidates: &[Candidate]) -> Option<Entering> {
+    let limit = candidates
+        .iter()
+        .map(|c| c.ratio + DUAL_FEASIBILITY / c.pivot)
+        .min_by(f64::total_cmp)?;
+    let c = candidates
+        .iter()
+        .filter(|c| c.ratio <= limit)
+        .max_by(|a, b| a.pivot.total_cmp(&b.pivot).then(b.var.cmp(&a.var)))?;
+    Some(Entering {
+        var: c.var,
+        step: c.ratio,
+        flips: Vec::new(),
+    })
 }
 
 /// 長い歩幅の比の検定。双対の目的の傾きは出る変数の実行不能量から始まり、折れ点 j を越えるたびに

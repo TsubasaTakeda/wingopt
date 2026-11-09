@@ -41,7 +41,7 @@ flowchart LR
 | `src/simplex/pricing.rs` | 入る変数の選択(Bland・Dantzig・部分 pricing・Devex) |
 | `src/simplex/infeasible_rows.rs` | 双対単体法の主実行不能な行の集まり(点数の大きい順のヒープ。変わった行だけを入れ直す) |
 | `src/simplex/dual_pricing.rs` | 双対単体法の出る変数の選び方(実行不能量の最大・双対の最急辺の重み) |
-| `src/simplex/dual_ratio.rs` | 双対単体法の比の検定(教科書どおり・上下限を跨ぐ長い歩幅) |
+| `src/simplex/dual_ratio.rs` | 双対単体法の比の検定(教科書どおり・Harris の 2 段の規則・上下限を跨ぐ長い歩幅) |
 | `src/simplex/perturbation.rs` | 双対単体法の費用の摂動(退化が続いたとき、非基底変数の費用を少しずつずらして同点を崩す) |
 | `src/simplex/reduced.rs` | 被約費用の求め方(計算し直す・更新する) |
 | `src/simplex/ratio.rs` | 比の検定(出る変数と歩幅) |

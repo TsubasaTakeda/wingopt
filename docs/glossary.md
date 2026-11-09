@@ -92,6 +92,7 @@ wingopt のドキュメント・コード・図で使う用語の正本です。
 | 予測子・修正子法 | 中心化しない方向で中心化の強さを決め、2 次の補正項を足して進む内点法(Mehrotra 法) | `lp.ipm.method = mehrotra`、`ipm/mehrotra.rs` | 予測修正法 |
 | 大域制約 | 複数の整数変数の関係を 1 本で表す制約(all_different・element・table・no_overlap・cumulative)。線形制約に直すより強く伝播できる | `GlobalConstraints`、`ConstraintKind` | グローバル制約 |
 | 大近傍探索 | 暫定解の変数の大半を暫定解の値に固定し、残り(近傍)だけを探して暫定解を良くすること。CP では再出発のたびに行う | `lns.rs` の `Neighbourhood`、`cp.lns` | LNS(略語は括弧で添える) |
+| ちょうど 1 つが 1 の組 | 係数が全て 1 で右辺が 1 の 0-1 変数の等式(`Σ x = 1`)の変数の集まり。MIP の上下限の伝播では、組の全ての変数を含む行で組の寄与を 1 つの係数として数える | `mip/src/exactly_one.rs` の `ExactlyOne`、`mip.exactly_one` | SOS1(順序を使わないので別のもの) |
 | RINS | 暫定解と LP 緩和の解で値が同じ整数変数を暫定解の値に固定した部分問題を、小さな分枝限定法で解いて暫定解を良くするヒューリスティック(relaxation induced neighbourhood search) | `mip/src/rins.rs` の `Rins`、`mip.rins` | — |
 | リテラル | 0-1 変数か、その否定。節・指示制約・区間の存在に使う | `Literal` | ブール変数(否定を含まない) |
 | 節 | リテラルの並びで、どれか 1 つ以上が真という制約 | `ClauseTable` | 句、OR 制約 |

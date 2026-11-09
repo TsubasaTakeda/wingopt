@@ -46,3 +46,4 @@
 | `0039-mip-rins.md` | MIP に RINS(暫定解と LP 緩和の解で値が同じ整数変数を固定した部分問題で、暫定解を良くする。`mip.rins`)を足す |
 | `0040-cp-all-different-incremental.md` | CP の all_different の決まった値の除去を扱い直しにし、Hall 区間をまとめて外す。`auto` を説明どおり `forward_checking` にする |
 | `0041-cp-geometric-restarts.md` | CP の再出発の間隔を、暫定解が見つかってからは 1.5 倍ずつ伸ばす等比の間隔に変える(`cp.restart_interval`) |
+| `0042-mip-exactly-one-and-dive-backtracking.md` | MIP の伝播で「ちょうど 1 つが 1」の組を使い(`mip.exactly_one`)、飛び込みで前の歩へ戻る(`mip.dive_backtracking`)。双対単体法に Harris の規則を足す |

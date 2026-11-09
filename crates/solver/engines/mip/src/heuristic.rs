@@ -18,7 +18,8 @@ use crate::one_opt::Columns;
 use crate::params::{HeuristicOptions, MipConfig};
 use crate::propagate::Propagator;
 use crate::tolerance::{
-    DIVE_INTERVAL, FIX_AND_RESOLVE_INTERVAL, INTEGRALITY, ROUNDING_FEASIBILITY,
+    DIVE_BACKTRACKS, DIVE_INTERVAL, DIVE_INTERVAL_FIRST, FIX_AND_RESOLVE_INTERVAL, INTEGRALITY,
+    ROUNDING_FEASIBILITY,
 };
 
 /// 整数変数の値を最も近い整数に丸める。
@@ -81,17 +82,21 @@ impl Heuristics {
             diving: options.heuristics.diving.then(|| {
                 let mut config = options.lp;
                 config.presolve.enabled = false;
-                (Propagator::new(data, integer), config)
+                (
+                    Propagator::new(data, integer, options.pruning.exactly_one),
+                    config,
+                )
             }),
         }
     }
 
-    /// ノード `at`(`nodes` 番目のノード。1 が根)の緩和の解から実行可能解を探す。
+    /// ノード `at`(`nodes` 番目のノード。1 が根)の緩和の解から実行可能解を探す。`has_incumbent` は暫定解が
+    /// あるか(`mip.dive_backtracking` なら、無い間は飛び込みを `DIVE_INTERVAL_FIRST` ノードごとに試す)。
     pub(crate) fn run(
         &self,
         data: &LpData,
         integer: &[bool],
-        nodes: u64,
+        (nodes, has_incumbent): (u64, bool),
         at: &Solved<'_>,
         stop: &StopToken,
         deadline: Option<Instant>,
@@ -137,9 +142,26 @@ impl Heuristics {
             offer(resolved.point);
         }
         if let Some((propagator, config)) = &self.diving
-            && (nodes == 1 || nodes.is_multiple_of(DIVE_INTERVAL))
+            && (nodes == 1
+                || nodes.is_multiple_of(if has_incumbent || !self.options.dive_backtracking {
+                    DIVE_INTERVAL
+                } else {
+                    DIVE_INTERVAL_FIRST
+                }))
         {
-            let dived = dive(data, integer, propagator, at, config, stop, deadline);
+            let dived = dive(
+                data,
+                integer,
+                propagator,
+                at,
+                config,
+                if self.options.dive_backtracking {
+                    DIVE_BACKTRACKS
+                } else {
+                    0
+                },
+                (stop, deadline),
+            );
             found.iterations += dived.iterations;
             offer(dived.point.and_then(|p| feasible(data, p)));
         }
