@@ -6,6 +6,8 @@
 
 mod bound;
 mod branch;
+mod cover_cut;
+mod cuts;
 mod dive;
 mod exactly_one;
 mod fix_resolve;
@@ -13,6 +15,7 @@ mod heuristic;
 mod implied;
 mod locks;
 mod node;
+mod node_steps;
 mod one_opt;
 mod params;
 mod propagate;

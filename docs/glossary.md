@@ -107,6 +107,7 @@ wingopt のドキュメント・コード・図で使う用語の正本です。
 | 必ず使う部分 | 区間の開始がどこでも覆う時刻 $[\mathrm{lst}, \mathrm{est} + \ell)$。cumulative の山に積む | `prop/cumulative.rs` の `compulsory` | compulsory part |
 | dom/wdeg | 取りうる値の数を、変数を見張る伝播子の失敗の数の和で割った値が最小の変数から分ける選び方 | `cp.variable_selection = dom_wdeg` | — |
 | 再出発 | 失敗の数が上限(Luby 列 × 100)に達したら探索を根に戻すこと。暫定解と重みは残す | `cp.restarts` | リスタート |
+| 切除平面 | 整数の点を 1 つも切らずに、今の LP 緩和の解を切る不等式。MIP では根で行として足す | `mip/src/cuts.rs`、`mip.cover_cuts` | カット(表記を揃える) |
 | 被覆の行 | 係数が全て等しい 0-1 変数の行で、k 個(k ≥ 1)以上を 1 にするもの(シフト計画の必要人数の行など) | `cover.rs` の `Cardinality`、`prop/budget.rs` の `Cover` | カバー制約 |
 | 詰め込みの行 | 係数が全て等しい 0-1 変数の行で、高々 1 つを 1 にするもの(割当の等式を含む) | `cover.rs`(`Covers` の `packing`) | パッキング制約、SOS1 |
 | 費用の上限の行 | 係数が 0 以上の項を持ち、上限のある線形の行(目的の上限を含む)。CP では被覆の行で左辺の下限を強める | `prop/budget.rs` の `Budget`、`cp.cost_bound` | 予算制約(表記を揃える) |

@@ -35,7 +35,7 @@ flowchart LR
 | `src/prepare/postsolve.rs` | 縮小した LP の解を元の変数へ戻す |
 | `src/prepare/scaling.rs` | 尺度の調整(幾何平均・最大値)と解の戻し |
 | `src/tolerance.rs` | 許容誤差と反復の上限 |
-| `src/simplex/mod.rs` | 単体法の入口:開始の基底(スラック・渡された基底)と、主・双対の切り替え |
+| `src/simplex/mod.rs` | 単体法の入口:開始の基底(スラック・渡された基底)・行を足したときの基底の広げ方と、主・双対の切り替え |
 | `src/simplex/primal.rs` | 主単体法の反復(2 段階) |
 | `src/simplex/dual.rs` | 双対単体法の反復(出る変数 → 枢軸行 → 比の検定 → 上下限を移す → 入れ替え) |
 | `src/simplex/pricing.rs` | 入る変数の選択(Bland・Dantzig・部分 pricing・Devex) |

@@ -42,6 +42,7 @@
 | `mip.rins` | feature | `on` | `on \| off` | experimental | 0.0.0 | RINS:暫定解があるとき、LP 緩和の解と暫定解で値が同じ整数変数を固定し、残りを小さな分枝限定法で解く |
 | `mip.objective_integrality` | feature | `on` | `on \| off` | experimental | 0.0.0 | 目的値が整数の刻みになる問題で、LP 緩和の限界を切り上げて枝刈りする |
 | `mip.propagation` | feature | `on` | `on \| off` | experimental | 0.0.0 | ノードの上下限の伝播:行の取りうる範囲から変数の上下限を詰め、LP を解く前に実行不能なノードを捨てる |
+| `mip.cover_cuts` | feature | `off` | `on \| off` | experimental | 0.0.0 | 根で、0-1 変数だけの行から被覆の切除平面(被覆 C の全ては 1 にできない)を足して LP 緩和を締める |
 | `mip.exactly_one` | feature | `on` | `on \| off` | experimental | 0.0.0 | 上下限の伝播で、「ちょうど 1 つが 1」の 0-1 変数の組の寄与を、1 になる 1 つの変数の係数として扱う |
 | `lp.algorithm` | enum | `auto` | `auto \| simplex \| ipm` | experimental | 0.0.0 | LP のアルゴリズム(auto は simplex) |
 | `lp.ipm.method` | enum | `auto` | `auto \| affine_scaling \| path_following \| mehrotra` | experimental | 0.0.0 | 内点法の方式(auto は mehrotra) |

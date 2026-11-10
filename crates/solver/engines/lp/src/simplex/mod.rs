@@ -63,6 +63,26 @@ pub struct LpBasis {
     pub(crate) edge_weights: Option<Vec<f64>>,
 }
 
+impl LpBasis {
+    /// 行を末尾に `added` 本足した LP の基底:足した行のスラックを基底に入れる(MIP の切除平面)。スラックは
+    /// 構造変数のあとに行の順に並ぶので、元の変数の添字は変わらない。足した行の双対変数は 0 なので、被約費用は
+    /// 変わらず双対実行可能のまま。足した行が今の解で破られていれば、双対単体法がそこから解き直す。最急辺の重みは
+    /// 足した行を 1 から始める。
+    #[must_use]
+    pub fn with_added_rows(&self, added: usize) -> Self {
+        let n_all = self.state.len();
+        let mut basis = self.clone();
+        basis.head.extend(n_all..n_all + added);
+        basis
+            .state
+            .extend(std::iter::repeat_n(VarState::Basic, added));
+        if let Some(weights) = basis.edge_weights.as_mut() {
+            weights.extend(std::iter::repeat_n(1.0, added));
+        }
+        basis
+    }
+}
+
 /// 反復を始める状態:変数の状態・値と基底(渡された基底から始めるなら、その最急辺の重みも)。
 pub(crate) struct Start {
     pub(crate) state: Vec<VarState>,

@@ -37,6 +37,8 @@ pub(crate) const OBJECTIVE_INTEGRALITY: &str = "mip.objective_integrality";
 pub(crate) const PROPAGATION: &str = "mip.propagation";
 /// 上下限の伝播で「ちょうど 1 つが 1」の組を使うか。
 pub(crate) const EXACTLY_ONE: &str = "mip.exactly_one";
+/// 根で被覆の切除平面を足すか。
+pub(crate) const COVER_CUTS: &str = "mip.cover_cuts";
 
 /// MIP エンジンが受け付ける全てのパラメータ:MIP の [`PARAMS`] と、LP 緩和に渡す LP のパラメータ(ADR 0021)。
 pub(crate) static ACCEPTED: LazyLock<Vec<ParamSpec>> = LazyLock::new(|| {
@@ -48,7 +50,7 @@ pub(crate) static ACCEPTED: LazyLock<Vec<ParamSpec>> = LazyLock::new(|| {
 });
 
 /// MIP エンジンのパラメータ。
-pub static PARAMS: [ParamSpec; 13] = [
+pub static PARAMS: [ParamSpec; 14] = [
     ParamSpec {
         id: NODE_SELECTION,
         kind: ParamKind::Enum {
@@ -170,6 +172,15 @@ pub static PARAMS: [ParamSpec; 13] = [
         stability: Stability::Experimental,
     },
     ParamSpec {
+        id: COVER_CUTS,
+        kind: ParamKind::Feature,
+        default: ParamValue::Feature(false),
+        summary: "根で、0-1 変数だけの行から被覆の切除平面(被覆 C の全ては 1 にできない)を足して LP 緩和を締める",
+        doc: "off なら切除平面を足さない(ベース)。on なら根の LP 緩和の解で破られる被覆の切除平面を行として足し、前の\n          基底から解き直すことを 10 回まで繰り返す(緩和の値の伸びが小さくなれば止める)。足した行は全てのノードで使う。",
+        since: "0.0.0",
+        stability: Stability::Experimental,
+    },
+    ParamSpec {
         id: EXACTLY_ONE,
         kind: ParamKind::Feature,
         default: ParamValue::Feature(true),
@@ -257,6 +268,8 @@ pub(crate) struct MipConfig {
     pub(crate) pruning: Pruning,
     /// LP 緩和の解き方(`lp.*` のパラメータ。解き直しでは presolve を切る)。
     pub(crate) lp: LpConfig,
+    /// 根で被覆の切除平面を足す(`mip.cover_cuts`)。
+    pub(crate) cover_cuts: bool,
     /// 乱数の種(`SolveOptions::seed`。RINS の無作為な固定に使う。`from_params` では 0)。
     pub(crate) seed: u64,
 }
@@ -310,6 +323,7 @@ impl MipConfig {
                     exactly_one: params.feature(EXACTLY_ONE).unwrap_or(true),
                 },
                 lp,
+                cover_cuts: params.feature(COVER_CUTS).unwrap_or(false),
                 seed: 0,
             },
             resolved.into_iter().chain(lp_resolved).collect(),

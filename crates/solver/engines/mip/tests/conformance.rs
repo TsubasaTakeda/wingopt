@@ -267,7 +267,9 @@ fn incumbents_improve_and_the_last_is_the_answer() {
         &[(0, 4.0), (1, 6.0), (2, 5.0), (3, 7.0)],
         Sense::Maximize,
     );
-    let mut solver = MipFactory.create(SolveOptions::default()).unwrap();
+    // 被覆の切除平面を足すと根で閉じるので、分枝の途中のイベントを見るために切る
+    let no_cuts: Variant = ("no_cuts", &[("mip.cover_cuts", "off")]);
+    let mut solver = MipFactory.create(options(no_cuts)).unwrap();
     let mut observer = RecordingObserver::default();
     let out = solver.solve(&m, &mut observer, &StopToken::default());
     assert_eq!(out.status, Status::Optimal);
@@ -342,6 +344,7 @@ fn factory_declares_integer_capabilities_and_node_selection() {
         "mip.rins",
         "mip.objective_integrality",
         "mip.propagation",
+        "mip.cover_cuts",
         "mip.exactly_one",
     ]
     .into_iter()

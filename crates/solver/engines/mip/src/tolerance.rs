@@ -68,3 +68,15 @@ pub(crate) const GROUP_MISSING: usize = 2;
 
 /// 暫定解が無い間に飛び込みを試すノードの間隔(暫定解が見つかってからは `DIVE_INTERVAL`)。
 pub(crate) const DIVE_INTERVAL_FIRST: u64 = 10;
+
+/// 切除平面とみなす破れの量(係数が ±1 の行なので絶対値)。
+pub(crate) const CUT_VIOLATION: f64 = 1e-4;
+
+/// 根で切除平面を足しては解き直す回数の上限。
+pub(crate) const CUT_ROUNDS: usize = 10;
+
+/// 1 回に足す切除平面の数の上限。
+pub(crate) const CUTS_PER_ROUND: usize = 200;
+
+/// 根の切除平面を続ける、1 回あたりの緩和の値の伸びの下限(`1 + |値|` に掛ける)。
+pub(crate) const CUT_MIN_GAIN: f64 = 1e-6;
