@@ -8,6 +8,7 @@
 use std::borrow::Cow;
 use std::sync::LazyLock;
 
+use crate::cuts::CutKinds;
 use wingopt_solver_api::{ParamKind, ParamSpec, ParamValue, ParamValues, Stability};
 use wingopt_solver_lp::LpConfig;
 
@@ -39,6 +40,8 @@ pub(crate) const PROPAGATION: &str = "mip.propagation";
 pub(crate) const EXACTLY_ONE: &str = "mip.exactly_one";
 /// 根で被覆の切除平面を足すか。
 pub(crate) const COVER_CUTS: &str = "mip.cover_cuts";
+/// 根でクリークの切除平面を足すか。
+pub(crate) const CLIQUE_CUTS: &str = "mip.clique_cuts";
 
 /// MIP エンジンが受け付ける全てのパラメータ:MIP の [`PARAMS`] と、LP 緩和に渡す LP のパラメータ(ADR 0021)。
 pub(crate) static ACCEPTED: LazyLock<Vec<ParamSpec>> = LazyLock::new(|| {
@@ -50,7 +53,7 @@ pub(crate) static ACCEPTED: LazyLock<Vec<ParamSpec>> = LazyLock::new(|| {
 });
 
 /// MIP エンジンのパラメータ。
-pub static PARAMS: [ParamSpec; 14] = [
+pub static PARAMS: [ParamSpec; 15] = [
     ParamSpec {
         id: NODE_SELECTION,
         kind: ParamKind::Enum {
@@ -181,6 +184,15 @@ pub static PARAMS: [ParamSpec; 14] = [
         stability: Stability::Experimental,
     },
     ParamSpec {
+        id: CLIQUE_CUTS,
+        kind: ParamKind::Feature,
+        default: ParamValue::Feature(false),
+        summary: "根で、両方を 1 にできない 0-1 のリテラルの組(衝突グラフ)からクリークの切除平面を足して LP 緩和を締める",
+        doc: "off なら足さない(ベース)。on なら 2 変数の行と、高々 1 つしか 1 にできない行から衝突グラフを作り、根の LP\n          緩和の解で値の和が 1 を超えるクリークを貪欲に探して足す(グラフ彩色では Σ_{v∈K} x_vc ≤ y_c になる)。",
+        since: "0.0.0",
+        stability: Stability::Experimental,
+    },
+    ParamSpec {
         id: EXACTLY_ONE,
         kind: ParamKind::Feature,
         default: ParamValue::Feature(true),
@@ -268,8 +280,8 @@ pub(crate) struct MipConfig {
     pub(crate) pruning: Pruning,
     /// LP 緩和の解き方(`lp.*` のパラメータ。解き直しでは presolve を切る)。
     pub(crate) lp: LpConfig,
-    /// 根で被覆の切除平面を足す(`mip.cover_cuts`)。
-    pub(crate) cover_cuts: bool,
+    /// 根で足す切除平面の種類(`mip.cover_cuts`・`mip.clique_cuts`)。
+    pub(crate) cuts: CutKinds,
     /// 乱数の種(`SolveOptions::seed`。RINS の無作為な固定に使う。`from_params` では 0)。
     pub(crate) seed: u64,
 }
@@ -323,7 +335,10 @@ impl MipConfig {
                     exactly_one: params.feature(EXACTLY_ONE).unwrap_or(true),
                 },
                 lp,
-                cover_cuts: params.feature(COVER_CUTS).unwrap_or(false),
+                cuts: CutKinds {
+                    cover: params.feature(COVER_CUTS).unwrap_or(false),
+                    clique: params.feature(CLIQUE_CUTS).unwrap_or(false),
+                },
                 seed: 0,
             },
             resolved.into_iter().chain(lp_resolved).collect(),

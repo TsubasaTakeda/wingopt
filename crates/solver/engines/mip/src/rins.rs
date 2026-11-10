@@ -8,6 +8,7 @@ use wingopt_solver_api::StopToken;
 use wingopt_solver_lp::LpData;
 
 use crate::branch::{End, Incumbent, Limits, search};
+use crate::cuts::CutKinds;
 use crate::params::MipConfig;
 use crate::rng::Rng;
 use crate::tolerance::{
@@ -42,7 +43,10 @@ impl Rins {
         let mut options = *options;
         options.heuristics.improvement.rins = false;
         // 部分問題は小さく、何度も解くので、根の切除平面は足さない
-        options.cover_cuts = false;
+        options.cuts = CutKinds {
+            cover: false,
+            clique: false,
+        };
         Self {
             options,
             last: None,

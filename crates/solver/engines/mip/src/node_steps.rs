@@ -78,7 +78,7 @@ pub(crate) fn add_root_cuts(
     result: &mut Search,
     limits: (&StopToken, Option<Instant>),
 ) -> Option<LpData> {
-    if !options.cover_cuts {
+    if !options.cuts.cover && !options.cuts.clique {
         return None;
     }
     let mut config = options.lp;
@@ -88,6 +88,7 @@ pub(crate) fn add_root_cuts(
         integer,
         (&root.lower, &root.upper),
         &config,
+        options.cuts,
         limits,
     );
     result.iterations += cut.iterations;

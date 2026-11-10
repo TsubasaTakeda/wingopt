@@ -6,6 +6,7 @@
 
 mod bound;
 mod branch;
+mod clique_cut;
 mod cover_cut;
 mod cuts;
 mod dive;

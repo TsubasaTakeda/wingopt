@@ -48,3 +48,4 @@
 | `0041-cp-geometric-restarts.md` | CP の再出発の間隔を、暫定解が見つかってからは 1.5 倍ずつ伸ばす等比の間隔に変える(`cp.restart_interval`) |
 | `0042-mip-exactly-one-and-dive-backtracking.md` | MIP の伝播で「ちょうど 1 つが 1」の組を使い(`mip.exactly_one`)、飛び込みで前の歩へ戻る(`mip.dive_backtracking`)。双対単体法に Harris の規則を足す |
 | `0043-mip-root-cut-loop.md` | MIP に根の切除平面の枠組みを足し、最初の種類として被覆の切除平面を選べるようにする(`mip.cover_cuts`、既定 off) |
+| `0044-mip-clique-cuts.md` | MIP の根の切除平面にクリークの切除平面を足し(`mip.clique_cuts`、既定 off)、効いていない切除平面を捨てる |

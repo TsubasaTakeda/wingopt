@@ -345,6 +345,7 @@ fn factory_declares_integer_capabilities_and_node_selection() {
         "mip.objective_integrality",
         "mip.propagation",
         "mip.cover_cuts",
+        "mip.clique_cuts",
         "mip.exactly_one",
     ]
     .into_iter()

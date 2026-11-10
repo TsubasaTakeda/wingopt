@@ -80,3 +80,9 @@ pub(crate) const CUTS_PER_ROUND: usize = 200;
 
 /// 根の切除平面を続ける、1 回あたりの緩和の値の伸びの下限(`1 + |値|` に掛ける)。
 pub(crate) const CUT_MIN_GAIN: f64 = 1e-6;
+
+/// クリークの切除平面の衝突グラフに、全ての組を結ぶ「高々 1 つが 1」の行の変数の数の上限(組の数は 2 乗で増える)。
+pub(crate) const CLIQUE_ROW_LIMIT: usize = 128;
+
+/// 根の切除平面を最後に残す、左辺と右辺の差の上限(これより余裕のある切除平面は捨てる)。
+pub(crate) const CUT_TIGHT: f64 = 1e-6;
