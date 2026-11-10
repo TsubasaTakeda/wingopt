@@ -1,5 +1,6 @@
 //! 時刻添字型のスケジューリングの効果テスト:「ちょうど 1 つが 1」の組を使う伝播(`mip.exactly_one`)で最適値が
-//! 変わらず、探索が小さくなることを確かめる(戻る飛び込みは `src/dive.rs` の単体テスト)。関連:`src/exactly_one.rs`、
+//! 変わらず、探索が小さくなること、固定と伝播(`mip.fix_propagate`)が根で暫定解を見つけることを確かめる(戻る飛び込みは
+//! `src/dive.rs` の単体テスト)。関連:`src/exactly_one.rs`、`src/fix_propagate.rs`、
 //! `rins.rs`(同じ作りの効果テスト)。
 
 use std::collections::BTreeMap;
@@ -153,8 +154,17 @@ fn exactly_one_groups_keep_the_optimum_with_fewer_nodes() {
         {
             let seed = 2;
             let m = schedule(jobs, seed);
-            let off = solve(&m, &[("mip.exactly_one", false)], false);
-            let on = solve(&m, &[("mip.exactly_one", true)], false);
+            // 固定と伝播(既定 on)も組の伝播を使い、暫定解の時期が変わるので、組の伝播だけを比べるために切る
+            let off = solve(
+                &m,
+                &[("mip.exactly_one", false), ("mip.fix_propagate", false)],
+                false,
+            );
+            let on = solve(
+                &m,
+                &[("mip.exactly_one", true), ("mip.fix_propagate", false)],
+                false,
+            );
             let label = format!("jobs {jobs} seed {seed}: {off:?} {on:?}");
             assert_eq!(off.0, Status::Optimal, "{label}");
             assert_eq!(on.0, Status::Optimal, "{label}");
@@ -164,4 +174,28 @@ fn exactly_one_groups_keep_the_optimum_with_fewer_nodes() {
         }
     }
     assert!(10 * on_total < 9 * off_total, "{off_total} {on_total}");
+}
+
+#[test]
+fn fix_propagate_finds_a_schedule_at_the_root() {
+    // ほかのヒューリスティックを切ると、固定と伝播(`mip.fix_propagate`)は根で暫定解を見つけるが、切ると分枝で
+    // 整数の LP の解に届くまで見つからない
+    let quiet = [
+        ("mip.rounding", false),
+        ("mip.lock_rounding", false),
+        ("mip.fix_and_resolve", false),
+        ("mip.diving", false),
+        ("mip.rins", false),
+    ];
+    for jobs in [10, 12] {
+        let m = schedule(jobs, 2);
+        let with = |on: bool| {
+            let mut params = quiet.to_vec();
+            params.push(("mip.fix_propagate", on));
+            solve(&m, &params, true)
+        };
+        let (off, on) = (with(false), with(true));
+        assert_eq!(on.3, 1, "jobs {jobs}: {off:?} {on:?}");
+        assert!(off.3 > 1, "jobs {jobs}: {off:?} {on:?}");
+    }
 }

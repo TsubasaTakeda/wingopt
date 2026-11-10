@@ -339,6 +339,7 @@ fn factory_declares_integer_capabilities_and_node_selection() {
         "mip.lock_rounding",
         "mip.fix_and_resolve",
         "mip.one_opt",
+        "mip.fix_propagate",
         "mip.diving",
         "mip.dive_backtracking",
         "mip.rins",

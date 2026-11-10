@@ -152,7 +152,11 @@ pub(crate) fn try_heuristics(
     let found = tools.heuristics.run(
         data,
         integer,
-        (result.nodes, result.incumbent.is_some()),
+        (
+            result.nodes,
+            result.incumbent.is_some(),
+            best(result, limits).map(|v| tools.rounding.improving_limit(v) - data.constant),
+        ),
         start,
         stop,
         deadline,

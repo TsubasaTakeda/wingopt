@@ -44,6 +44,8 @@ pub(crate) const COVER_CUTS: &str = "mip.cover_cuts";
 pub(crate) const CLIQUE_CUTS: &str = "mip.clique_cuts";
 /// 被覆の切除平面で、被覆の外の変数を重みに応じた係数で持ち上げるか。
 pub(crate) const COVER_LIFTING: &str = "mip.cover_lifting";
+/// LP を解き直さずに、LP 緩和の値の大きい整数変数から固定と伝播を繰り返して実行可能解を探すか。
+pub(crate) const FIX_PROPAGATE: &str = "mip.fix_propagate";
 /// 割り当て型の対称性を、列の並べ方を固定して崩すか。
 pub(crate) const SYMMETRY: &str = "mip.symmetry";
 /// 根で在庫の経路の切除平面((l, S) 不等式)を足すか。
@@ -61,7 +63,7 @@ pub(crate) static ACCEPTED: LazyLock<Vec<ParamSpec>> = LazyLock::new(|| {
 });
 
 /// MIP エンジンのパラメータ。
-pub static PARAMS: [ParamSpec; 19] = [
+pub static PARAMS: [ParamSpec; 20] = [
     ParamSpec {
         id: NODE_SELECTION,
         kind: ParamKind::Enum {
@@ -133,6 +135,17 @@ pub static PARAMS: [ParamSpec; 19] = [
         default: ParamValue::Feature(true),
         summary: "1-opt:ヒューリスティックで見つけた点の整数変数を 1 つずつ、行を破らない限り目的が良くなる向きへ動かす",
         doc: "off なら見つけた点をそのまま使う(ベース)。on なら |費用| の大きい整数変数から順に、全ての行と上下限を\n          満たす最大の整数の幅だけ動かす(O(非ゼロの数))。集合被覆で、切り上げた点の余分な列を外す。",
+        since: "0.0.0",
+        stability: Stability::Experimental,
+    },
+    ParamSpec {
+        id: FIX_PROPAGATE,
+        kind: ParamKind::Feature,
+        default: ParamValue::Feature(true),
+        summary: "LP を解き直さずに、LP 緩和の値の大きい整数変数から順に固定して上下限を伝播し、実行可能解を探す",
+        doc: "off なら試さない(ベース)。on なら根と、暫定解が無い間は 10 ノードごと(見つかってからは 200 ノードごと)に、
+          値の大きい整数変数から固定し(0-1 変数は値が正なら 1 から)、伝播で範囲が空になればもう一方の値に変える。
+          整数変数が全て決まれば連続変数の LP を解く。`mip.propagation` の伝播を使う。",
         since: "0.0.0",
         stability: Stability::Experimental,
     },
@@ -301,6 +314,8 @@ pub(crate) struct RoundingOptions {
     pub(crate) nearest: bool,
     /// ロックの無い向きへの丸め(`mip.lock_rounding`)。
     pub(crate) locks: bool,
+    /// LP を解き直さずに固定と伝播を繰り返す(`mip.fix_propagate`)。
+    pub(crate) propagate: bool,
 }
 
 /// 見つけた点・暫定解を改善するヒューリスティック。
@@ -380,6 +395,7 @@ impl MipConfig {
                     rounding: RoundingOptions {
                         nearest: params.feature(ROUNDING).unwrap_or(true),
                         locks: params.feature(LOCK_ROUNDING).unwrap_or(true),
+                        propagate: params.feature(FIX_PROPAGATE).unwrap_or(true),
                     },
                     fix_and_resolve: params.feature(FIX_AND_RESOLVE).unwrap_or(true),
                     diving: params.feature(DIVING).unwrap_or(true),

@@ -37,6 +37,7 @@
 | `mip.lock_rounding` | feature | `on` | `on \| off` | experimental | 0.0.0 | ロックの丸め:各ノードの LP 解の整数変数を、行を新たに破らない向きに丸め、実行可能なら暫定解にする |
 | `mip.fix_and_resolve` | feature | `on` | `on \| off` | experimental | 0.0.0 | 固定して解き直す:根と一定のノードごとに、整数変数を丸めて固定し、連続変数の LP を解いて暫定解を探す |
 | `mip.one_opt` | feature | `on` | `on \| off` | experimental | 0.0.0 | 1-opt:ヒューリスティックで見つけた点の整数変数を 1 つずつ、行を破らない限り目的が良くなる向きへ動かす |
+| `mip.fix_propagate` | feature | `on` | `on \| off` | experimental | 0.0.0 | LP を解き直さずに、LP 緩和の値の大きい整数変数から順に固定して上下限を伝播し、実行可能解を探す |
 | `mip.diving` | feature | `on` | `on \| off` | experimental | 0.0.0 | 飛び込み:根と一定のノードごとに、分数の整数変数を 1 つずつ切り上げて固定し、伝播して LP を解き直す |
 | `mip.dive_backtracking` | feature | `on` | `on \| off` | experimental | 0.0.0 | 飛び込みで切り上げも切り下げも駄目なら前の歩へ戻り、暫定解が無い間は飛び込みを 10 ノードごとに試す |
 | `mip.rins` | feature | `on` | `on \| off` | experimental | 0.0.0 | RINS:暫定解があるとき、LP 緩和の解と暫定解で値が同じ整数変数を固定し、残りを小さな分枝限定法で解く |

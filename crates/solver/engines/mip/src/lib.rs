@@ -12,6 +12,7 @@ mod cover_cut;
 mod cuts;
 mod dive;
 mod exactly_one;
+mod fix_propagate;
 mod fix_resolve;
 mod heuristic;
 mod implied;

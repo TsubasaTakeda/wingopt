@@ -74,6 +74,22 @@ pub(crate) fn polish(
     result
 }
 
+/// 整数変数を `fixed` に固定して連続変数を解き、元の問題で実行可能な点を返す(固定と伝播 `fix_propagate.rs` が使う)。
+pub(crate) fn resolve_fixed(
+    data: &LpData,
+    fixed: &[f64],
+    integer: &[bool],
+    config: &LpConfig,
+    (stop, deadline): (&StopToken, Option<Instant>),
+) -> Resolved {
+    let mut result = Resolved {
+        point: None,
+        iterations: 0,
+    };
+    result.point = resolve(data, fixed, integer, config, stop, deadline, &mut result);
+    result
+}
+
 /// 整数変数を `fixed` に固定して解く。連続変数が無ければ、`fixed` が実行可能か確かめるだけ。
 fn resolve(
     data: &LpData,
