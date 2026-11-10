@@ -113,5 +113,8 @@ pub(crate) const MIR_SAFETY: f64 = 1e-9;
 /// 在庫の経路の切除平面とみなす破れの量(`1 + 1〜l 期の需要の和` に掛ける)。
 pub(crate) const PATH_VIOLATION: f64 = 1e-6;
 
+/// 割り当て型の対称性を確かめる手間(列の数 × 制約の非零の数)の上限。
+pub(crate) const SYMMETRY_WORK_LIMIT: usize = 50_000_000;
+
 /// 根の切除平面を最後に残す、左辺と右辺の差の上限(これより余裕のある切除平面は捨てる)。
 pub(crate) const CUT_TIGHT: f64 = 1e-6;

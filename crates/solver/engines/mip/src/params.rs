@@ -44,6 +44,8 @@ pub(crate) const COVER_CUTS: &str = "mip.cover_cuts";
 pub(crate) const CLIQUE_CUTS: &str = "mip.clique_cuts";
 /// 被覆の切除平面で、被覆の外の変数を重みに応じた係数で持ち上げるか。
 pub(crate) const COVER_LIFTING: &str = "mip.cover_lifting";
+/// 割り当て型の対称性を、列の並べ方を固定して崩すか。
+pub(crate) const SYMMETRY: &str = "mip.symmetry";
 /// 根で在庫の経路の切除平面((l, S) 不等式)を足すか。
 pub(crate) const PATH_CUTS: &str = "mip.path_cuts";
 /// 根で混合整数丸めの切除平面を足すか。
@@ -59,7 +61,7 @@ pub(crate) static ACCEPTED: LazyLock<Vec<ParamSpec>> = LazyLock::new(|| {
 });
 
 /// MIP エンジンのパラメータ。
-pub static PARAMS: [ParamSpec; 18] = [
+pub static PARAMS: [ParamSpec; 19] = [
     ParamSpec {
         id: NODE_SELECTION,
         kind: ParamKind::Enum {
@@ -236,6 +238,17 @@ pub static PARAMS: [ParamSpec; 18] = [
         stability: Stability::Experimental,
     },
     ParamSpec {
+        id: SYMMETRY,
+        kind: ParamKind::Feature,
+        default: ParamValue::Feature(true),
+        summary: "列(色・箱)を入れ替えても変わらない割り当て型の表を見つけ、行 v の列 v より後ろの変数を 0 に固定して対称性を崩す",
+        doc: "off なら何もしない(ベース)。on なら係数 1・右辺 1 の 0-1 変数の等式が同じ長さで並ぶ表を見つけ、隣の列の
+          入れ替えが行・目的・上下限を全て写すことを確かめてから、行 v の列 c > v を 0 に固定する(色を初めて使う行の
+          順に並べ直せば、どの解もこの形にできる)。表が無いか、対称でなければ何もしない。",
+        since: "0.0.0",
+        stability: Stability::Experimental,
+    },
+    ParamSpec {
         id: EXACTLY_ONE,
         kind: ParamKind::Feature,
         default: ParamValue::Feature(true),
@@ -325,6 +338,8 @@ pub(crate) struct MipConfig {
     pub(crate) lp: LpConfig,
     /// 根で足す切除平面の種類(`mip.cover_cuts`・`mip.cover_lifting`・`mip.clique_cuts`・`mip.mir_cuts`)。
     pub(crate) cuts: CutKinds,
+    /// 割り当て型の対称性を崩す(`mip.symmetry`。`solver.rs` で探索の前に固定する)。
+    pub(crate) symmetry: bool,
     /// `mip.mir_cuts = auto`(解く問題に変数の上下限の行があるかで `cuts.mir` を決める。`solver.rs` で解決する)。
     pub(crate) mir_auto: bool,
     /// 乱数の種(`SolveOptions::seed`。RINS の無作為な固定に使う。`from_params` では 0)。
@@ -392,6 +407,7 @@ impl MipConfig {
                     mir: params.choice(MIR_CUTS) == Some("on"),
                     path: params.feature(PATH_CUTS).unwrap_or(true),
                 },
+                symmetry: params.feature(SYMMETRY).unwrap_or(true),
                 mir_auto: matches!(params.choice(MIR_CUTS), None | Some("auto")),
                 seed: 0,
             },

@@ -51,3 +51,4 @@
 | `0044-mip-clique-cuts.md` | MIP の根の切除平面にクリークの切除平面を足し(`mip.clique_cuts`、既定 off)、効いていない切除平面を捨てる |
 | `0045-mip-mir-cuts-and-cover-lifting.md` | MIP の根の切除平面に混合整数丸め(`mip.mir_cuts`、既定 auto)と被覆の持ち上げ(`mip.cover_lifting`)を足し、整数になった LP の解を仕上げる |
 | `0046-mip-stock-path-cuts.md` | MIP の根の切除平面に在庫の経路の (l, S) 不等式を足し(`mip.path_cuts`、既定 on)、`mip.mir_cuts` の auto を経路の無い問題に絞る |
+| `0047-mip-assignment-symmetry.md` | MIP で割り当て型の対称性を見つけ、列の並べ方を固定して崩す(`mip.symmetry`、既定 on) |

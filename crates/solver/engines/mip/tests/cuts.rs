@@ -175,6 +175,8 @@ fn solve_with(m: &Model, cuts: &[(&str, bool)]) -> (f64, u64) {
             ("mip.fix_and_resolve", ParamValue::Feature(false)),
             ("mip.diving", ParamValue::Feature(false)),
             ("mip.rins", ParamValue::Feature(false)),
+            // 割り当て型の対称性の固定はグラフ彩色を根で閉じるので、切除平面だけを比べるために切る
+            ("mip.symmetry", ParamValue::Feature(false)),
         ])
         .map(|(k, v)| (k.to_owned(), v))
         .collect();

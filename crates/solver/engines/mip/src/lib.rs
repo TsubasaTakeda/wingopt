@@ -7,6 +7,7 @@
 mod bound;
 mod branch;
 mod clique_cut;
+mod col_swap;
 mod cover_cut;
 mod cuts;
 mod dive;
@@ -20,6 +21,7 @@ mod mir_round;
 mod node;
 mod node_steps;
 mod one_opt;
+mod orbitope;
 mod params;
 mod path_cut;
 mod propagate;
@@ -29,6 +31,7 @@ mod rins;
 mod rng;
 mod select;
 mod solver;
+mod sym_compat;
 mod tolerance;
 mod var_bound;
 

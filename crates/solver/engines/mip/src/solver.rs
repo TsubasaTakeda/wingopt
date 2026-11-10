@@ -15,6 +15,7 @@ use wingopt_solver_api::{
 use wingopt_solver_lp::LpData;
 
 use crate::branch::{End, Limits, Search, search};
+use crate::orbitope::break_symmetry;
 use crate::params::{ACCEPTED, MIR_CUTS, MipConfig};
 use crate::path_cut::PathSeparator;
 use crate::var_bound::has_var_bounds;
@@ -62,7 +63,7 @@ impl Solver for MipSolver {
         stop: &StopToken,
     ) -> SolveOutcome {
         let start = Instant::now();
-        let data = match LpData::from_model(model) {
+        let mut data = match LpData::from_model(model) {
             Ok(data) => data,
             Err(reason) => return SolveOutcome::error(reason.replace("wingopt.lp", "wingopt.mip")),
         };
@@ -74,6 +75,10 @@ impl Solver for MipSolver {
             .collect();
         let (mut config, mut resolved) = MipConfig::from_params(&self.options.params);
         config.seed = self.options.seed;
+        if config.symmetry {
+            // 列を入れ替えても変わらない割り当て型なら、列の並べ方を固定する(最適解は残る)
+            break_symmetry(&mut data, &integer);
+        }
         if config.mir_auto {
             // 変数の上下限の行がある問題(段取りと生産量など)だけ混合整数丸めの切除平面を足す。在庫の経路があれば
             // (l, S) 不等式(`mip.path_cuts`)の方が強く、密な行で LP を重くするだけなので足さない

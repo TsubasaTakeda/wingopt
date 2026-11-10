@@ -27,6 +27,7 @@
   - [MIP:暫定解を探すヒューリスティック](techniques/mip/heuristics.md)
   - [MIP:RINS(部分問題で暫定解を良くする)](techniques/mip/rins.md)
   - [MIP:根の切除平面](techniques/mip/cuts.md)
+  - [MIP:割り当て型の対称性を崩す](techniques/mip/symmetry.md)
   - [CP:伝播と探索](techniques/cp/propagation.md)
   - [CP:変数と値の選び方](techniques/cp/variable-selection.md)
   - [CP:再出発](techniques/cp/restarts.md)

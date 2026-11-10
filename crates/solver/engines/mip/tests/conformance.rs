@@ -349,6 +349,7 @@ fn factory_declares_integer_capabilities_and_node_selection() {
         "mip.clique_cuts",
         "mip.mir_cuts",
         "mip.path_cuts",
+        "mip.symmetry",
         "mip.exactly_one",
     ]
     .into_iter()
