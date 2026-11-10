@@ -84,5 +84,31 @@ pub(crate) const CUT_MIN_GAIN: f64 = 1e-6;
 /// クリークの切除平面の衝突グラフに、全ての組を結ぶ「高々 1 つが 1」の行の変数の数の上限(組の数は 2 乗で増える)。
 pub(crate) const CLIQUE_ROW_LIMIT: usize = 128;
 
+/// 被覆の切除平面の持ち上げで、重みが部分和 `μ_h` 以上かを比べる相対の許容(係数を大きくする側なので小さく取る)。
+pub(crate) const LIFT_TOLERANCE: f64 = 1e-9;
+
+/// 混合整数丸めの切除平面で、破られる切除平面が出ないときに足し合わせる行の数の上限。
+pub(crate) const MIR_AGGREGATIONS: usize = 6;
+
+/// 混合整数丸めの切除平面の基にする行・足し合わせる行の長さの上限。
+pub(crate) const MIR_ROW_LIMIT: usize = 500;
+
+/// 混合整数丸めの切除平面で試す δ の数の上限(良かったものを 2・4・8 で割ったものは別に試す)。
+pub(crate) const MIR_DELTAS: usize = 8;
+
+/// 混合整数丸めで使う、右辺を δ で割った端数の範囲(0 か 1 に近いと切除平面が弱く、数値も危うい)。
+pub(crate) const MIR_MIN_FRAC: f64 = 0.05;
+/// 同上の上限。
+pub(crate) const MIR_MAX_FRAC: f64 = 0.999;
+
+/// 混合整数丸めの切除平面の係数の幅(最大 / 最小)の上限。これより小さい係数は上下限で外す。
+pub(crate) const MIR_MAX_DYNAMISM: f64 = 1e6;
+
+/// 混合整数丸めの切除平面とみなす効率(破れの量 / 係数の長さ)の下限。
+pub(crate) const MIR_MIN_EFFICACY: f64 = 1e-4;
+
+/// 混合整数丸めの小さな量の判定と、右辺を緩める幅(`1 + |右辺|` に掛ける)。
+pub(crate) const MIR_SAFETY: f64 = 1e-9;
+
 /// 根の切除平面を最後に残す、左辺と右辺の差の上限(これより余裕のある切除平面は捨てる)。
 pub(crate) const CUT_TIGHT: f64 = 1e-6;

@@ -15,6 +15,8 @@ mod fix_resolve;
 mod heuristic;
 mod implied;
 mod locks;
+mod mir_cut;
+mod mir_round;
 mod node;
 mod node_steps;
 mod one_opt;

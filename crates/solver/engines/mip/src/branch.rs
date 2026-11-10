@@ -6,7 +6,7 @@
 //! ノード)・hybrid(暫定解が出るまで深さ優先、その後は最良優先)。ノードは変数の上下限だけを持つ。緩和の解で整数でない整数変数 `x_j = v` を `select.rs` の規則で選び、`x_j ≤ ⌊v⌋`(先に探す)と
 //! `x_j ≥ ⌈v⌉` の 2 つに分ける。緩和の値が暫定値以上のノードは枝刈りする。値はすべて最小化の向きで扱う。
 //! 暫定解があれば、ノードごとに RINS(`rins.rs`)で部分問題を解く。RINS の部分問題もこの探索で解く(ノードの上限と
-//! 目的の上限を [`Limits`] で渡す)。`mip.cover_cuts` なら探索の前に根で切除平面を足す(`cuts.rs`)。ノードごとの
+//! 目的の上限を [`Limits`] で渡す)。切除平面の種類が on なら探索の前に根で切除平面を足す(`cuts.rs`)。ノードごとの
 //! 手続きは `node_steps.rs`。説明と数式は `docs/book/src/techniques/mip/branch-and-bound.md`。
 //! 関連:`solver.rs`、`tolerance.rs`。
 
@@ -17,11 +17,10 @@ use wingopt_ir::Termination;
 use wingopt_solver_api::StopToken;
 use wingopt_solver_lp::LpData;
 
-use crate::heuristic::rounded;
-use crate::node::{Parent, Solved, children, lowest, next, open_bound, root_node};
+use crate::node::{Node, Parent, Solved, children, lowest, next, open_bound, root_node};
 use crate::node_steps::{
-    Tools, accept, add_root_cuts, best, halted, min_objective, propagate_node, pruned, relax_node,
-    try_heuristics,
+    Tools, accept_integral, add_root_cuts, best, halted, min_objective, propagate_node, pruned,
+    relax_node, try_heuristics,
 };
 use crate::params::MipConfig;
 use crate::relax::{Next, after_lp};
@@ -75,6 +74,15 @@ pub(crate) struct Limits {
     pub(crate) nodes: Option<u64>,
     /// 目的値(最小化の向き)の上限。これ以上のノードと解は捨てる(暫定値と同じ扱い)。
     pub(crate) cutoff: Option<f64>,
+}
+
+/// LP の結末で探索を終える。止められたなら、残ったノードの下界の最小を限界にする。
+fn finished(mut result: Search, end: End, open: &[Node], node: &Node) -> Search {
+    if matches!(end, End::Stopped(_)) {
+        result.open_bound = lowest(open_bound(open, node), result.unresolved_bound);
+    }
+    result.end = end;
+    result
 }
 
 /// 分枝限定法で解く。`integer[j]` は変数 j が整数(0-1 を含む)か。暫定解が更新されるたびに
@@ -134,13 +142,7 @@ pub(crate) fn search(
                 result.unresolved_bound = lowest(Some(node.bound), result.unresolved_bound);
                 continue;
             }
-            Next::Finish(end) => {
-                if matches!(end, End::Stopped(_)) {
-                    result.open_bound = lowest(open_bound(&open, &node), result.unresolved_bound);
-                }
-                result.end = end;
-                return result;
-            }
+            Next::Finish(end) => return finished(result, end, &open, &node),
         }
         let value = min_objective(data, &lp.x);
         if let Some(origin) = &node.origin {
@@ -162,11 +164,14 @@ pub(crate) fn search(
             .choose(&lp.x, integer, &at, &tools.config, stop, deadline);
         result.iterations += choice.iterations;
         match choice.var {
-            None => accept(
+            None => accept_integral(
+                &tools,
+                data,
+                integer,
+                (lp.x, value),
                 &mut result,
-                rounded(lp.x, integer),
-                value,
                 &mut on_incumbent,
+                (stop, deadline),
             ),
             Some(j) => {
                 try_heuristics(

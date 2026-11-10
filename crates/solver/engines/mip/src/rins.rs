@@ -43,10 +43,7 @@ impl Rins {
         let mut options = *options;
         options.heuristics.improvement.rins = false;
         // 部分問題は小さく、何度も解くので、根の切除平面は足さない
-        options.cuts = CutKinds {
-            cover: false,
-            clique: false,
-        };
+        options.cuts = CutKinds::NONE;
         Self {
             options,
             last: None,

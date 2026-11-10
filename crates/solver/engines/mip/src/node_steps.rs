@@ -12,7 +12,8 @@ use wingopt_solver_lp::{LpConfig, LpData};
 use crate::bound::BoundRounding;
 use crate::branch::{Incumbent, Limits, Search};
 use crate::cuts::root_cuts;
-use crate::heuristic::Heuristics;
+use crate::fix_resolve::polish;
+use crate::heuristic::{Heuristics, rounded};
 use crate::node::{Node, Solved};
 use crate::params::MipConfig;
 use crate::propagate::Propagator;
@@ -69,7 +70,7 @@ pub(crate) fn relax_node(
     solve_node(relaxation, &tools.config, warm, stop, deadline)
 }
 
-/// `mip.cover_cuts` なら根で切除平面を足し、行を足した LP を返す(根の基底も合わせる)。off なら `None`。
+/// 切除平面の種類(`mip.cover_cuts` など)が 1 つでも on なら根で切除平面を足し、行を足した LP を返す(根の基底も合わせる)。off なら `None`。
 pub(crate) fn add_root_cuts(
     data: &LpData,
     integer: &[bool],
@@ -78,7 +79,7 @@ pub(crate) fn add_root_cuts(
     result: &mut Search,
     limits: (&StopToken, Option<Instant>),
 ) -> Option<LpData> {
-    if !options.cuts.cover && !options.cuts.clique {
+    if !options.cuts.any() {
         return None;
     }
     let mut config = options.lp;
@@ -206,6 +207,33 @@ pub(crate) fn accept(
     let incumbent = Incumbent { x, value };
     on_incumbent(&incumbent, result.iterations, result.nodes);
     result.incumbent = Some(incumbent);
+}
+
+/// 整数になった LP 緩和の解 `x`(目的値 `value`)を暫定解にする。整数変数を丸めた点が行を破れば、整数変数を固定して
+/// 連続変数を解き直した点にする(解き直せなければ丸めた点のまま)。
+pub(crate) fn accept_integral(
+    tools: &Tools,
+    data: &LpData,
+    integer: &[bool],
+    (x, value): (Vec<f64>, f64),
+    result: &mut Search,
+    on_incumbent: &mut impl FnMut(&Incumbent, u64, u64),
+    (stop, deadline): (&StopToken, Option<Instant>),
+) {
+    let point = rounded(x, integer);
+    if data.infeasibility(&point).is_negligible() {
+        accept(result, point, value, on_incumbent);
+        return;
+    }
+    let polished = polish(data, &point, integer, &tools.config, stop, deadline);
+    result.iterations += polished.iterations;
+    match polished.point {
+        Some(better) => {
+            let polished_value = min_objective(data, &better);
+            accept(result, better, polished_value, on_incumbent);
+        }
+        None => accept(result, point, value, on_incumbent),
+    }
 }
 
 /// 枝刈りに使う値:暫定値と目的の上限(`limits.cutoff`)の小さい方。

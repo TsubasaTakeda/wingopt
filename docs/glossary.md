@@ -109,6 +109,9 @@ wingopt のドキュメント・コード・図で使う用語の正本です。
 | 再出発 | 失敗の数が上限(Luby 列 × 100)に達したら探索を根に戻すこと。暫定解と重みは残す | `cp.restarts` | リスタート |
 | 切除平面 | 整数の点を 1 つも切らずに、今の LP 緩和の解を切る不等式。MIP では根で行として足す | `mip/src/cuts.rs`、`mip.cover_cuts` | カット(表記を揃える) |
 | 衝突グラフ | 0-1 変数のリテラル(x か 1 − x)を頂点にし、両方を 1 にできない組を辺で結んだグラフ。そのクリークからクリークの切除平面を作る | `mip/src/clique_cut.rs` の `ConflictGraph`、`mip.clique_cuts` | コンフリクトグラフ |
+| 持ち上げ(被覆の切除平面の) | 被覆の切除平面に、被覆の外の変数を重みに応じた係数で加えて強めること。被覆の重い方から h 個の重みの和以上に重い変数の係数を h にする | `mip/src/cover_cut.rs` の `lifting`、`mip.cover_lifting` | リフティング |
+| 混合整数丸め | 整数変数と 0 以上の連続変数の不等式を δ で割り、右辺の端数 f で係数を丸めて作る切除平面 $\sum F(a_j/\delta) x_j - s/(\delta(1-f)) \le \lfloor \beta/\delta \rfloor$。流れの被覆や (l, S) 不等式を含む | `mip/src/mir_round.rs`、`mip.mir_cuts` | MIR、c-MIR |
+| 変数の上下限 | 連続変数の上下限が整数変数で決まる 2 変数の行 $x \le d + e y$(か $x \ge d + e y$)。ロットサイジングの $x_t \le M y_t$ など | `mip/src/mir_cut.rs` の `VarBound` | 変数上限(VUB)・変数下限(VLB) |
 | 被覆の行 | 係数が全て等しい 0-1 変数の行で、k 個(k ≥ 1)以上を 1 にするもの(シフト計画の必要人数の行など) | `cover.rs` の `Cardinality`、`prop/budget.rs` の `Cover` | カバー制約 |
 | 詰め込みの行 | 係数が全て等しい 0-1 変数の行で、高々 1 つを 1 にするもの(割当の等式を含む) | `cover.rs`(`Covers` の `packing`) | パッキング制約、SOS1 |
 | 費用の上限の行 | 係数が 0 以上の項を持ち、上限のある線形の行(目的の上限を含む)。CP では被覆の行で左辺の下限を強める | `prop/budget.rs` の `Budget`、`cp.cost_bound` | 予算制約(表記を揃える) |

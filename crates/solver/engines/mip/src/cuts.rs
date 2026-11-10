@@ -1,6 +1,7 @@
-//! 根の切除平面([`root_cuts`]):根の LP 緩和を解き、破られる切除平面(被覆の切除平面 `cover_cut.rs`、クリークの
-//! 切除平面 `clique_cut.rs`)を行として足して、前の基底から解き直すことを繰り返す。足した行は全てのノードで使う(整数の点を切らない)。説明は
-//! `docs/book/src/techniques/mip/cuts.md`。関連:`branch.rs`(探索の前に呼ぶ)、`cover_cut.rs`。
+//! 根の切除平面([`root_cuts`]):根の LP 緩和を解き、破られる切除平面(被覆 `cover_cut.rs`、クリーク
+//! `clique_cut.rs`、混合整数丸め `mir_cut.rs`)を行として足して、前の基底から解き直すことを繰り返す。足した行は
+//! 全てのノードで使う(整数の点を切らない)。説明は `docs/book/src/techniques/mip/cuts.md`。
+//! 関連:`node_steps.rs`(探索の前に呼ぶ)。
 
 use std::collections::HashSet;
 use std::time::Instant;
@@ -10,16 +11,50 @@ use wingopt_solver_api::StopToken;
 use wingopt_solver_lp::{LpBasis, LpConfig, LpData, LpStatus, solve_lp_from};
 
 use crate::clique_cut::ConflictGraph;
-use crate::cover_cut::{Cut, separate};
+use crate::cover_cut;
+use crate::mir_cut::MirSeparator;
 use crate::tolerance::{CUT_MIN_GAIN, CUT_ROUNDS, CUT_TIGHT, CUTS_PER_ROUND};
+
+/// 切除平面 `Σ a_j x_j ≤ rhs`。
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Cut {
+    /// `(変数, 係数)`。変数の昇順。
+    pub(crate) terms: Vec<(usize, f64)>,
+    pub(crate) rhs: f64,
+}
+
+/// 被覆の切除平面で、被覆 C の外の変数をどう足すか(`mip.cover_lifting`)。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CoverStyle {
+    /// C で最も重い変数以上に重いものを係数 1 で足す(広げた被覆)。
+    Extended,
+    /// 重みに応じた係数で持ち上げる。
+    Lifted,
+}
 
 /// 足す切除平面の種類。
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct CutKinds {
-    /// 被覆の切除平面(`mip.cover_cuts`)。
-    pub(crate) cover: bool,
+    /// 被覆の切除平面(`mip.cover_cuts`。`None` なら足さない)。
+    pub(crate) cover: Option<CoverStyle>,
     /// クリークの切除平面(`mip.clique_cuts`)。
     pub(crate) clique: bool,
+    /// 混合整数丸めの切除平面(`mip.mir_cuts`)。
+    pub(crate) mir: bool,
+}
+
+impl CutKinds {
+    /// どの切除平面も足さない。
+    pub(crate) const NONE: Self = Self {
+        cover: None,
+        clique: false,
+        mir: false,
+    };
+
+    /// どれか 1 つでも足すか。
+    pub(crate) fn any(self) -> bool {
+        self.cover.is_some() || self.clique || self.mir
+    }
 }
 
 /// 根の切除平面の結果:行を足した LP、最後の LP 緩和の最適基底、LP の反復回数。
@@ -55,16 +90,23 @@ pub(crate) fn root_cuts(
     let (mut x, mut basis) = (lp.x, lp.basis);
     let mut value = objective(&relax, &x);
     let graph = kinds.clique.then(|| ConflictGraph::new(&data, binary));
+    let mir = kinds.mir.then(|| MirSeparator::new(&data, integer));
     let base = data.clone();
     let mut added: Vec<Cut> = Vec::new();
-    let mut seen: HashSet<Vec<(usize, i8)>> = HashSet::new();
+    let mut seen: HashSet<Vec<(usize, u64)>> = HashSet::new();
     for _ in 0..CUT_ROUNDS {
-        let covers = kinds.cover.then(|| separate(&data, &x, binary));
+        let covers = kinds
+            .cover
+            .map(|style| cover_cut::separate(&data, &x, binary, style));
         let cliques = graph.as_ref().map(|g| g.separate(&x));
+        let mirs = mir
+            .as_ref()
+            .map(|m| m.separate(&data, integer, &x, (lower, upper)));
         let mut cuts: Vec<Cut> = covers
             .into_iter()
             .flatten()
             .chain(cliques.into_iter().flatten())
+            .chain(mirs.into_iter().flatten())
             .filter(|c| seen.insert(signature(c)))
             .collect();
         if cuts.is_empty() {
@@ -136,10 +178,14 @@ fn activity(cut: &Cut, x: &[f64]) -> f64 {
     cut.terms.iter().map(|&(j, a)| a * x[j]).sum()
 }
 
-/// 同じ切除平面を 2 度足さないための形(変数と係数の符号)。
-fn signature(cut: &Cut) -> Vec<(usize, i8)> {
+/// 同じ切除平面を 2 度足さないための形(変数と、係数の最大で割った係数・右辺を 1e-6 で丸めたもの)。
+fn signature(cut: &Cut) -> Vec<(usize, u64)> {
+    let scale = cut.terms.iter().fold(0.0_f64, |m, t| m.max(t.1.abs()));
+    // 丸めた値のビット列を鍵にする(+ 0.0 で −0 を 0 に揃える)
+    let key = |a: f64| ((a / scale * 1e6).round() + 0.0).to_bits();
     cut.terms
         .iter()
-        .map(|&(j, a)| (j, if a > 0.0 { 1 } else { -1 }))
+        .map(|&(j, a)| (j, key(a)))
+        .chain(std::iter::once((usize::MAX, key(cut.rhs))))
         .collect()
 }

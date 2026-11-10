@@ -1,12 +1,13 @@
-//! 根の切除平面の効果テスト:被覆の切除平面(`mip.cover_cuts`)でナップサックが、クリークの切除平面(`mip.clique_cuts`)
-//! でグラフ彩色が、最適値を変えずに少ないノードで解けることを確かめる。関連:`src/cuts.rs`、`src/cover_cut.rs`・
-//! `src/clique_cut.rs`(選び方の単体テスト)。
+//! 根の切除平面の効果テスト:被覆の切除平面(`mip.cover_cuts`、持ち上げ `mip.cover_lifting`)でナップサックが、
+//! クリークの切除平面(`mip.clique_cuts`)でグラフ彩色が、混合整数丸めの切除平面(`mip.mir_cuts`)でロットサイジングが、
+//! 最適値を変えずに少ないノードで解けることを確かめる。関連:`src/cuts.rs`、`src/cover_cut.rs`・`src/clique_cut.rs`・
+//! `src/mir_round.rs`(選び方・丸めの単体テスト)。
 
 use std::collections::BTreeMap;
 
 use wingopt_ir::{Model, ObjectiveLevel, Sense, Status, TermId, VarId, VarKind};
 use wingopt_solver_api::{
-    NullObserver, ParamRegistry, ParamValue, SolveOptions, SolverFactory, StopToken,
+    NullObserver, ParamKind, ParamRegistry, ParamValue, SolveOptions, SolverFactory, StopToken,
 };
 use wingopt_solver_mip::MipFactory;
 
@@ -76,21 +77,69 @@ fn coloring(n: usize, edges: &[(usize, usize)], colors: usize) -> Model {
     m
 }
 
-/// 切除平面の種類 `kind` を `cuts` にして(分枝変数は添字最小、ヒューリスティックなしで分枝だけを比べる)解き、
-/// (最適値, ノード数) を返す。
-fn solve(m: &Model, kind: &str, cuts: bool) -> (f64, u64) {
-    let raw: BTreeMap<String, ParamValue> = [
-        (kind, ParamValue::Feature(cuts)),
-        ("mip.branching", ParamValue::Enum("first".to_owned().into())),
-        ("mip.rounding", ParamValue::Feature(false)),
-        ("mip.lock_rounding", ParamValue::Feature(false)),
-        ("mip.fix_and_resolve", ParamValue::Feature(false)),
-        ("mip.diving", ParamValue::Feature(false)),
-        ("mip.rins", ParamValue::Feature(false)),
-    ]
-    .into_iter()
-    .map(|(k, v)| (k.to_owned(), v))
-    .collect();
+/// 単品目のロットサイジング:期 t の需要 `demand[t]`、段取りの費用 `setup`、在庫の費用 `hold`(1 期 1 個あたり)。
+/// 生産量 `x_t ≤ M y_t`(M は t 以降の需要の和)、在庫 `s_{t−1} + x_t − s_t = d_t`。費用の和を最小にする。
+fn lot_sizing(demand: &[f64], setup: f64, hold: f64) -> Model {
+    let mut m = Model::default();
+    let rows = m.groups.push("g").unwrap();
+    let total: f64 = demand.iter().sum();
+    let make: Vec<VarId> = demand
+        .iter()
+        .map(|_| m.vars.push(VarKind::Continuous, 0.0, total).unwrap())
+        .collect();
+    let stock: Vec<VarId> = demand
+        .iter()
+        .map(|_| m.vars.push(VarKind::Continuous, 0.0, total).unwrap())
+        .collect();
+    let on: Vec<VarId> = demand
+        .iter()
+        .map(|_| m.vars.push(VarKind::Binary, 0.0, 1.0).unwrap())
+        .collect();
+    for (t, &d) in demand.iter().enumerate() {
+        let mut balance = vec![(make[t], 1.0), (stock[t], -1.0)];
+        if t > 0 {
+            balance.push((stock[t - 1], 1.0));
+        }
+        m.linear.push(rows, balance, 0.0, d, d).unwrap();
+        let rest: f64 = demand[t..].iter().sum();
+        m.linear
+            .push(
+                rows,
+                [(make[t], 1.0), (on[t], -rest)],
+                0.0,
+                f64::NEG_INFINITY,
+                0.0,
+            )
+            .unwrap();
+    }
+    let obj: Vec<_> = on
+        .iter()
+        .map(|&v| (v, setup))
+        .chain(stock.iter().map(|&v| (v, hold)))
+        .collect();
+    m.objective.terms.push("cost", obj, 0.0).unwrap();
+    m.objective.levels.push(ObjectiveLevel {
+        weights: vec![(TermId(0), 1.0)],
+    });
+    m
+}
+
+/// 切除平面の設定 `cuts`(`(パラメータ, on/off)` の組)で(分枝変数は添字最小、ヒューリスティックなしで分枝だけを
+/// 比べる)解き、(最適値, ノード数) を返す。
+fn solve_with(m: &Model, cuts: &[(&str, bool)]) -> (f64, u64) {
+    let raw: BTreeMap<String, ParamValue> = cuts
+        .iter()
+        .map(|&(k, on)| (k, switch(k, on)))
+        .chain([
+            ("mip.branching", ParamValue::Enum("first".to_owned().into())),
+            ("mip.rounding", ParamValue::Feature(false)),
+            ("mip.lock_rounding", ParamValue::Feature(false)),
+            ("mip.fix_and_resolve", ParamValue::Feature(false)),
+            ("mip.diving", ParamValue::Feature(false)),
+            ("mip.rins", ParamValue::Feature(false)),
+        ])
+        .map(|(k, v)| (k.to_owned(), v))
+        .collect();
     let params = ParamRegistry::new(MipFactory.params())
         .unwrap()
         .validate(&raw)
@@ -104,8 +153,22 @@ fn solve(m: &Model, kind: &str, cuts: bool) -> (f64, u64) {
             .create(options)
             .unwrap()
             .solve(m, &mut NullObserver, &StopToken::default());
-    assert_eq!(out.status, Status::Optimal, "cuts={cuts}");
+    assert_eq!(out.status, Status::Optimal, "{cuts:?}");
     (out.levels[0].value.unwrap(), out.stats.nodes.unwrap())
+}
+
+/// on・off のパラメータ `id` の値:選択のパラメータ(`mip.mir_cuts` など)なら `"on"`・`"off"`。
+fn switch(id: &str, on: bool) -> ParamValue {
+    let spec = MipFactory.params().iter().find(|p| p.id == id).unwrap();
+    match spec.kind {
+        ParamKind::Feature => ParamValue::Feature(on),
+        _ => ParamValue::Enum(if on { "on" } else { "off" }.to_owned().into()),
+    }
+}
+
+/// 切除平面の種類 `kind` を `cuts` にして解く。
+fn solve(m: &Model, kind: &str, cuts: bool) -> (f64, u64) {
+    solve_with(m, &[(kind, cuts)])
 }
 
 #[test]
@@ -150,4 +213,55 @@ fn clique_cuts_raise_the_coloring_bound_to_the_clique_size() {
         "{off:?} {on:?}"
     );
     assert!(on.1 < off.1, "{off:?} {on:?}");
+}
+
+#[test]
+fn mir_cuts_close_lot_sizing_at_the_root() {
+    // 需要がばらつく 8 期:段取りの行 x_t ≤ M y_t の LP 緩和は弱い(y_t = x_t / M)。在庫の行を足し合わせた
+    // 混合整数丸め((l, S) 不等式)で、根の限界が上がりノードが減る
+    let demand = [40.0, 10.0, 70.0, 20.0, 5.0, 60.0, 30.0, 15.0];
+    let m = lot_sizing(&demand, 100.0, 1.0);
+    let off = solve(&m, "mip.mir_cuts", false);
+    let on = solve(&m, "mip.mir_cuts", true);
+    assert!((off.0 - on.0).abs() < 1e-6, "{off:?} {on:?}");
+    assert!(on.1 < off.1, "{off:?} {on:?}");
+}
+
+#[test]
+fn cover_lifting_reduces_nodes_on_a_knapsack() {
+    // 重みの違う品物:持ち上げた被覆は重い品物に大きな係数を付けるので、広げた被覆よりノードが減る(11 → 7。
+    // 最適値は同じ)。無作為な 300 問のうち差が出たのは 2 問で、小さな問題ではほとんど同じになる
+    let weights = [12.0, 16.0, 6.0, 16.0, 5.0, 2.0, 3.0, 9.0, 7.0, 4.0];
+    let values = [16.0, 17.0, 9.0, 19.0, 7.0, 5.0, 7.0, 11.0, 11.0, 7.0];
+    let m = knapsack(&weights, &values, 32.0);
+    let extended = solve_with(
+        &m,
+        &[("mip.cover_cuts", true), ("mip.cover_lifting", false)],
+    );
+    let lifted = solve_with(&m, &[("mip.cover_cuts", true), ("mip.cover_lifting", true)]);
+    assert!(
+        (extended.0 - lifted.0).abs() < 1e-9,
+        "{extended:?} {lifted:?}"
+    );
+    assert!(lifted.1 < extended.1, "{extended:?} {lifted:?}");
+}
+
+#[test]
+fn mir_cuts_auto_turns_on_only_with_variable_bounds() {
+    // 既定の auto:段取りと生産量の行 x_t ≤ M y_t があるロットサイジングでは on、0-1 変数だけのナップサックでは off
+    let resolved = |m: &Model| {
+        let out = MipFactory.create(SolveOptions::default()).unwrap().solve(
+            m,
+            &mut NullObserver,
+            &StopToken::default(),
+        );
+        out.resolved
+            .iter()
+            .find(|(k, _)| *k == "mip.mir_cuts")
+            .map(|(_, v)| v.to_string())
+    };
+    let lots = lot_sizing(&[40.0, 10.0, 70.0], 100.0, 1.0);
+    assert_eq!(resolved(&lots).as_deref(), Some("on"));
+    let items = knapsack(&[3.0, 5.0, 4.0], &[4.0, 6.0, 5.0], 8.0);
+    assert_eq!(resolved(&items).as_deref(), Some("off"));
 }

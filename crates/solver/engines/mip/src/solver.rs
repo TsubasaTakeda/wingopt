@@ -4,17 +4,19 @@
 //! 暫定解の更新を `Incumbent` イベントで通知する。最適で終われば、LP と同じ基準で暫定解の違反を測って
 //! `optimal` か `optimal_inexact` を決める(ADR 0017)。パラメータは `params.rs`。関連:`branch.rs`。
 
+use std::borrow::Cow;
 use std::time::Instant;
 
 use wingopt_ir::{Event, EventKind, LevelResult, Model, Solution, Status, Termination, VarKind};
 use wingopt_solver_api::{
-    Capabilities, ConfigError, Observer, ParamSpec, SolveOptions, SolveOutcome, SolveStats, Solver,
-    SolverFactory, StopToken,
+    Capabilities, ConfigError, Observer, ParamSpec, ParamValue, SolveOptions, SolveOutcome,
+    SolveStats, Solver, SolverFactory, StopToken,
 };
 use wingopt_solver_lp::LpData;
 
 use crate::branch::{End, Limits, Search, search};
-use crate::params::{ACCEPTED, MipConfig};
+use crate::mir_cut::has_var_bounds;
+use crate::params::{ACCEPTED, MIR_CUTS, MipConfig};
 
 /// MIP エンジンのファクトリ。
 #[derive(Debug, Clone, Copy, Default)]
@@ -69,8 +71,14 @@ impl Solver for MipSolver {
             .iter()
             .map(|k| matches!(k, VarKind::Integer | VarKind::Binary))
             .collect();
-        let (mut config, resolved) = MipConfig::from_params(&self.options.params);
+        let (mut config, mut resolved) = MipConfig::from_params(&self.options.params);
         config.seed = self.options.seed;
+        if config.mir_auto {
+            // 変数の上下限の行がある問題(段取りと生産量など)だけ混合整数丸めの切除平面を足す
+            config.cuts.mir = has_var_bounds(&data, &integer);
+            let chosen = if config.cuts.mir { "on" } else { "off" };
+            resolved.push((MIR_CUTS, ParamValue::Enum(Cow::Borrowed(chosen))));
+        }
         let has_objective = !model.objective.levels.is_empty();
         // 元の向きの値:sense_sign · (最小化の向きの値)
         let original = |v: f64| data.sense_sign * v;

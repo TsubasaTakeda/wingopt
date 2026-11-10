@@ -6,7 +6,7 @@
 
 use wingopt_solver_lp::LpData;
 
-use crate::cover_cut::Cut;
+use crate::cuts::Cut;
 use crate::tolerance::{CLIQUE_ROW_LIMIT, CUT_VIOLATION, INTEGRALITY};
 
 /// 衝突グラフ。リテラル `2j` は `x_j = 1`、`2j + 1` は `x_j = 0`(`1 − x_j = 1`)。

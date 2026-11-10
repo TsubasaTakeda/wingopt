@@ -8,7 +8,7 @@
 use std::borrow::Cow;
 use std::sync::LazyLock;
 
-use crate::cuts::CutKinds;
+use crate::cuts::{CoverStyle, CutKinds};
 use wingopt_solver_api::{ParamKind, ParamSpec, ParamValue, ParamValues, Stability};
 use wingopt_solver_lp::LpConfig;
 
@@ -42,6 +42,10 @@ pub(crate) const EXACTLY_ONE: &str = "mip.exactly_one";
 pub(crate) const COVER_CUTS: &str = "mip.cover_cuts";
 /// 根でクリークの切除平面を足すか。
 pub(crate) const CLIQUE_CUTS: &str = "mip.clique_cuts";
+/// 被覆の切除平面で、被覆の外の変数を重みに応じた係数で持ち上げるか。
+pub(crate) const COVER_LIFTING: &str = "mip.cover_lifting";
+/// 根で混合整数丸めの切除平面を足すか。
+pub(crate) const MIR_CUTS: &str = "mip.mir_cuts";
 
 /// MIP エンジンが受け付ける全てのパラメータ:MIP の [`PARAMS`] と、LP 緩和に渡す LP のパラメータ(ADR 0021)。
 pub(crate) static ACCEPTED: LazyLock<Vec<ParamSpec>> = LazyLock::new(|| {
@@ -53,7 +57,7 @@ pub(crate) static ACCEPTED: LazyLock<Vec<ParamSpec>> = LazyLock::new(|| {
 });
 
 /// MIP エンジンのパラメータ。
-pub static PARAMS: [ParamSpec; 15] = [
+pub static PARAMS: [ParamSpec; 17] = [
     ParamSpec {
         id: NODE_SELECTION,
         kind: ParamKind::Enum {
@@ -184,11 +188,36 @@ pub static PARAMS: [ParamSpec; 15] = [
         stability: Stability::Experimental,
     },
     ParamSpec {
+        id: COVER_LIFTING,
+        kind: ParamKind::Feature,
+        default: ParamValue::Feature(true),
+        summary: "被覆の切除平面で、被覆の外の変数に、重みが被覆の重い方から h 個の和以上なら係数 h を付ける(持ち上げ)",
+        doc: "off なら被覆で最も重い変数以上に重いものだけを係数 1 で足す(広げた被覆、ベース)。on なら被覆の重みを重い順に
+          並べた部分和 μ_h で、μ_h ≤ 重み となる最大の h(被覆の大きさ − 1 まで)を係数にする。`mip.cover_cuts = off` では
+          効かない。",
+        since: "0.0.0",
+        stability: Stability::Experimental,
+    },
+    ParamSpec {
         id: CLIQUE_CUTS,
         kind: ParamKind::Feature,
         default: ParamValue::Feature(false),
         summary: "根で、両方を 1 にできない 0-1 のリテラルの組(衝突グラフ)からクリークの切除平面を足して LP 緩和を締める",
         doc: "off なら足さない(ベース)。on なら 2 変数の行と、高々 1 つしか 1 にできない行から衝突グラフを作り、根の LP\n          緩和の解で値の和が 1 を超えるクリークを貪欲に探して足す(グラフ彩色では Σ_{v∈K} x_vc ≤ y_c になる)。",
+        since: "0.0.0",
+        stability: Stability::Experimental,
+    },
+    ParamSpec {
+        id: MIR_CUTS,
+        kind: ParamKind::Enum {
+            choices: &["auto", "off", "on"],
+        },
+        default: ParamValue::Enum(Cow::Borrowed("auto")),
+        summary: "根で、行(か連続変数を消すように足し合わせた数本の行)から混合整数丸めの切除平面を足して LP 緩和を締める(auto では、連続変数を整数変数で抑える 2 変数の行がある問題だけ on)",
+        doc: "off なら足さない(ベース)。on なら連続変数を上下限か変数の上下限 x ≤ d + e y で置き換え、整数変数を近い方の
+          上下限から測り、δ で割って丸める。破られなければ、上下限から遠い連続変数を消すように 6 本まで行を足し合わせる。
+          ロットサイジングの (l, S) 不等式や流れの被覆の切除平面はこの形で出る。auto は変数の上下限の行(連続変数 1 つと
+          整数変数 1 つの行)があれば on、無ければ off を選ぶ(0-1 変数だけの問題では LP が重くなるだけだった)。",
         since: "0.0.0",
         stability: Stability::Experimental,
     },
@@ -280,8 +309,10 @@ pub(crate) struct MipConfig {
     pub(crate) pruning: Pruning,
     /// LP 緩和の解き方(`lp.*` のパラメータ。解き直しでは presolve を切る)。
     pub(crate) lp: LpConfig,
-    /// 根で足す切除平面の種類(`mip.cover_cuts`・`mip.clique_cuts`)。
+    /// 根で足す切除平面の種類(`mip.cover_cuts`・`mip.cover_lifting`・`mip.clique_cuts`・`mip.mir_cuts`)。
     pub(crate) cuts: CutKinds,
+    /// `mip.mir_cuts = auto`(解く問題に変数の上下限の行があるかで `cuts.mir` を決める。`solver.rs` で解決する)。
+    pub(crate) mir_auto: bool,
     /// 乱数の種(`SolveOptions::seed`。RINS の無作為な固定に使う。`from_params` では 0)。
     pub(crate) seed: u64,
 }
@@ -336,9 +367,17 @@ impl MipConfig {
                 },
                 lp,
                 cuts: CutKinds {
-                    cover: params.feature(COVER_CUTS).unwrap_or(false),
+                    cover: params.feature(COVER_CUTS).unwrap_or(false).then(|| {
+                        if params.feature(COVER_LIFTING).unwrap_or(true) {
+                            CoverStyle::Lifted
+                        } else {
+                            CoverStyle::Extended
+                        }
+                    }),
                     clique: params.feature(CLIQUE_CUTS).unwrap_or(false),
+                    mir: params.choice(MIR_CUTS) == Some("on"),
                 },
+                mir_auto: matches!(params.choice(MIR_CUTS), None | Some("auto")),
                 seed: 0,
             },
             resolved.into_iter().chain(lp_resolved).collect(),
