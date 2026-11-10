@@ -88,8 +88,8 @@ fn lot_sizing(items: usize, periods: usize, seed: u64) -> Model {
 }
 
 /// `mip.rins` を `rins` にして解き、(状態, 値, 限界, ノード数, 最終の値の暫定解が見つかったノード)を返す。
-/// 混合整数丸めの切除平面(`mip.mir_cuts` の auto はこの問題で on)は根で限界をほぼ閉じるので、RINS だけを
-/// 比べるために切る。
+/// 混合整数丸め(`mip.mir_cuts` の auto はこの問題で on)と在庫の経路(`mip.path_cuts`)の切除平面は根で限界を
+/// ほぼ閉じるので、RINS だけを比べるために切る。
 fn solve(m: &Model, rins: bool, limit: Duration) -> (Status, f64, Option<f64>, u64, u64) {
     let raw = BTreeMap::from([
         ("mip.rins".to_owned(), ParamValue::Feature(rins)),
@@ -97,6 +97,7 @@ fn solve(m: &Model, rins: bool, limit: Duration) -> (Status, f64, Option<f64>, u
             "mip.mir_cuts".to_owned(),
             ParamValue::Enum("off".to_owned().into()),
         ),
+        ("mip.path_cuts".to_owned(), ParamValue::Feature(false)),
     ]);
     let params = ParamRegistry::new(MipFactory.params())
         .unwrap()

@@ -44,6 +44,8 @@ pub(crate) const COVER_CUTS: &str = "mip.cover_cuts";
 pub(crate) const CLIQUE_CUTS: &str = "mip.clique_cuts";
 /// 被覆の切除平面で、被覆の外の変数を重みに応じた係数で持ち上げるか。
 pub(crate) const COVER_LIFTING: &str = "mip.cover_lifting";
+/// 根で在庫の経路の切除平面((l, S) 不等式)を足すか。
+pub(crate) const PATH_CUTS: &str = "mip.path_cuts";
 /// 根で混合整数丸めの切除平面を足すか。
 pub(crate) const MIR_CUTS: &str = "mip.mir_cuts";
 
@@ -57,7 +59,7 @@ pub(crate) static ACCEPTED: LazyLock<Vec<ParamSpec>> = LazyLock::new(|| {
 });
 
 /// MIP エンジンのパラメータ。
-pub static PARAMS: [ParamSpec; 17] = [
+pub static PARAMS: [ParamSpec; 18] = [
     ParamSpec {
         id: NODE_SELECTION,
         kind: ParamKind::Enum {
@@ -183,7 +185,7 @@ pub static PARAMS: [ParamSpec; 17] = [
         kind: ParamKind::Feature,
         default: ParamValue::Feature(false),
         summary: "根で、0-1 変数だけの行から被覆の切除平面(被覆 C の全ては 1 にできない)を足して LP 緩和を締める",
-        doc: "off なら切除平面を足さない(ベース)。on なら根の LP 緩和の解で破られる被覆の切除平面を行として足し、前の\n          基底から解き直すことを 10 回まで繰り返す(緩和の値の伸びが小さくなれば止める)。足した行は全てのノードで使う。",
+        doc: "off なら切除平面を足さない(ベース)。on なら根の LP 緩和の解で破られる被覆の切除平面を行として足し、前の\n          基底から解き直すことを 30 回まで繰り返す(緩和の値の伸びが小さくなれば止める)。足した行は全てのノードで使う。",
         since: "0.0.0",
         stability: Stability::Experimental,
     },
@@ -213,11 +215,23 @@ pub static PARAMS: [ParamSpec; 17] = [
             choices: &["auto", "off", "on"],
         },
         default: ParamValue::Enum(Cow::Borrowed("auto")),
-        summary: "根で、行(か連続変数を消すように足し合わせた数本の行)から混合整数丸めの切除平面を足して LP 緩和を締める(auto では、連続変数を整数変数で抑える 2 変数の行がある問題だけ on)",
+        summary: "根で、行(か連続変数を消すように足し合わせた数本の行)から混合整数丸めの切除平面を足して LP 緩和を締める(auto では、連続変数を整数変数で抑える 2 変数の行があり、在庫の経路が無い問題だけ on)",
         doc: "off なら足さない(ベース)。on なら連続変数を上下限か変数の上下限 x ≤ d + e y で置き換え、整数変数を近い方の
           上下限から測り、δ で割って丸める。破られなければ、上下限から遠い連続変数を消すように 6 本まで行を足し合わせる。
           ロットサイジングの (l, S) 不等式や流れの被覆の切除平面はこの形で出る。auto は変数の上下限の行(連続変数 1 つと
-          整数変数 1 つの行)があれば on、無ければ off を選ぶ(0-1 変数だけの問題では LP が重くなるだけだった)。",
+          整数変数 1 つの行)があり、`mip.path_cuts` の在庫の経路が無ければ on を選ぶ(0-1 変数だけの問題では LP が重く
+          なるだけで、在庫の経路があれば (l, S) 不等式の方が強かった)。",
+        since: "0.0.0",
+        stability: Stability::Experimental,
+    },
+    ParamSpec {
+        id: PATH_CUTS,
+        kind: ParamKind::Feature,
+        default: ParamValue::Feature(true),
+        summary: "根で、在庫の行の経路(ロットサイジングなど)から (l, S) 不等式を足して LP 緩和を締める(経路が無い問題では何もしない)",
+        doc: "off なら足さない(ベース)。on なら在庫の行 s_{t−1} + x_t − s_t = d_t(x_t ≤ M y_t)が在庫の変数でつながった
+          経路を根で見つけ、期 l ごとに Σ_{t∈S} x_t ≤ Σ_{t∈S} d_{tl} y_t + s_l が最も破られる S(x*_t > d_{tl} y*_t の期)
+          を足す。d_{tl} は t〜l 期の需要の和。",
         since: "0.0.0",
         stability: Stability::Experimental,
     },
@@ -376,6 +390,7 @@ impl MipConfig {
                     }),
                     clique: params.feature(CLIQUE_CUTS).unwrap_or(false),
                     mir: params.choice(MIR_CUTS) == Some("on"),
+                    path: params.feature(PATH_CUTS).unwrap_or(true),
                 },
                 mir_auto: matches!(params.choice(MIR_CUTS), None | Some("auto")),
                 seed: 0,

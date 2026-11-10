@@ -6,10 +6,10 @@
 use std::collections::BTreeMap;
 
 use crate::cuts::Cut;
-use crate::mir_cut::VarBound;
 use crate::tolerance::{
     MIR_DELTAS, MIR_MAX_DYNAMISM, MIR_MAX_FRAC, MIR_MIN_EFFICACY, MIR_MIN_FRAC, MIR_SAFETY,
 };
+use crate::var_bound::VarBound;
 
 /// 丸めに使う根の状態:整数変数か、LP 緩和の解、上下限、変数の上下限。
 pub(crate) struct Point<'a> {
@@ -309,7 +309,7 @@ mod tests {
     use std::collections::BTreeMap;
 
     use super::{Point, round};
-    use crate::mir_cut::VarBound;
+    use crate::var_bound::VarBound;
 
     #[test]
     fn single_node_flow_gives_the_flow_cover_inequality() {

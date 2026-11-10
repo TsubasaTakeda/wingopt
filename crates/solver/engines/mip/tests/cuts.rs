@@ -1,5 +1,6 @@
 //! 根の切除平面の効果テスト:被覆の切除平面(`mip.cover_cuts`、持ち上げ `mip.cover_lifting`)でナップサックが、
-//! クリークの切除平面(`mip.clique_cuts`)でグラフ彩色が、混合整数丸めの切除平面(`mip.mir_cuts`)でロットサイジングが、
+//! クリークの切除平面(`mip.clique_cuts`)でグラフ彩色が、混合整数丸め(`mip.mir_cuts`)と在庫の経路(`mip.path_cuts`)の
+//! 切除平面でロットサイジングが、
 //! 最適値を変えずに少ないノードで解けることを確かめる。関連:`src/cuts.rs`、`src/cover_cut.rs`・`src/clique_cut.rs`・
 //! `src/mir_round.rs`(選び方・丸めの単体テスト)。
 
@@ -124,6 +125,43 @@ fn lot_sizing(demand: &[f64], setup: f64, hold: f64) -> Model {
     m
 }
 
+/// 施設配置:開く費用のある 2 つの施設 `y_i` から、需要 12 を `x_i ≤ 10 y_i` で満たす(在庫の経路は無い)。
+fn facility() -> Model {
+    let mut m = Model::default();
+    let rows = m.groups.push("g").unwrap();
+    let open: Vec<VarId> = (0..2)
+        .map(|_| m.vars.push(VarKind::Binary, 0.0, 1.0).unwrap())
+        .collect();
+    let ship: Vec<VarId> = (0..2)
+        .map(|_| m.vars.push(VarKind::Continuous, 0.0, 10.0).unwrap())
+        .collect();
+    for (&x, &y) in ship.iter().zip(&open) {
+        m.linear
+            .push(rows, [(x, 1.0), (y, -10.0)], 0.0, f64::NEG_INFINITY, 0.0)
+            .unwrap();
+    }
+    m.linear
+        .push(
+            rows,
+            [(ship[0], 1.0), (ship[1], 1.0)],
+            0.0,
+            12.0,
+            f64::INFINITY,
+        )
+        .unwrap();
+    let obj = [
+        (open[0], 30.0),
+        (open[1], 40.0),
+        (ship[0], 2.0),
+        (ship[1], 1.0),
+    ];
+    m.objective.terms.push("cost", obj, 0.0).unwrap();
+    m.objective.levels.push(ObjectiveLevel {
+        weights: vec![(TermId(0), 1.0)],
+    });
+    m
+}
+
 /// 切除平面の設定 `cuts`(`(パラメータ, on/off)` の組)で(分枝変数は添字最小、ヒューリスティックなしで分枝だけを
 /// 比べる)解き、(最適値, ノード数) を返す。
 fn solve_with(m: &Model, cuts: &[(&str, bool)]) -> (f64, u64) {
@@ -221,10 +259,23 @@ fn mir_cuts_close_lot_sizing_at_the_root() {
     // 混合整数丸め((l, S) 不等式)で、根の限界が上がりノードが減る
     let demand = [40.0, 10.0, 70.0, 20.0, 5.0, 60.0, 30.0, 15.0];
     let m = lot_sizing(&demand, 100.0, 1.0);
-    let off = solve(&m, "mip.mir_cuts", false);
-    let on = solve(&m, "mip.mir_cuts", true);
+    // 在庫の経路の切除平面(既定 on)も同じ問題を締めるので、混合整数丸めだけを比べるために切る
+    let off = solve_with(&m, &[("mip.mir_cuts", false), ("mip.path_cuts", false)]);
+    let on = solve_with(&m, &[("mip.mir_cuts", true), ("mip.path_cuts", false)]);
     assert!((off.0 - on.0).abs() < 1e-6, "{off:?} {on:?}");
     assert!(on.1 < off.1, "{off:?} {on:?}");
+}
+
+#[test]
+fn path_cuts_close_lot_sizing_at_the_root() {
+    // 在庫の経路の (l, S) 不等式は単品目のロットサイジングの凸包を与えるので、根の 1 ノードで終わる
+    let demand = [40.0, 10.0, 70.0, 20.0, 5.0, 60.0, 30.0, 15.0];
+    let m = lot_sizing(&demand, 100.0, 1.0);
+    let off = solve_with(&m, &[("mip.path_cuts", false), ("mip.mir_cuts", false)]);
+    let on = solve_with(&m, &[("mip.path_cuts", true), ("mip.mir_cuts", false)]);
+    assert!((off.0 - on.0).abs() < 1e-6, "{off:?} {on:?}");
+    assert_eq!(on.1, 1, "{off:?} {on:?}");
+    assert!(off.1 > 1, "{off:?} {on:?}");
 }
 
 #[test]
@@ -247,8 +298,9 @@ fn cover_lifting_reduces_nodes_on_a_knapsack() {
 }
 
 #[test]
-fn mir_cuts_auto_turns_on_only_with_variable_bounds() {
-    // 既定の auto:段取りと生産量の行 x_t ≤ M y_t があるロットサイジングでは on、0-1 変数だけのナップサックでは off
+fn mir_cuts_auto_turns_on_with_variable_bounds_and_no_stock_path() {
+    // 既定の auto:変数の上下限 x ≤ M y があり在庫の経路が無い施設配置では on、在庫の経路があるロットサイジング
+    // ((l, S) 不等式の方が強い)と、0-1 変数だけのナップサックでは off
     let resolved = |m: &Model| {
         let out = MipFactory.create(SolveOptions::default()).unwrap().solve(
             m,
@@ -261,7 +313,8 @@ fn mir_cuts_auto_turns_on_only_with_variable_bounds() {
             .map(|(_, v)| v.to_string())
     };
     let lots = lot_sizing(&[40.0, 10.0, 70.0], 100.0, 1.0);
-    assert_eq!(resolved(&lots).as_deref(), Some("on"));
+    assert_eq!(resolved(&lots).as_deref(), Some("off"));
+    assert_eq!(resolved(&facility()).as_deref(), Some("on"));
     let items = knapsack(&[3.0, 5.0, 4.0], &[4.0, 6.0, 5.0], 8.0);
     assert_eq!(resolved(&items).as_deref(), Some("off"));
 }

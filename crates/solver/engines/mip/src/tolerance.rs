@@ -72,8 +72,8 @@ pub(crate) const DIVE_INTERVAL_FIRST: u64 = 10;
 /// 切除平面とみなす破れの量(係数が ±1 の行なので絶対値)。
 pub(crate) const CUT_VIOLATION: f64 = 1e-4;
 
-/// 根で切除平面を足しては解き直す回数の上限。
-pub(crate) const CUT_ROUNDS: usize = 10;
+/// 根で切除平面を足しては解き直す回数の上限(在庫の経路の切除平面は、ロットサイジング 10 × 20 で 18 回ほど伸び続けた)。
+pub(crate) const CUT_ROUNDS: usize = 30;
 
 /// 1 回に足す切除平面の数の上限。
 pub(crate) const CUTS_PER_ROUND: usize = 200;
@@ -109,6 +109,9 @@ pub(crate) const MIR_MIN_EFFICACY: f64 = 1e-4;
 
 /// 混合整数丸めの小さな量の判定と、右辺を緩める幅(`1 + |右辺|` に掛ける)。
 pub(crate) const MIR_SAFETY: f64 = 1e-9;
+
+/// 在庫の経路の切除平面とみなす破れの量(`1 + 1〜l 期の需要の和` に掛ける)。
+pub(crate) const PATH_VIOLATION: f64 = 1e-6;
 
 /// 根の切除平面を最後に残す、左辺と右辺の差の上限(これより余裕のある切除平面は捨てる)。
 pub(crate) const CUT_TIGHT: f64 = 1e-6;

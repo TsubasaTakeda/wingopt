@@ -70,7 +70,8 @@ pub(crate) fn relax_node(
     solve_node(relaxation, &tools.config, warm, stop, deadline)
 }
 
-/// 切除平面の種類(`mip.cover_cuts` など)が 1 つでも on なら根で切除平面を足し、行を足した LP を返す(根の基底も合わせる)。off なら `None`。
+/// 切除平面の種類(`mip.cover_cuts` など)のどれかが使えるなら根で切除平面を足し、行を足した LP を返す(根の基底も合わせる)。
+/// 使える種類が無ければ(経路の無い問題の `mip.path_cuts` だけなど)`None`。
 pub(crate) fn add_root_cuts(
     data: &LpData,
     integer: &[bool],
@@ -91,7 +92,7 @@ pub(crate) fn add_root_cuts(
         &config,
         options.cuts,
         limits,
-    );
+    )?;
     result.iterations += cut.iterations;
     root.basis = cut.basis.map(Rc::new);
     Some(cut.data)

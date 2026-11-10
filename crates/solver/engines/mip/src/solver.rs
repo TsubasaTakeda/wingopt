@@ -15,8 +15,9 @@ use wingopt_solver_api::{
 use wingopt_solver_lp::LpData;
 
 use crate::branch::{End, Limits, Search, search};
-use crate::mir_cut::has_var_bounds;
 use crate::params::{ACCEPTED, MIR_CUTS, MipConfig};
+use crate::path_cut::PathSeparator;
+use crate::var_bound::has_var_bounds;
 
 /// MIP エンジンのファクトリ。
 #[derive(Debug, Clone, Copy, Default)]
@@ -74,8 +75,10 @@ impl Solver for MipSolver {
         let (mut config, mut resolved) = MipConfig::from_params(&self.options.params);
         config.seed = self.options.seed;
         if config.mir_auto {
-            // 変数の上下限の行がある問題(段取りと生産量など)だけ混合整数丸めの切除平面を足す
-            config.cuts.mir = has_var_bounds(&data, &integer);
+            // 変数の上下限の行がある問題(段取りと生産量など)だけ混合整数丸めの切除平面を足す。在庫の経路があれば
+            // (l, S) 不等式(`mip.path_cuts`)の方が強く、密な行で LP を重くするだけなので足さない
+            let paths = config.cuts.path && !PathSeparator::new(&data, &integer).is_empty();
+            config.cuts.mir = !paths && has_var_bounds(&data, &integer);
             let chosen = if config.cuts.mir { "on" } else { "off" };
             resolved.push((MIR_CUTS, ParamValue::Enum(Cow::Borrowed(chosen))));
         }

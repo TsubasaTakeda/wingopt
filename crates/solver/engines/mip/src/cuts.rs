@@ -1,5 +1,5 @@
 //! 根の切除平面([`root_cuts`]):根の LP 緩和を解き、破られる切除平面(被覆 `cover_cut.rs`、クリーク
-//! `clique_cut.rs`、混合整数丸め `mir_cut.rs`)を行として足して、前の基底から解き直すことを繰り返す。足した行は
+//! `clique_cut.rs`、混合整数丸め `mir_cut.rs`、在庫の経路 `path_cut.rs`)を行として足して、前の基底から解き直すことを繰り返す。足した行は
 //! 全てのノードで使う(整数の点を切らない)。説明は `docs/book/src/techniques/mip/cuts.md`。
 //! 関連:`node_steps.rs`(探索の前に呼ぶ)。
 
@@ -13,6 +13,7 @@ use wingopt_solver_lp::{LpBasis, LpConfig, LpData, LpStatus, solve_lp_from};
 use crate::clique_cut::ConflictGraph;
 use crate::cover_cut;
 use crate::mir_cut::MirSeparator;
+use crate::path_cut::PathSeparator;
 use crate::tolerance::{CUT_MIN_GAIN, CUT_ROUNDS, CUT_TIGHT, CUTS_PER_ROUND};
 
 /// 切除平面 `Σ a_j x_j ≤ rhs`。
@@ -41,6 +42,8 @@ pub(crate) struct CutKinds {
     pub(crate) clique: bool,
     /// 混合整数丸めの切除平面(`mip.mir_cuts`)。
     pub(crate) mir: bool,
+    /// 在庫の経路の切除平面(`mip.path_cuts`)。
+    pub(crate) path: bool,
 }
 
 impl CutKinds {
@@ -49,15 +52,16 @@ impl CutKinds {
         cover: None,
         clique: false,
         mir: false,
+        path: false,
     };
 
     /// どれか 1 つでも足すか。
     pub(crate) fn any(self) -> bool {
-        self.cover.is_some() || self.clique || self.mir
+        self.cover.is_some() || self.clique || self.mir || self.path
     }
 }
 
-/// 根の切除平面の結果:行を足した LP、最後の LP 緩和の最適基底、LP の反復回数。
+/// 根の切除平面の結果(足せる種類が 1 つも無ければ `root_cuts` は `None`):行を足した LP、最後の LP 緩和の最適基底、LP の反復回数。
 pub(crate) struct RootCuts {
     pub(crate) data: LpData,
     pub(crate) basis: Option<LpBasis>,
@@ -73,24 +77,32 @@ pub(crate) fn root_cuts(
     config: &LpConfig,
     kinds: CutKinds,
     (stop, deadline): (&StopToken, Option<Instant>),
-) -> RootCuts {
+) -> Option<RootCuts> {
+    let binary = |j: usize| integer[j] && lower[j] >= 0.0 && upper[j] <= 1.0;
+    let graph = kinds.clique.then(|| ConflictGraph::new(&data, binary));
+    let mir = kinds.mir.then(|| MirSeparator::new(&data, integer));
+    let paths = kinds
+        .path
+        .then(|| PathSeparator::new(&data, integer))
+        .filter(|p| !p.is_empty());
+    // 足せる種類が無ければ根の LP も解かない(解いた基底を渡すと探索の LP の道筋が変わる)
+    if kinds.cover.is_none() && graph.is_none() && mir.is_none() && paths.is_none() {
+        return None;
+    }
     let mut relax = data.clone();
     relax.lower.copy_from_slice(lower);
     relax.upper.copy_from_slice(upper);
-    let binary = |j: usize| integer[j] && lower[j] >= 0.0 && upper[j] <= 1.0;
     let lp = solve_lp_from(&relax, config, None, stop, deadline, |_, _| {});
     let mut iterations = lp.iterations;
     if !optimal(&lp.status) {
-        return RootCuts {
+        return Some(RootCuts {
             data,
             basis: None,
             iterations,
-        };
+        });
     }
     let (mut x, mut basis) = (lp.x, lp.basis);
     let mut value = objective(&relax, &x);
-    let graph = kinds.clique.then(|| ConflictGraph::new(&data, binary));
-    let mir = kinds.mir.then(|| MirSeparator::new(&data, integer));
     let base = data.clone();
     let mut added: Vec<Cut> = Vec::new();
     let mut seen: HashSet<Vec<(usize, u64)>> = HashSet::new();
@@ -102,9 +114,12 @@ pub(crate) fn root_cuts(
         let mirs = mir
             .as_ref()
             .map(|m| m.separate(&data, integer, &x, (lower, upper)));
-        let mut cuts: Vec<Cut> = covers
+        let path_cuts = paths.as_ref().map(|p| p.separate(&x));
+        // 1 回の上限(`CUTS_PER_ROUND`)で切るときは前から残す:構造から厳密に探す種類(在庫の経路)を先に置く
+        let mut cuts: Vec<Cut> = path_cuts
             .into_iter()
             .flatten()
+            .chain(covers.into_iter().flatten())
             .chain(cliques.into_iter().flatten())
             .chain(mirs.into_iter().flatten())
             .filter(|c| seen.insert(signature(c)))
@@ -146,11 +161,11 @@ pub(crate) fn root_cuts(
         // 行が変わったので基底は使えない(探索の根で解き直す)
         basis = None;
     }
-    RootCuts {
+    Some(RootCuts {
         data,
         basis,
         iterations,
-    }
+    })
 }
 
 fn optimal(status: &LpStatus) -> bool {

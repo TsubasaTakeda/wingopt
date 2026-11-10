@@ -21,6 +21,7 @@ mod node;
 mod node_steps;
 mod one_opt;
 mod params;
+mod path_cut;
 mod propagate;
 mod pseudocost;
 mod relax;
@@ -29,6 +30,7 @@ mod rng;
 mod select;
 mod solver;
 mod tolerance;
+mod var_bound;
 
 pub use params::PARAMS;
 pub use solver::MipFactory;
