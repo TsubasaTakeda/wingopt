@@ -216,11 +216,6 @@ fn dual_feasible(sf: &StandardForm, start: &Start) -> bool {
     })
 }
 
-/// 枢軸行 `α_r· = (B⁻¹)_r A`(全変数について。基底変数は 0、位置 `r` の基底変数は 1)。
-fn pivot_row(sf: &StandardForm, basis: &Basis, r: usize) -> Vec<f64> {
-    sf.row_combination(&basis.inverse_row(r))
-}
-
 /// 非基底変数の初期状態と値:下限が有限なら下限、なければ上限、どちらも無ければ 0(自由)。
 fn initial_nonbasic(lb: f64, ub: f64) -> (VarState, f64) {
     if lb.is_finite() {

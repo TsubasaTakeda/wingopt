@@ -10,8 +10,8 @@ use wingopt_solver_api::{ParamKind, ParamValue, ParamValues};
 use super::{
     ALGORITHM, IPM_LINEAR_SOLVER, IPM_METHOD, IPM_STARTING_POINT, IPM_UPPER_BOUNDS, PARAMS,
     PRESOLVE, PRESOLVE_FORCING_ROWS, PRESOLVE_PARALLEL_ROWS, PRESOLVE_REDUNDANT_ROWS, SCALING,
-    SIMPLEX_DUAL_PERTURBATION, SIMPLEX_DUAL_PRICING, SIMPLEX_DUAL_RATIO, SIMPLEX_FACTORIZATION,
-    SIMPLEX_METHOD, SIMPLEX_PRICING, SIMPLEX_REDUCED_COSTS,
+    SIMPLEX_CANDIDATE_LIST, SIMPLEX_DUAL_PERTURBATION, SIMPLEX_DUAL_PRICING, SIMPLEX_DUAL_RATIO,
+    SIMPLEX_FACTORIZATION, SIMPLEX_METHOD, SIMPLEX_PRICING, SIMPLEX_REDUCED_COSTS,
 };
 use crate::ipm::{LinearSolver, Method as IpmMethod, StartingPoint, UpperBounds};
 use crate::prepare::Scaling;
@@ -26,6 +26,8 @@ pub struct SimplexOptions {
     pub primal_if_zero_cost: bool,
     /// 入る変数の選び方(主単体法)。
     pub pricing: Pricing,
+    /// 入る変数の候補の一覧を持つか(主単体法の dantzig・devex。`None` なら行の密さで決める)。
+    pub candidate_list: Option<bool>,
     /// 出る変数の選び方(双対単体法)。
     pub dual_pricing: DualPricing,
     /// 比の検定(双対単体法)。
@@ -97,6 +99,31 @@ impl Default for LpConfig {
     }
 }
 
+/// 被約費用の求め方。双対単体法は毎反復で枢軸行を作るので更新が安い。主単体法の部分 pricing・bland は一部の列しか
+/// 調べないので計算し直す。dantzig・devex の auto は、候補の一覧を使うかで解くときに決める(LP-14)。
+fn reduced_costs(
+    params: &ParamValues,
+    (method, pricing): (SimplexMethod, Pricing),
+    resolve: &mut impl FnMut(&'static str, &'static str) -> &'static str,
+) -> ReducedCosts {
+    let auto = matches!(params.choice(SIMPLEX_REDUCED_COSTS), Some("auto") | None);
+    if auto
+        && method == SimplexMethod::Primal
+        && matches!(pricing, Pricing::Dantzig | Pricing::Devex)
+    {
+        return ReducedCosts::Auto;
+    }
+    let default = if method == SimplexMethod::Dual {
+        "update"
+    } else {
+        "recompute"
+    };
+    match resolve(SIMPLEX_REDUCED_COSTS, default) {
+        "update" => ReducedCosts::Update,
+        _ => ReducedCosts::Recompute,
+    }
+}
+
 impl LpConfig {
     /// 検証済みのパラメータから設定を作り、`auto` をエンジンが選んだ値に置き換えた組を返す。
     #[must_use]
@@ -137,16 +164,22 @@ impl LpConfig {
                 "primal" => SimplexMethod::Primal,
                 _ => SimplexMethod::Dual,
             };
+            // auto は just lp-compare の実測で決める(docs/book/src/techniques/lp/simplex.md の比較表)
+            let pricing = match resolve(SIMPLEX_PRICING, "devex") {
+                "bland" => Pricing::Bland,
+                "dantzig" => Pricing::Dantzig,
+                "devex" => Pricing::Devex,
+                _ => Pricing::Partial,
+            };
             LpAlgorithm::Simplex(SimplexOptions {
                 method,
                 // auto の双対単体法は、費用が全て 0 の LP では主単体法にする(双対の目的が動かず、進めない)
                 primal_if_zero_cost: method_auto,
-                // auto は just lp-compare の実測で決める(docs/book/src/techniques/lp/simplex.md の比較表)
-                pricing: match resolve(SIMPLEX_PRICING, "partial") {
-                    "bland" => Pricing::Bland,
-                    "dantzig" => Pricing::Dantzig,
-                    "devex" => Pricing::Devex,
-                    _ => Pricing::Partial,
+                pricing,
+                candidate_list: match params.choice(SIMPLEX_CANDIDATE_LIST) {
+                    Some("on") => Some(true),
+                    Some("off") => Some(false),
+                    _ => None,
                 },
                 dual_pricing: match resolve(SIMPLEX_DUAL_PRICING, "steepest_edge") {
                     "largest_infeasibility" => DualPricing::LargestInfeasibility,
@@ -163,18 +196,7 @@ impl LpConfig {
                     "dense_inverse" => Factorization::DenseInverse,
                     _ => Factorization::Lu,
                 },
-                // 双対単体法は毎反復で枢軸行を作るので更新が安い。主単体法は部分 pricing の利点を消すので計算し直す
-                reduced_costs: match resolve(
-                    SIMPLEX_REDUCED_COSTS,
-                    if method == SimplexMethod::Dual {
-                        "update"
-                    } else {
-                        "recompute"
-                    },
-                ) {
-                    "update" => ReducedCosts::Update,
-                    _ => ReducedCosts::Recompute,
-                },
+                reduced_costs: reduced_costs(params, (method, pricing), &mut resolve),
             })
         };
         let scaling = match resolve(SCALING, "geometric") {

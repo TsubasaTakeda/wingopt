@@ -27,6 +27,8 @@ pub(crate) const SIMPLEX_DUAL_RATIO: &str = "lp.simplex.dual_ratio";
 pub(crate) const SIMPLEX_DUAL_PERTURBATION: &str = "lp.simplex.dual_perturbation";
 /// 単体法の基底の持ち方。
 pub(crate) const SIMPLEX_FACTORIZATION: &str = "lp.simplex.factorization";
+/// 主単体法で、入る変数の候補の一覧を持つか(dantzig・devex)。
+pub(crate) const SIMPLEX_CANDIDATE_LIST: &str = "lp.simplex.candidate_list";
 /// 単体法の被約費用の求め方。
 pub(crate) const SIMPLEX_REDUCED_COSTS: &str = "lp.simplex.reduced_costs";
 /// 内点法の方式の選択。
@@ -85,7 +87,7 @@ const fn feature(
 }
 
 /// LP エンジンのパラメータ。
-pub static PARAMS: [ParamSpec; 17] = [
+pub static PARAMS: [ParamSpec; 18] = [
     choice(
         ALGORITHM,
         &["auto", "simplex", "ipm"],
@@ -129,7 +131,7 @@ pub static PARAMS: [ParamSpec; 17] = [
     choice(
         SIMPLEX_PRICING,
         &["auto", "bland", "dantzig", "partial", "devex"],
-        "単体法の入る変数の選び方(auto は partial)",
+        "単体法の入る変数の選び方(auto は devex)",
         "bland は添字最小(ベース、巡回しない)、dantzig は被約費用が最大、partial は列を区間に分けて区間ごとに dantzig、\
          devex は辺の長さの近似で正規化した被約費用が最大。どれも退化が続くと一時的に bland。",
     ),
@@ -147,6 +149,15 @@ pub static PARAMS: [ParamSpec; 17] = [
         "textbook は双対の歩幅が最小の折れ点で止める(ベース)、harris は比に許容の幅を足した上限の内で枢軸が最大の\
          変数を選ぶ(小さすぎる枢軸を避ける)、bound_flipping は双対の目的の傾きが正の間は折れ点を越え、越えた変数\
          (両側に上下限のあるもの)を反対の上下限へ移す(長い歩幅)。",
+    ),
+    choice(
+        SIMPLEX_CANDIDATE_LIST,
+        &["auto", "off", "on"],
+        "主単体法の dantzig・devex で、改善する変数を区間ごとに集めた上位の候補を一覧に残し、次の数反復は一覧の中から選ぶ\
+         (auto は行の平均の非ゼロが 32 以上なら on)",
+        "off なら毎反復で全ての列を調べる(ベース)。on なら、前回の続きの区間から改善する変数を 32 個以上集めて上位 32 個を\
+         一覧に残し、一覧が空になるか 16 反復たつまでは一覧の変数だけを今の被約費用と重みで比べ直して選ぶ。被約費用は\
+         一覧なら計算し直し、無ければ更新する(lp.simplex.reduced_costs が auto のとき)。partial・bland では使わない。",
     ),
     feature(
         SIMPLEX_DUAL_PERTURBATION,

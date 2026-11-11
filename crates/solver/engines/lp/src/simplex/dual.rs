@@ -54,7 +54,7 @@ pub(super) fn solve(
     let (mut iterations, mut degenerate) = (0u64, 0u32);
     on_phase("simplex.dual", 0);
     let mut weights = DualWeights::new(options.dual_pricing, &basis, edge_weights);
-    let mut reduced = Reduced::new(options.reduced_costs, n_all);
+    let mut reduced = Reduced::new(options.reduced_costs.resolve(false), n_all, false);
     let mut row = PivotRow::new(n_all);
     let (mut rho, mut alpha, mut moved) = (
         SparseVector::new(sf.rows),
@@ -72,7 +72,7 @@ pub(super) fn solve(
         // 退化が続いたら、1 度だけ費用を摂動して同点を崩す(被約費用は計算し直す)。それでも続けば Bland の規則
         if options.dual_perturbation && !perturbed && degenerate > DEGENERATE_BEFORE_BLAND {
             perturbation::perturb(sf, &state, &mut cost);
-            reduced = Reduced::new(options.reduced_costs, n_all);
+            reduced = Reduced::new(options.reduced_costs.resolve(false), n_all, false);
             on_phase("simplex.dual.perturbed", iterations);
             (perturbed, degenerate) = (true, 0);
         }

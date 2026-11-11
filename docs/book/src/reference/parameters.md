@@ -14,9 +14,10 @@
 | `lp.ipm.linear_solver` | enum | `auto` | `auto \| dense \| sparse` | experimental | 0.0.0 | 内点法の正規方程式の解き方(auto は sparse) |
 | `lp.ipm.upper_bounds` | enum | `auto` | `auto \| rows \| implicit` | experimental | 0.0.0 | 主双対内点法の、両側に上下限のある変数の上限の扱い(auto は implicit) |
 | `lp.simplex.method` | enum | `auto` | `auto \| primal \| dual` | experimental | 0.0.0 | 単体法の種類(auto は dual。費用が全て 0 の LP では primal) |
-| `lp.simplex.pricing` | enum | `auto` | `auto \| bland \| dantzig \| partial \| devex` | experimental | 0.0.0 | 単体法の入る変数の選び方(auto は partial) |
+| `lp.simplex.pricing` | enum | `auto` | `auto \| bland \| dantzig \| partial \| devex` | experimental | 0.0.0 | 単体法の入る変数の選び方(auto は devex) |
 | `lp.simplex.dual_pricing` | enum | `auto` | `auto \| largest_infeasibility \| steepest_edge` | experimental | 0.0.0 | 双対単体法の出る変数の選び方(auto は steepest_edge) |
 | `lp.simplex.dual_ratio` | enum | `auto` | `auto \| textbook \| harris \| bound_flipping` | experimental | 0.0.0 | 双対単体法の比の検定(auto は textbook) |
+| `lp.simplex.candidate_list` | enum | `auto` | `auto \| off \| on` | experimental | 0.0.0 | 主単体法の dantzig・devex で、改善する変数を区間ごとに集めた上位の候補を一覧に残し、次の数反復は一覧の中から選ぶ(auto は行の平均の非ゼロが 32 以上なら on) |
 | `lp.simplex.dual_perturbation` | feature | `on` | `on \| off` | experimental | 0.0.0 | 双対単体法で退化した枢軸が続いたら、費用を摂動して同点を崩す(off は Bland の規則に切り替える) |
 | `lp.simplex.factorization` | enum | `auto` | `auto \| dense_inverse \| lu` | experimental | 0.0.0 | 単体法の基底の持ち方(auto は lu) |
 | `lp.simplex.reduced_costs` | enum | `auto` | `auto \| recompute \| update` | experimental | 0.0.0 | 単体法の被約費用の求め方(auto は主単体法なら recompute、双対単体法なら update) |
@@ -57,9 +58,10 @@
 | `lp.ipm.linear_solver` | enum | `auto` | `auto \| dense \| sparse` | experimental | 0.0.0 | 内点法の正規方程式の解き方(auto は sparse) |
 | `lp.ipm.upper_bounds` | enum | `auto` | `auto \| rows \| implicit` | experimental | 0.0.0 | 主双対内点法の、両側に上下限のある変数の上限の扱い(auto は implicit) |
 | `lp.simplex.method` | enum | `auto` | `auto \| primal \| dual` | experimental | 0.0.0 | 単体法の種類(auto は dual。費用が全て 0 の LP では primal) |
-| `lp.simplex.pricing` | enum | `auto` | `auto \| bland \| dantzig \| partial \| devex` | experimental | 0.0.0 | 単体法の入る変数の選び方(auto は partial) |
+| `lp.simplex.pricing` | enum | `auto` | `auto \| bland \| dantzig \| partial \| devex` | experimental | 0.0.0 | 単体法の入る変数の選び方(auto は devex) |
 | `lp.simplex.dual_pricing` | enum | `auto` | `auto \| largest_infeasibility \| steepest_edge` | experimental | 0.0.0 | 双対単体法の出る変数の選び方(auto は steepest_edge) |
 | `lp.simplex.dual_ratio` | enum | `auto` | `auto \| textbook \| harris \| bound_flipping` | experimental | 0.0.0 | 双対単体法の比の検定(auto は textbook) |
+| `lp.simplex.candidate_list` | enum | `auto` | `auto \| off \| on` | experimental | 0.0.0 | 主単体法の dantzig・devex で、改善する変数を区間ごとに集めた上位の候補を一覧に残し、次の数反復は一覧の中から選ぶ(auto は行の平均の非ゼロが 32 以上なら on) |
 | `lp.simplex.dual_perturbation` | feature | `on` | `on \| off` | experimental | 0.0.0 | 双対単体法で退化した枢軸が続いたら、費用を摂動して同点を崩す(off は Bland の規則に切り替える) |
 | `lp.simplex.factorization` | enum | `auto` | `auto \| dense_inverse \| lu` | experimental | 0.0.0 | 単体法の基底の持ち方(auto は lu) |
 | `lp.simplex.reduced_costs` | enum | `auto` | `auto \| recompute \| update` | experimental | 0.0.0 | 単体法の被約費用の求め方(auto は主単体法なら recompute、双対単体法なら update) |

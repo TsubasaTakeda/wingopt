@@ -75,6 +75,17 @@ pub(crate) const STEEPEST_EDGE_MIN_WEIGHT: f64 = 1e-12;
 /// Devex で、入る変数の持っていた重みが正確な重みのこれ倍を超えたら、基準の枠組みを張り直す(重みを 1 に戻す)。
 pub(crate) const DEVEX_RESET_RATIO: f64 = 3.0;
 
+/// 主単体法の候補の一覧(`lp.simplex.candidate_list`):全ての列を調べたときに残す候補の数。
+pub(crate) const CANDIDATES_KEPT: usize = 32;
+/// 候補の一覧から選び続ける反復の上限(これを超えるか一覧が空になれば、全ての列を調べ直す)。
+pub(crate) const CANDIDATES_REFRESH: u32 = 16;
+
+/// 候補の一覧(`lp.simplex.candidate_list = auto`)を使う、行の平均の非ゼロの数の下限。
+pub(crate) const CANDIDATE_LIST_ROW_NONZEROS: usize = 32;
+/// 候補の一覧の Devex で、枢軸行を作る手間(触れる行の非ゼロの合計)が列の数のこれ分の 1 以下なら、枢軸行で全ての
+/// 重みを更新する(より重ければ一覧の変数だけ)。
+pub(crate) const CHEAP_PIVOT_ROW: usize = 4;
+
 /// 部分 pricing で列を分ける区間の数。
 pub(crate) const PARTIAL_PRICING_SEGMENTS: usize = 8;
 /// 被約費用を更新する方式で、単体乗数から計算し直す間隔(反復回数)。

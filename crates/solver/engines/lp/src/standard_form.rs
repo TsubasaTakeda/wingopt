@@ -4,6 +4,7 @@
 //! 行ごと(CSR)の両方で持ち、枢軸行 `ρᵀ A` は ρ の非ゼロの行だけから作る。関連:`problem.rs`、`simplex/`、`ipm/form.rs`。
 
 use crate::LpData;
+use crate::sparse::SparseVector;
 
 /// 単体法の標準形。変数は構造変数 `0..n` とスラック `n..n+m` の順に並ぶ。
 pub(crate) struct StandardForm {
@@ -84,13 +85,17 @@ impl StandardForm {
         }
     }
 
-    /// 全変数の `ρᵀ a_j`(枢軸行 `α_r· = (B⁻¹)_r A` を作るのに使う。長さは n + m)。ρ の非ゼロの行だけを足し合わせる
-    /// ので、手間は ρ が触れる行の非ゼロの数に比例する(列ごとに内積を取ると、全ての非ゼロの数に比例する)。
-    pub(crate) fn row_combination(&self, rho: &[f64]) -> Vec<f64> {
-        let mut out = vec![0.0; self.vars()];
-        let nonzeros = rho.iter().copied().enumerate().filter(|&(_, r)| r != 0.0);
-        self.add_row_combination(nonzeros, |j, v| out[j] += v);
-        out
+    /// 制約の行列の非ゼロの数(スラックを除く)。
+    pub(crate) fn nonzeros(&self) -> usize {
+        self.row_start.last().copied().unwrap_or(0)
+    }
+
+    /// `ρᵀ A` を作る手間の見積もり:ρ の非ゼロの行の非ゼロの数(とスラック)の合計。
+    pub(crate) fn row_combination_size(&self, rho: &SparseVector) -> usize {
+        rho.index()
+            .iter()
+            .map(|&i| self.row_start[i + 1] - self.row_start[i] + 1)
+            .sum()
     }
 
     /// `ρᵀ A` の項 `(変数 j, ρ_i a_ij)` を、ρ の非ゼロ `(行 i, ρ_i)` について順に渡す(同じ j が何度も来る)。

@@ -201,6 +201,34 @@ fn scaling_solves_badly_scaled_lps() {
     }
 }
 
+/// 主単体法の Devex で、被約費用の更新(第 1 段階で費用が同じ間の更新と、段階の切り替えを含む)は同じ枢軸を選び、
+/// 候補の一覧は最適値を変えない(LP-14。第 1 段階の値を第 2 段階で使うと、誤った最適値を返した)。
+#[test]
+fn devex_updates_keep_the_path_and_lists_keep_the_optimum() {
+    let models: Vec<Model> = (1..=20u64)
+        .map(|seed| random_lp(seed, 6 + usize::try_from(seed % 7).unwrap(), 8))
+        .collect();
+    let (devex, devex_work) = run_set("devex", &models);
+    let (devex_updated, devex_update_work) = run_set("devex+update", &models);
+    assert_eq!(
+        devex_update_work, devex_work,
+        "Devex の被約費用の更新で枢軸の選び方が変わった"
+    );
+    for (a, b) in devex_updated.iter().zip(&devex) {
+        assert!(
+            (a - b).abs() <= 1e-7 * (1.0 + b.abs()),
+            "devex+update: {a} != {b}"
+        );
+    }
+    let (listed, _) = run_set("devex+list", &models);
+    for (a, b) in listed.iter().zip(&devex) {
+        assert!(
+            (a - b).abs() <= 1e-7 * (1.0 + b.abs()),
+            "devex+list: {a} != {b}"
+        );
+    }
+}
+
 /// 効果テスト:各工夫で作業量(反復回数)が変わる。被約費用の更新だけは同じ枢軸を選ぶので、作業量も値も変わらない。
 #[test]
 fn every_speedup_changes_the_work_or_keeps_the_path() {
@@ -216,6 +244,7 @@ fn every_speedup_changes_the_work_or_keeps_the_path() {
     for (improved, set) in [
         ("partial", &models),
         ("devex", &models),
+        ("devex+list", &models),
         ("dantzig+geometric", &scaled),
         ("dantzig+equilibration", &scaled),
     ] {

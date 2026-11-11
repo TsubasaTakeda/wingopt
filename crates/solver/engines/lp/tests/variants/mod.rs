@@ -1,6 +1,6 @@
 //! テストで共有する方式の一覧と設定の作り方。各方式は「ベース + 工夫 1 つ」で、工夫ごとに確かめられるようにする。
 //!
-//! ベースは単体法なら主単体法・Bland・被約費用の計算し直し・出る変数は実行不能量の最大・教科書どおりの比の検定・費用の摂動なし・密な B⁻¹・尺度の調整なし、内点法なら初期点 ones・密な正規方程式・上限は行で足す・尺度の調整なし。
+//! ベースは単体法なら主単体法・Bland・候補の一覧なし・被約費用の計算し直し・出る変数は実行不能量の最大・教科書どおりの比の検定・費用の摂動なし・密な B⁻¹・尺度の調整なし、内点法なら初期点 ones・密な正規方程式・上限は行で足す・尺度の調整なし。
 //! 関連:`../conformance.rs`、`../random.rs`。
 
 use std::collections::BTreeMap;
@@ -21,6 +21,7 @@ macro_rules! simplex {
             ("lp.algorithm", "simplex"),
             ("lp.simplex.method", "primal"),
             ("lp.simplex.pricing", "bland"),
+            ("lp.simplex.candidate_list", "off"),
             ("lp.simplex.reduced_costs", "recompute"),
             ("lp.simplex.dual_pricing", "largest_infeasibility"),
             ("lp.simplex.dual_ratio", "textbook"),
@@ -47,7 +48,7 @@ macro_rules! ipm {
 }
 
 /// 全方式(ベース → 工夫を 1 つ足したもの → 既定の組み合わせ)。
-pub const VARIANTS: [Variant; 21] = [
+pub const VARIANTS: [Variant; 23] = [
     Variant {
         name: "bland",
         params: simplex!(),
@@ -63,6 +64,14 @@ pub const VARIANTS: [Variant; 21] = [
     Variant {
         name: "devex",
         params: simplex!("lp.simplex.pricing" => "devex"),
+    },
+    Variant {
+        name: "devex+list",
+        params: simplex!("lp.simplex.pricing" => "devex", "lp.simplex.candidate_list" => "on"),
+    },
+    Variant {
+        name: "devex+update",
+        params: simplex!("lp.simplex.pricing" => "devex", "lp.simplex.reduced_costs" => "update"),
     },
     Variant {
         name: "dantzig+update",

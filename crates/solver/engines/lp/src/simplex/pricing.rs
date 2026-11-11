@@ -2,11 +2,15 @@
 //!
 //! 規則は Bland(添字最小、ベース)・Dantzig(`|d_j|` 最大)・部分 pricing(列を区間に分け、改善する変数が見つかった
 //! 区間の中で Dantzig)・Devex(辺の長さの近似 `w_j` で割った `d_j² / w_j` 最大)。退化が続くと `mod.rs` が一時的に
-//! Bland へ切り替える。説明と数式は `docs/book/src/techniques/lp/simplex.md`。関連:`mod.rs`、`reduced.rs`。
+//! Bland へ切り替える。Dantzig・Devex は、候補の一覧(`lp.simplex.candidate_list`)があれば、全ての列を調べたときの
+//! 上位 `CANDIDATES_KEPT` 個を残し、次の反復からは一覧の中だけを今の値で比べ直す(1 反復の手間が列の数に比例しない)。説明と数式は `docs/book/src/techniques/lp/simplex.md`。関連:`mod.rs`、`reduced.rs`。
 
 use crate::simplex::VarState;
 use crate::standard_form::StandardForm;
-use crate::tolerance::{DEVEX_RESET_RATIO, DUAL_FEASIBILITY, PARTIAL_PRICING_SEGMENTS};
+use crate::tolerance::{
+    CANDIDATES_KEPT, CANDIDATES_REFRESH, DEVEX_RESET_RATIO, DUAL_FEASIBILITY,
+    PARTIAL_PRICING_SEGMENTS,
+};
 
 /// 入る変数の選び方。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -35,16 +39,25 @@ pub(crate) struct Pricer {
     /// Devex の基準の枠組み(張ったときの非基底変数)。
     reference: Vec<bool>,
     cursor: usize,
+    /// 候補の一覧を使うか(Dantzig・Devex)。
+    use_list: bool,
+    /// 候補の一覧と、全ての列を調べてからの反復回数。
+    list: Vec<usize>,
+    since_scan: u32,
 }
 
 impl Pricer {
     /// 変数の状態 `state` から pricing を用意する(Devex はその時点の非基底変数を基準の枠組みとし、重みを 1 にする)。
-    pub(crate) fn new(rule: Pricing, state: &[VarState]) -> Self {
+    /// `candidate_list` なら Dantzig・Devex で候補の一覧を使う。
+    pub(crate) fn new(rule: Pricing, state: &[VarState], candidate_list: bool) -> Self {
         let mut pricer = Self {
             rule,
             weights: Vec::new(),
             reference: Vec::new(),
             cursor: 0,
+            use_list: candidate_list && matches!(rule, Pricing::Dantzig | Pricing::Devex),
+            list: Vec::new(),
+            since_scan: 0,
         };
         if rule == Pricing::Devex {
             pricer.reset_reference(state);
@@ -84,9 +97,43 @@ impl Pricer {
         }
     }
 
-    /// 枢軸行 `α_r·`(全変数について)が必要か(Devex の重みの更新に使う)。
+    /// 候補の一覧を使うか。
+    pub(crate) fn uses_list(&self) -> bool {
+        self.use_list
+    }
+
+    /// 入る変数を毎回全ての列から選ぶか(候補の一覧の無い Dantzig・Devex)。
+    pub(crate) fn scans_all(&self) -> bool {
+        matches!(self.rule, Pricing::Dantzig | Pricing::Devex) && !self.use_list
+    }
+
+    /// 枢軸行 `α_r·`(全変数について)が必要か(候補の一覧の無い Devex の重みの更新に使う)。
     pub(crate) fn needs_pivot_row(&self) -> bool {
-        self.rule == Pricing::Devex
+        self.rule == Pricing::Devex && !self.use_list
+    }
+
+    /// 一覧の変数の `α_rj` だけが必要か(候補の一覧の Devex)。
+    pub(crate) fn needs_listed_row(&self) -> bool {
+        self.rule == Pricing::Devex && self.use_list
+    }
+
+    /// 枢軸の後に、候補の一覧の変数だけ Devex の重みを更新する(枢軸行が高くつくとき)。`pivot` は `α_rq`、
+    /// `entry(j)` は `α_rj`。一覧の外の重みは古いまま(重みは増えるだけなので、古い重みは辺の長さを小さめに見積もる)。
+    pub(crate) fn after_pivot_listed(
+        &mut self,
+        state: &[VarState],
+        (q, leaving): (usize, usize),
+        pivot: f64,
+        entry: impl Fn(usize) -> f64,
+    ) {
+        let wq = self.weights[q];
+        for &j in &self.list {
+            if state[j] != VarState::Basic && j != leaving {
+                let ratio = entry(j) / pivot;
+                self.weights[j] = self.weights[j].max(ratio * ratio * wq);
+            }
+        }
+        self.weights[leaving] = (wq / (pivot * pivot)).max(1.0);
     }
 
     /// 改善する非基底変数を 1 つ選ぶ。`bland` なら規則によらず Bland。無ければ `None`(現在の費用のもとで最適)。
@@ -101,14 +148,53 @@ impl Pricer {
         let candidates = |range: std::ops::Range<usize>| {
             range.filter_map(|j| improving(sf, state, j, reduced(j)))
         };
+        let weights = &self.weights;
+        let score = |e: Entering, d: f64| match rule {
+            Pricing::Devex => d * d / weights[e.var],
+            _ => d.abs(),
+        };
         match rule {
             Pricing::Bland => candidates(0..state.len()).next().map(|(e, _)| e),
-            Pricing::Dantzig => best(candidates(0..state.len()), f64::abs),
-            Pricing::Devex => {
-                let weights = &self.weights;
-                let scored = candidates(0..state.len()).map(|(e, d)| (e, d * d / weights[e.var]));
-                best(scored, |s| s)
+            Pricing::Dantzig | Pricing::Devex if self.use_list => {
+                // 一覧の中で今も改善するものから選ぶ。空になったか、間隔がたったら一覧を作り直す
+                if self.since_scan < CANDIDATES_REFRESH {
+                    let listed = self
+                        .list
+                        .iter()
+                        .filter_map(|&j| improving(sf, state, j, reduced(j)))
+                        .map(|(e, d)| (e, score(e, d)));
+                    if let Some(e) = best(listed, |s| s) {
+                        self.since_scan += 1;
+                        return Some(e);
+                    }
+                }
+                // 作り直しも区間ごとに進める:前回の続きの区間から調べ、改善する変数が `CANDIDATES_KEPT` 個以上集まった
+                // 区間で止める(全ての列を毎回調べると、一覧がすぐ空になる問題で 1 反復が列の数に比例した。LP-14)
+                let n = state.len();
+                let segment = n.div_ceil(PARTIAL_PRICING_SEGMENTS).max(1);
+                let mut start = self.cursor % n.max(1);
+                let mut scored: Vec<(Entering, f64)> = Vec::new();
+                for _ in 0..n.div_ceil(segment) {
+                    let end = (start + segment).min(n);
+                    scored.extend(candidates(start..end).map(|(e, d)| (e, score(e, d))));
+                    start = if end == n { 0 } else { end };
+                    if scored.len() >= CANDIDATES_KEPT {
+                        break;
+                    }
+                }
+                self.cursor = start;
+                if scored.len() > CANDIDATES_KEPT {
+                    scored.select_nth_unstable_by(CANDIDATES_KEPT, |p, q| q.1.total_cmp(&p.1));
+                    scored.truncate(CANDIDATES_KEPT);
+                }
+                self.list = scored.iter().map(|(e, _)| e.var).collect();
+                self.since_scan = 0;
+                best(scored.into_iter(), |s| s)
             }
+            Pricing::Dantzig | Pricing::Devex => best(
+                candidates(0..state.len()).map(|(e, d)| (e, score(e, d))),
+                |s| s,
+            ),
             Pricing::Partial => {
                 let n = state.len();
                 let segment = n.div_ceil(PARTIAL_PRICING_SEGMENTS).max(1);
@@ -127,22 +213,24 @@ impl Pricer {
         }
     }
 
-    /// 枢軸の後に Devex の重みを更新する。`row[j] = α_rj`(枢軸行)、`q` は入った変数、`leaving` は出た変数。
+    /// 枢軸の後に Devex の重みを更新する。`row[j] = α_rj`(枢軸行。非ゼロの位置は `nonzeros`)、`q` は入った変数、
+    /// `leaving` は出た変数。
     ///
-    /// `w_j ← max(w_j, (α_rj / α_rq)² w_q)`(非基底の j)、`w_leaving ← max(w_q / α_rq², 1)`。
+    /// `w_j ← max(w_j, (α_rj / α_rq)² w_q)`(非基底の j。`α_rj = 0` の位置は変わらないので非ゼロの位置だけ回す)、
+    /// `w_leaving ← max(w_q / α_rq², 1)`。
     pub(crate) fn after_pivot(
         &mut self,
         state: &[VarState],
-        q: usize,
-        leaving: usize,
+        (q, leaving): (usize, usize),
         row: &[f64],
+        nonzeros: &[usize],
     ) {
         if self.rule != Pricing::Devex {
             return;
         }
         let (pivot, wq) = (row[q], self.weights[q]);
-        for (j, &s) in state.iter().enumerate() {
-            if s != VarState::Basic && j != leaving {
+        for &j in nonzeros {
+            if state[j] != VarState::Basic && j != leaving {
                 let ratio = row[j] / pivot;
                 self.weights[j] = self.weights[j].max(ratio * ratio * wq);
             }
