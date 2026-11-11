@@ -163,7 +163,13 @@ impl Heuristics {
                 (stop, deadline),
             );
             found.iterations += fixed.iterations;
-            let interval = if fixed.point.is_some() {
+            // 伝播で暫定値より良いことを使っても、連続変数の LP で暫定値より悪くなることがある(施設配置など、費用が
+            // 連続変数にある問題)。良くなったときだけ間隔を戻す
+            let improved = fixed.point.as_ref().is_some_and(|p| {
+                let value: f64 = data.cost.iter().zip(p).map(|(c, v)| c * v).sum();
+                cutoff.is_none_or(|limit| value <= limit)
+            });
+            let interval = if improved {
                 DIVE_INTERVAL_FIRST
             } else {
                 (interval * 2).min(FIX_PROPAGATE_MAX_INTERVAL)

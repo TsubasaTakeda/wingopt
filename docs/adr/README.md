@@ -53,3 +53,4 @@
 | `0046-mip-stock-path-cuts.md` | MIP の根の切除平面に在庫の経路の (l, S) 不等式を足し(`mip.path_cuts`、既定 on)、`mip.mir_cuts` の auto を経路の無い問題に絞る |
 | `0047-mip-assignment-symmetry.md` | MIP で割り当て型の対称性を見つけ、列の並べ方を固定して崩す(`mip.symmetry`、既定 on) |
 | `0048-mip-fix-and-propagate.md` | MIP に、LP を解き直さない固定と伝播のヒューリスティックを足す(`mip.fix_propagate`、既定 on) |
+| `0049-mip-work-budgets.md` | MIP の RINS・強い分枝の手間を反復回数の予算で抑え、混合整数丸めの auto を根の限界の上がり幅で決める(MIP-13) |

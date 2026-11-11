@@ -1,6 +1,6 @@
 //! 変数の上下限([`VarBounds`]):連続変数 1 つと整数変数 1 つの行から、`x ≤ d + e y`(か `x ≥ d + e y`)を読む。
 //! ロットサイジングの段取りと生産量の行 `x_t ≤ M y_t` など。混合整数丸めの置き換え(`mir_round.rs`)と、在庫の経路の
-//! 切除平面(`path_cut.rs`)で使う。関連:`mir_cut.rs`(`mip.mir_cuts = auto` の判定)。
+//! 切除平面(`path_cut.rs`)で使う。関連:`mir_cut.rs`。
 
 use wingopt_solver_lp::LpData;
 
@@ -61,13 +61,4 @@ impl VarBounds {
         }
         Self { upper, lower }
     }
-}
-
-/// 変数の上下限の行(連続変数 1 つと整数変数 1 つで、どちらかの側が有限な行)があるか(`mip.mir_cuts = auto`)。
-pub(crate) fn has_var_bounds(data: &LpData, integer: &[bool]) -> bool {
-    (0..data.rows_len()).any(|i| {
-        let (vars, _) = data.rows.row(i);
-        let bounded = data.row_lower[i].is_finite() || data.row_upper[i].is_finite();
-        bounded && vars.len() == 2 && integer[vars[0].index()] != integer[vars[1].index()]
-    })
 }

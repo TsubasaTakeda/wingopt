@@ -9,11 +9,11 @@ use wingopt_solver_lp::LpData;
 
 use crate::branch::{End, Incumbent, Limits, search};
 use crate::cuts::CutKinds;
-use crate::params::MipConfig;
+use crate::params::{Branching, MipConfig};
 use crate::rng::Rng;
 use crate::tolerance::{
-    INTEGRALITY, RINS_FIXED, RINS_FIXED_RANGE, RINS_FIXED_STEP, RINS_INTERVAL, RINS_MAX_BACKOFF,
-    RINS_NODES,
+    INTEGRALITY, RINS_FIXED, RINS_FIXED_RANGE, RINS_FIXED_STEP, RINS_INTERVAL,
+    RINS_ITERATION_PERCENT, RINS_MAX_BACKOFF, RINS_NODES,
 };
 
 /// RINS の設定と、いつ試したか。
@@ -22,8 +22,10 @@ pub(crate) struct Rins {
     options: MipConfig,
     /// 最後に試したノードの番号と、そのときの暫定値。
     last: Option<(u64, f64)>,
-    /// 部分問題で解いたノードの合計。
+    /// 部分問題で使った LP の反復回数の合計。
     spent: u64,
+    /// そのうち、良い解が見つからなかった部分問題の分。
+    wasted: u64,
     /// 足りない固定を選ぶ乱数。
     rng: Rng,
     /// 固定する整数変数の割合の下限(部分問題が上限で止まれば増やし、解き終えれば減らす)。
@@ -42,12 +44,20 @@ impl Rins {
     pub(crate) fn new(options: &MipConfig) -> Self {
         let mut options = *options;
         options.heuristics.improvement.rins = false;
-        // 部分問題は小さく、何度も解くので、根の切除平面は足さない
+        // 部分問題は暫定解の近くを安く探すだけなので、LP を何度も解く工夫(強い分枝・解き直すヒューリスティック・
+        // 根の切除平面)は使わない。1 つの LP は元の問題と同じ大きさで、これらが部分問題の手間の大半になった
+        if matches!(options.branching, Branching::Reliability) {
+            options.branching = Branching::PseudoCost;
+        }
+        options.heuristics.fix_and_resolve = false;
+        options.heuristics.diving = false;
+        options.heuristics.rounding.propagate = false;
         options.cuts = CutKinds::NONE;
         Self {
             options,
             last: None,
             spent: 0,
+            wasted: 0,
             rng: Rng::new(options.seed),
             fixed: RINS_FIXED,
             stale: 0,
@@ -56,20 +66,22 @@ impl Rins {
 
     /// `nodes` 番目のノードの LP 緩和の解 `x` と暫定解 `incumbent` で試す。暫定値が前に試したときから変わったか、
     /// 間隔(`RINS_INTERVAL` を、続けて良い解が見つからなかった回数だけ 2 倍したもの。最大 `RINS_MAX_BACKOFF` 回)
-    /// たったときだけ試し、部分問題のノードの合計が元の探索のノード数を超えたら試さない。試さなければ `None`。
+    /// たったときだけ試す。部分問題の LP の反復回数の合計が、元の探索の反復回数 `iterations`(RINS の分を含む)から
+    /// RINS の分を引いたものに対して予算(`RINS_ITERATION_PERCENT`。良い解が見つからなかった分は 10%、全体は 30%)を
+    /// 超えたら試さない。試さなければ `None`。
     pub(crate) fn run(
         &mut self,
         data: &LpData,
         integer: &[bool],
         x: &[f64],
         incumbent: &Incumbent,
-        nodes: u64,
+        (nodes, iterations): (u64, u64),
         (stop, deadline): (&StopToken, Option<Instant>),
     ) -> Option<Rinsed> {
         let due = self
             .last
             .is_none_or(|(node, value)| incumbent.value < value || nodes >= node + self.interval());
-        if !due || self.spent > nodes {
+        if !due || !self.within_budget(iterations) {
             return None;
         }
         self.last = Some((nodes, incumbent.value));
@@ -107,7 +119,10 @@ impl Rins {
             deadline,
             |_, _, _| {},
         );
-        self.spent += found.nodes;
+        self.spent += found.iterations;
+        if found.incumbent.is_none() {
+            self.wasted += found.iterations;
+        }
         // 上限で止まった部分問題は大きすぎたので固定を増やし、解き終えた(より良い解の有無を示せた)なら減らす
         let change = if found.end == End::Completed {
             -RINS_FIXED_STEP
@@ -125,6 +140,15 @@ impl Rins {
             point: found.incumbent.map(|inc| (inc.x, inc.value)),
             iterations: found.iterations,
         })
+    }
+
+    /// 部分問題の反復回数の合計が、元の探索の反復回数に対して `RINS_ITERATION_PERCENT` の百分率以内か(良い解が
+    /// 見つからなかった部分問題の分と、全ての分)。
+    fn within_budget(&self, iterations: u64) -> bool {
+        let own = iterations.saturating_sub(self.spent);
+        let (wasted, total) = RINS_ITERATION_PERCENT;
+        self.wasted.saturating_mul(100) <= own.saturating_mul(wasted)
+            && self.spent.saturating_mul(100) <= own.saturating_mul(total)
     }
 
     /// 次に試すまでのノードの間隔。

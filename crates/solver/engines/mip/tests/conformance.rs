@@ -100,9 +100,14 @@ fn options((_, params): Variant) -> SolveOptions {
     let raw: BTreeMap<String, ParamValue> = params
         .iter()
         .map(|&(k, v)| {
+            // 選択型(`mip.mir_cuts` の off など)は名前のまま、on・off 型は真偽にする
+            let choice = MipFactory
+                .params()
+                .iter()
+                .any(|p| p.id == k && matches!(p.default, ParamValue::Enum(_)));
             let value = match v {
-                "on" => ParamValue::Feature(true),
-                "off" => ParamValue::Feature(false),
+                "on" if !choice => ParamValue::Feature(true),
+                "off" if !choice => ParamValue::Feature(false),
                 _ => ParamValue::Enum(v.to_owned().into()),
             };
             (k.to_owned(), value)
@@ -267,8 +272,11 @@ fn incumbents_improve_and_the_last_is_the_answer() {
         &[(0, 4.0), (1, 6.0), (2, 5.0), (3, 7.0)],
         Sense::Maximize,
     );
-    // 被覆の切除平面を足すと根で閉じるので、分枝の途中のイベントを見るために切る
-    let no_cuts: Variant = ("no_cuts", &[("mip.cover_cuts", "off")]);
+    // 被覆・混合整数丸めの切除平面を足すと根で閉じるので、分枝の途中のイベントを見るために切る
+    let no_cuts: Variant = (
+        "no_cuts",
+        &[("mip.cover_cuts", "off"), ("mip.mir_cuts", "off")],
+    );
     let mut solver = MipFactory.create(options(no_cuts)).unwrap();
     let mut observer = RecordingObserver::default();
     let out = solver.solve(&m, &mut observer, &StopToken::default());

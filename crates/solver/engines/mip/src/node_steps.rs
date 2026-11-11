@@ -11,7 +11,7 @@ use wingopt_solver_lp::{LpConfig, LpData};
 
 use crate::bound::BoundRounding;
 use crate::branch::{Incumbent, Limits, Search};
-use crate::cuts::root_cuts;
+use crate::cuts::{CutKinds, root_cuts};
 use crate::fix_resolve::polish;
 use crate::heuristic::{Heuristics, rounded};
 use crate::node::{Node, Solved};
@@ -20,7 +20,7 @@ use crate::propagate::Propagator;
 use crate::relax::{NodeLp, solve_node};
 use crate::rins::Rins;
 use crate::select::Selector;
-use crate::tolerance::PRUNE;
+use crate::tolerance::{MIR_AUTO_MIN_GAIN, PRUNE};
 
 /// 探索で使う部品。
 pub(crate) struct Tools {
@@ -85,14 +85,31 @@ pub(crate) fn add_root_cuts(
     }
     let mut config = options.lp;
     config.presolve.enabled = !options.warm_start;
-    let cut = root_cuts(
-        data.clone(),
-        integer,
-        (&root.lower, &root.upper),
-        &config,
-        options.cuts,
-        limits,
-    )?;
+    let cuts = |kinds| {
+        root_cuts(
+            data.clone(),
+            integer,
+            (&root.lower, &root.upper),
+            &config,
+            kinds,
+            limits,
+        )
+    };
+    let mut cut = cuts(options.cuts)?;
+    if options.mir_auto && options.cuts.mir {
+        // auto:混合整数丸めを試し、根の限界が `MIR_AUTO_MIN_GAIN` 以上上がらなければ、混合整数丸めなしで足し直す
+        // (行が増えて全てのノードの LP が重くなるだけなので)。試した分の反復回数も数える
+        let kept = cut.gain >= MIR_AUTO_MIN_GAIN;
+        result.mir_kept = Some(kept);
+        if !kept {
+            result.iterations += cut.iterations;
+            let without = CutKinds {
+                mir: false,
+                ..options.cuts
+            };
+            cut = cuts(without)?;
+        }
+    }
     result.iterations += cut.iterations;
     root.basis = cut.basis.map(Rc::new);
     Some(cut.data)
@@ -191,7 +208,14 @@ pub(crate) fn try_rins(
     let (Some(rins), Some(inc)) = (rins.as_mut(), result.incumbent.as_ref()) else {
         return;
     };
-    let Some(rinsed) = rins.run(data, integer, x, inc, result.nodes, (stop, deadline)) else {
+    let Some(rinsed) = rins.run(
+        data,
+        integer,
+        x,
+        inc,
+        (result.nodes, result.iterations),
+        (stop, deadline),
+    ) else {
         return;
     };
     result.iterations += rinsed.iterations;

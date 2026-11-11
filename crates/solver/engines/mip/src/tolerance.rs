@@ -35,6 +35,10 @@ pub(crate) const INFEASIBLE_GAIN: f64 = 1e30;
 pub(crate) const RELIABILITY: u32 = 8;
 /// 信頼度分枝:1 ノードで強い分枝を試す変数の数の上限(擬似費用の点数の上位から)。
 pub(crate) const STRONG_CANDIDATES: usize = 8;
+/// 信頼度分枝:強い分枝の反復回数の予算(ほかの LP の反復回数に対する百分率)。超えるほど信頼できる回数を減らす。
+pub(crate) const STRONG_ITERATION_PERCENT: u64 = 50;
+/// 信頼度分枝:強い分枝の反復回数の予算に足す回数(探索の初めの、ほかの反復がまだ少ないときの分)。
+pub(crate) const STRONG_ITERATION_OFFSET: u64 = 1000;
 
 /// 飛び込み(`mip.diving`)を、根のほかに試すノードの間隔。
 pub(crate) const DIVE_INTERVAL: u64 = 200;
@@ -121,3 +125,12 @@ pub(crate) const FIX_PROPAGATE_MAX_INTERVAL: u64 = 640;
 
 /// 根の切除平面を最後に残す、左辺と右辺の差の上限(これより余裕のある切除平面は捨てる)。
 pub(crate) const CUT_TIGHT: f64 = 1e-6;
+
+/// RINS の部分問題で使ってよい LP の反復回数の合計(元の探索の反復回数に対する百分率)。(良い解が見つからなかった
+/// 部分問題の分, 全ての分)。良い解を見つける間は多く使う(ジョブショップ)が、見つけても小さな改善だけの問題
+/// (施設配置)で手間が膨らまないように全体も抑える。
+pub(crate) const RINS_ITERATION_PERCENT: (u64, u64) = (10, 30);
+
+/// `mip.mir_cuts = auto`:根で試した混合整数丸めの切除平面を残す、根の LP 緩和の値の上がり幅の下限(足す前の値の
+/// 絶対値に対する割合)。ベンチの問題では、一般化割当が 0.9〜3.3%(残すと速い)、施設配置が 0.6% 以下(残すと遅い)。
+pub(crate) const MIR_AUTO_MIN_GAIN: f64 = 0.0075;

@@ -65,6 +65,8 @@ pub(crate) struct Search {
     pub(crate) unresolved: u64,
     /// 未解決のノードの下界の最小(無ければ `None`)。
     pub(crate) unresolved_bound: Option<f64>,
+    /// `mip.mir_cuts = auto` で、根で試した混合整数丸めの切除平面を残したか(試さなければ `None`)。
+    pub(crate) mir_kept: Option<bool>,
 }
 
 /// 探索の上限(元の問題では無し。RINS の部分問題で使う)。
@@ -159,9 +161,8 @@ pub(crate) fn search(
             value,
             basis: lp.basis.as_ref(),
         };
-        let choice = tools
-            .selector
-            .choose(&lp.x, integer, &at, &tools.config, stop, deadline);
+        let spent = (result.iterations, stop, deadline);
+        let choice = tools.selector.choose(integer, &at, &tools.config, spent);
         result.iterations += choice.iterations;
         match choice.var {
             None => accept_integral(

@@ -66,6 +66,8 @@ pub(crate) struct RootCuts {
     pub(crate) data: LpData,
     pub(crate) basis: Option<LpBasis>,
     pub(crate) iterations: u64,
+    /// 根の LP 緩和の値の上がり幅を、切除平面を足す前の値の絶対値(1 以上)で割ったもの。
+    pub(crate) gain: f64,
 }
 
 /// `data` の根(上下限 `lower`・`upper`)で、切除平面を足しては解き直す(`CUT_ROUNDS` 回まで。緩和の値の伸びが
@@ -99,10 +101,12 @@ pub(crate) fn root_cuts(
             data,
             basis: None,
             iterations,
+            gain: 0.0,
         });
     }
     let (mut x, mut basis) = (lp.x, lp.basis);
     let mut value = objective(&relax, &x);
+    let first = value;
     let base = data.clone();
     let mut added: Vec<Cut> = Vec::new();
     let mut seen: HashSet<Vec<(usize, u64)>> = HashSet::new();
@@ -165,6 +169,7 @@ pub(crate) fn root_cuts(
         data,
         basis,
         iterations,
+        gain: (value - first) / first.abs().max(1.0),
     })
 }
 

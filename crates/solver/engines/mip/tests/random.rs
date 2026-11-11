@@ -114,6 +114,11 @@ fn options_with(rule: &str, warm: bool, extra: &[(&str, ParamValue)]) -> SolveOp
         ("mip.diving".to_owned(), ParamValue::Feature(false)),
         ("mip.rins".to_owned(), ParamValue::Feature(false)),
         ("mip.fix_propagate".to_owned(), ParamValue::Feature(false)),
+        // 混合整数丸めの auto は根で試して限界が上がれば残すので、小さな問題を根で閉じてしまう
+        (
+            "mip.mir_cuts".to_owned(),
+            ParamValue::Enum("off".to_owned().into()),
+        ),
         (
             "mip.dive_backtracking".to_owned(),
             ParamValue::Feature(false),

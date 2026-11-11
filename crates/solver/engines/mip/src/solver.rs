@@ -18,7 +18,6 @@ use crate::branch::{End, Limits, Search, search};
 use crate::orbitope::break_symmetry;
 use crate::params::{ACCEPTED, MIR_CUTS, MipConfig};
 use crate::path_cut::PathSeparator;
-use crate::var_bound::has_var_bounds;
 
 /// MIP エンジンのファクトリ。
 #[derive(Debug, Clone, Copy, Default)]
@@ -80,12 +79,10 @@ impl Solver for MipSolver {
             break_symmetry(&mut data, &integer);
         }
         if config.mir_auto {
-            // 変数の上下限の行がある問題(段取りと生産量など)だけ混合整数丸めの切除平面を足す。在庫の経路があれば
-            // (l, S) 不等式(`mip.path_cuts`)の方が強く、密な行で LP を重くするだけなので足さない
+            // 在庫の経路があれば (l, S) 不等式(`mip.path_cuts`)の方が強く、混合整数丸めは密な行で LP を重くするだけ
+            // なので試さない。ほかは根で試し、限界の上がり幅で残すかを決める(`add_root_cuts`)
             let paths = config.cuts.path && !PathSeparator::new(&data, &integer).is_empty();
-            config.cuts.mir = !paths && has_var_bounds(&data, &integer);
-            let chosen = if config.cuts.mir { "on" } else { "off" };
-            resolved.push((MIR_CUTS, ParamValue::Enum(Cow::Borrowed(chosen))));
+            config.cuts.mir = !paths;
         }
         let has_objective = !model.objective.levels.is_empty();
         // 元の向きの値:sense_sign · (最小化の向きの値)
@@ -126,6 +123,14 @@ impl Solver for MipSolver {
                 observer.on_event(&event(work, nodes, kind));
             },
         );
+        if config.mir_auto {
+            let chosen = if found.mir_kept == Some(true) {
+                "on"
+            } else {
+                "off"
+            };
+            resolved.push((MIR_CUTS, ParamValue::Enum(Cow::Borrowed(chosen))));
+        }
         let value = found.incumbent.as_ref().map(|inc| inc.value);
         let (status, termination, bound, reason) = conclusion(&found, &data);
         let levels = if value.is_some() || bound.is_some() {

@@ -51,7 +51,9 @@ $$
 
 和ではなく積にするのは、片方の子だけが大きく上がる変数より、両方の子が上がる変数を選ぶためです。片方の子で下界が上がらないと、その子の部分木が丸ごと残ります。$\varepsilon$ = `SCORE_EPSILON` = 1e-6 は、増え幅が 0 の変数どうしも比べられるようにする値です。
 
-**信頼度分枝**:探索の初めは記録が無く、擬似費用は当てになりません。そこで、点数の上位 `STRONG_CANDIDATES` = 8 個のうち、下向きか上向きの記録が `RELIABILITY` = 8 回に満たない変数だけ、2 つの子の LP を今のノードの最適基底から実際に解きます(強い分枝)。測った増え幅で点数を作り直し、その増え幅を擬似費用にも記録します。子が実行不能なら増え幅を `INFEASIBLE_GAIN` = 1e30 とします(その変数で分ければ、片方の子はすぐに捨てられる)。記録が溜まれば強い分枝はしなくなり、1 ノードの手間は擬似費用と同じになります。目的が定数(費用が全て 0、実行可能解を探すだけ)の問題では、どの子の下界も上がらず、強い分枝で測れるのは子が実行不能かどうかだけなので、強い分枝はせず擬似費用と同じに選びます(0-1 型の 30 クイーンで、強い分枝の LP の手間で `pseudocost` の 55 倍遅かった。MIP-11)。
+**信頼度分枝**:探索の初めは記録が無く、擬似費用は当てになりません。そこで、点数の上位 `STRONG_CANDIDATES` = 8 個のうち、下向きか上向きの記録が `RELIABILITY` = 8 回に満たない変数だけ、2 つの子の LP を今のノードの最適基底から実際に解きます(強い分枝)。測った増え幅で点数を作り直し、その増え幅を擬似費用にも記録します。子が実行不能なら増え幅を `INFEASIBLE_GAIN` = 1e30 とします(その変数で分ければ、片方の子はすぐに捨てられる)。記録が溜まれば強い分枝はしなくなり、1 ノードの手間は擬似費用と同じになります。
+
+信頼できるとみなす回数は、強い分枝の手間で変えます。強い分枝の LP の反復回数の合計を $s$、ほかの LP の反復回数(ノードの LP 緩和・ヒューリスティックなど)を $o$ として、予算 $B = 0.5\,o + 1000$(`STRONG_ITERATION_PERCENT` = 50、`STRONG_ITERATION_OFFSET` = 1000)に対し、回数を $1 + \lfloor 7 \max(0, B - s) / B \rfloor$ とします($s = 0$ で 8、$s \ge B$ で 1)。強い分枝が探索の手間の大半になる問題(施設配置。1 ノードの LP が大きく、子の LP も重い)で、強い分枝を探索の手間の一定の割合に抑えるためです(MIP-13。容量のある 50 × 150 seed 1 で反復 30,100 → 25,800 前後、`pseudocost` の 24,806 に近づく)。強い分枝の手間をノードの LP の手間と比べて信頼度を下げる考え方は、Achterberg・Koch・Martin(2005)の信頼度分枝の説明にあります。目的が定数(費用が全て 0、実行可能解を探すだけ)の問題では、どの子の下界も上がらず、強い分枝で測れるのは子が実行不能かどうかだけなので、強い分枝はせず擬似費用と同じに選びます(0-1 型の 30 クイーンで、強い分枝の LP の手間で `pseudocost` の 55 倍遅かった。MIP-11)。
 
 **効果**:wingopt-bench と同じ作り方の問題(リリースビルド、60 秒。`mip.branching` だけを変える)。
 
@@ -110,7 +112,7 @@ $\tilde x$ が元の問題の全ての上下限と制約を満たし($l \le \til
 
 | 手順 | ファイル | 定数(`tolerance.rs`) |
 | --- | --- | --- |
-| 分枝する変数を選ぶ・強い分枝 | `crates/solver/engines/mip/src/select.rs` の `Selector::choose`・`strong` | `INTEGRALITY` = 1e-6、`STRONG_CANDIDATES` = 8、`RELIABILITY` = 8、`INFEASIBLE_GAIN` = 1e30 |
+| 分枝する変数を選ぶ・強い分枝 | `crates/solver/engines/mip/src/select.rs` の `Selector::choose`・`strong` | `INTEGRALITY` = 1e-6、`STRONG_CANDIDATES` = 8、`RELIABILITY` = 8、`STRONG_ITERATION_PERCENT` = 50、`STRONG_ITERATION_OFFSET` = 1000、`INFEASIBLE_GAIN` = 1e30 |
 | 擬似費用の記録と点数 | `pseudocost.rs`(`PseudoCosts`)。子を解いたときの記録は `branch.rs`(`Origin` は `node.rs`) | `SCORE_EPSILON` = 1e-6 |
 | 丸めて実行可能か確かめる | `crates/solver/engines/mip/src/heuristic.rs`(他のヒューリスティックは [暫定解を探すヒューリスティック](heuristics.md)) | `ROUNDING_FEASIBILITY` = 1e-9 |
 

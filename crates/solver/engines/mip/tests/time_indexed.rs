@@ -115,9 +115,16 @@ impl Observer for FirstIncumbent {
 /// `params` で解き、(状態, 値, ノード数, 最初の暫定解のノード。無ければ `u64::MAX`)を返す。`stop_first` なら最初の
 /// 暫定解で止める(時間に依らず、最初の暫定解までのノードを比べる)。
 fn solve(m: &Model, params: &[(&str, bool)], stop_first: bool) -> (Status, Option<f64>, u64, u64) {
+    // 信頼度分枝は強い分枝の反復回数で信頼できる回数を変える(探索ごとに手間が違うと分枝も変わる)ので、
+    // 伝播とヒューリスティックだけを比べるために擬似費用で分ける
+    let branching = (
+        "mip.branching".to_owned(),
+        ParamValue::Enum("pseudocost".into()),
+    );
     let raw: BTreeMap<String, ParamValue> = params
         .iter()
         .map(|&(k, v)| (k.to_owned(), ParamValue::Feature(v)))
+        .chain([branching])
         .collect();
     let params = ParamRegistry::new(MipFactory.params())
         .unwrap()

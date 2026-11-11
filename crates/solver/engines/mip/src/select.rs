@@ -1,8 +1,9 @@
 //! 分枝する変数の選び方([`Selector`]、`mip.branching`):添字最小(`first`、ベース)・最も分数的(`most_fractional`)・
 //! 擬似費用(`pseudocost`)・信頼度分枝(`reliability`)。
 //!
-//! 信頼度分枝は、擬似費用の点数の上位 `STRONG_CANDIDATES` 個のうち、記録が `RELIABILITY` 回に満たない変数だけ、
-//! 2 つの子の LP を実際に解いて増え幅を測り(強い分枝)、擬似費用に記録する。説明は
+//! 信頼度分枝は、擬似費用の点数の上位 `STRONG_CANDIDATES` 個のうち、記録が信頼できる回数に満たない変数だけ、
+//! 2 つの子の LP を実際に解いて増え幅を測り(強い分枝)、擬似費用に記録する。信頼できる回数は `RELIABILITY` から、
+//! 強い分枝の反復回数がほかの反復回数に比べて多いほど 1 まで減らす(強い分枝の手間を探索の手間の一定の割合に抑える)。説明は
 //! `docs/book/src/techniques/mip/branching-and-rounding.md`。関連:`pseudocost.rs`、`branch.rs`(使う側)。
 
 use std::time::Instant;
@@ -13,7 +14,10 @@ use wingopt_solver_lp::{LpConfig, LpData, LpStatus, solve_lp_from};
 use crate::node::{Origin, Solved};
 use crate::params::Branching;
 use crate::pseudocost::{PseudoCosts, product};
-use crate::tolerance::{INFEASIBLE_GAIN, INTEGRALITY, RELIABILITY, STRONG_CANDIDATES};
+use crate::tolerance::{
+    INFEASIBLE_GAIN, INTEGRALITY, RELIABILITY, STRONG_CANDIDATES, STRONG_ITERATION_OFFSET,
+    STRONG_ITERATION_PERCENT,
+};
 
 /// 分枝変数を選ぶ状態(擬似費用と、強い分枝で使う LP の写し)。
 pub(crate) struct Selector {
@@ -22,6 +26,8 @@ pub(crate) struct Selector {
     /// 目的が定数(費用が全て 0)か。そのときは子の下界が上がらないので、信頼度分枝でも強い分枝をしない。
     flat: bool,
     scratch: LpData,
+    /// 強い分枝で使った LP の反復回数の合計。
+    strong_iterations: u64,
 }
 
 /// 選んだ変数(全て整数なら `None`)と、強い分枝で使った LP の反復回数。
@@ -37,6 +43,7 @@ impl Selector {
             costs: PseudoCosts::new(data.lower.len()),
             flat: data.cost.iter().all(|&c| c == 0.0),
             scratch: data.clone(),
+            strong_iterations: 0,
         }
     }
 
@@ -47,16 +54,16 @@ impl Selector {
             .record(origin.var, origin.up, origin.distance, gain);
     }
 
-    /// 緩和の解 `x` で分枝する変数を選ぶ。
+    /// ノード `node` の緩和の解で分枝する変数を選ぶ。`iterations` は探索でここまでに使った LP の反復回数(強い分枝の
+    /// 分を含む)。
     pub(crate) fn choose(
         &mut self,
-        x: &[f64],
         integer: &[bool],
         node: &Solved<'_>,
         config: &LpConfig,
-        stop: &StopToken,
-        deadline: Option<Instant>,
+        (iterations, stop, deadline): (u64, &StopToken, Option<Instant>),
     ) -> Choice {
+        let x = node.x;
         let distance = |j: usize| (x[j] - x[j].round()).abs();
         let candidates: Vec<usize> = (0..x.len())
             .filter(|&j| integer[j] && distance(j) > INTEGRALITY)
@@ -92,14 +99,16 @@ impl Selector {
                 if self.rule == Branching::Reliability && !self.flat {
                     let mut order: Vec<usize> = (0..scores.len()).collect();
                     order.sort_by(|&a, &b| scores[b].1.total_cmp(&scores[a].1).then(a.cmp(&b)));
+                    let threshold = self.reliability(iterations);
                     for &k in order.iter().take(STRONG_CANDIDATES) {
                         let j = scores[k].0;
-                        if self.costs.reliable(j, RELIABILITY) {
+                        if self.costs.reliable(j, threshold) {
                             continue;
                         }
                         let (down, up, iterations) =
                             self.strong(j, x[j], node, config, stop, deadline);
                         choice.iterations += iterations;
+                        self.strong_iterations += iterations;
                         scores[k].1 = product(down, up);
                     }
                 }
@@ -107,6 +116,18 @@ impl Selector {
             }
         };
         choice
+    }
+
+    /// 信頼できるとみなす記録の回数。強い分枝の反復回数が、ほかの反復回数の `STRONG_ITERATION_PERCENT` % に
+    /// `STRONG_ITERATION_OFFSET` を足した予算に近づくほど、`RELIABILITY` から 1 まで線形に減らす。
+    fn reliability(&self, iterations: u64) -> u32 {
+        let strong = self.strong_iterations;
+        let others = iterations.saturating_sub(strong);
+        let budget =
+            others.saturating_mul(STRONG_ITERATION_PERCENT) / 100 + STRONG_ITERATION_OFFSET;
+        let left = budget.saturating_sub(strong);
+        let extra = u64::from(RELIABILITY - 1).saturating_mul(left) / budget;
+        1 + u32::try_from(extra).unwrap_or(RELIABILITY - 1)
     }
 
     /// 変数 `j`(値 `v`)の 2 つの子の LP を、今のノードの基底から解き、(下向き, 上向きの増え幅, 反復回数) を返す。

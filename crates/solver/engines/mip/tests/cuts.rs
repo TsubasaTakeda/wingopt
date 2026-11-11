@@ -165,9 +165,10 @@ fn facility() -> Model {
 /// 切除平面の設定 `cuts`(`(パラメータ, on/off)` の組)で(分枝変数は添字最小、ヒューリスティックなしで分枝だけを
 /// 比べる)解き、(最適値, ノード数) を返す。
 fn solve_with(m: &Model, cuts: &[(&str, bool)]) -> (f64, u64) {
-    let raw: BTreeMap<String, ParamValue> = cuts
-        .iter()
-        .map(|&(k, on)| (k, switch(k, on)))
+    // 指定の無い切除平面は切る(混合整数丸めの auto は根で試して限界が上がれば残すので、比べる種類だけにする)
+    let raw: BTreeMap<String, ParamValue> = [("mip.mir_cuts", switch("mip.mir_cuts", false))]
+        .into_iter()
+        .chain(cuts.iter().map(|&(k, on)| (k, switch(k, on))))
         .chain([
             ("mip.branching", ParamValue::Enum("first".to_owned().into())),
             ("mip.rounding", ParamValue::Feature(false)),
@@ -300,9 +301,9 @@ fn cover_lifting_reduces_nodes_on_a_knapsack() {
 }
 
 #[test]
-fn mir_cuts_auto_turns_on_with_variable_bounds_and_no_stock_path() {
-    // 既定の auto:変数の上下限 x ≤ M y があり在庫の経路が無い施設配置では on、在庫の経路があるロットサイジング
-    // ((l, S) 不等式の方が強い)と、0-1 変数だけのナップサックでは off
+fn mir_cuts_auto_keeps_cuts_that_raise_the_root_bound() {
+    // 既定の auto:根で試して限界の上がる施設配置(大きな M)では on、在庫の経路があるロットサイジング
+    // ((l, S) 不等式の方が強いので試さない)と、根の限界が上がらないナップサックでは off
     let resolved = |m: &Model| {
         let out = MipFactory.create(SolveOptions::default()).unwrap().solve(
             m,
@@ -317,6 +318,7 @@ fn mir_cuts_auto_turns_on_with_variable_bounds_and_no_stock_path() {
     let lots = lot_sizing(&[40.0, 10.0, 70.0], 100.0, 1.0);
     assert_eq!(resolved(&lots).as_deref(), Some("off"));
     assert_eq!(resolved(&facility()).as_deref(), Some("on"));
-    let items = knapsack(&[3.0, 5.0, 4.0], &[4.0, 6.0, 5.0], 8.0);
+    // LP 緩和の解が整数のナップサック(重みが全て 1)では根の限界が上がらない
+    let items = knapsack(&[1.0, 1.0, 1.0], &[3.0, 5.0, 4.0], 2.0);
     assert_eq!(resolved(&items).as_deref(), Some("off"));
 }
