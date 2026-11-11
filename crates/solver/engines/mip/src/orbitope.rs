@@ -1,18 +1,21 @@
 //! 割り当て型の対称性を崩す固定([`break_symmetry`]、`mip.symmetry`):係数 1・右辺 1 の 0-1 変数の等式(各行で
 //! ちょうど 1 つが 1)が同じ長さ K で並ぶ表を見つけ、列(色・箱)を隣どうし入れ替えても問題が変わらない
 //! (`col_swap.rs` で確かめる)なら、列は自由に並べ替えられる。色を初めて使う行の順に並べ直せばどの解も
-//! 「行 v は列 v 以下」にできるので、行 v の列 c > v の変数を 0 に固定する(最適解は残る)。
+//! 「行 v は列 v 以下」にできるので、行 v の列 c > v の変数を 0 に固定する(最適解は残る)。`mip.symmetry_rows`
+//! なら、さらに列の並びの行 `x_{v,c} ≤ Σ_{u<v} x_{u,c−1}`(列 c を初めて使う行より前に列 c − 1 が使われる)を足す。
 //! もとからある両立する崩しの行(`sym_compat.rs`)は確かめから外す。
 //! 説明は `docs/book/src/techniques/mip/symmetry.md`。関連:`solver.rs`(呼ぶ側)。
 
+use wingopt_ir::VarId;
 use wingopt_solver_lp::LpData;
 
 use crate::col_swap::SwapCheck;
 use crate::sym_compat::compatible_rows;
 use crate::tolerance::{INTEGRALITY, SYMMETRY_WORK_LIMIT};
 
-/// 割り当て型の表を見つけ、対称性なら固定する。固定した変数の数を返す(見つからなければ 0)。
-pub(crate) fn break_symmetry(data: &mut LpData, integer: &[bool]) -> usize {
+/// 割り当て型の表を見つけ、対称性なら固定し、`order_rows` なら列の並びの行も足す。固定した変数の数を返す
+/// (見つからなければ 0)。
+pub(crate) fn break_symmetry(data: &mut LpData, integer: &[bool], order_rows: bool) -> usize {
     let Some(table) = find_table(data, integer) else {
         return 0;
     };
@@ -38,18 +41,37 @@ pub(crate) fn break_symmetry(data: &mut LpData, integer: &[bool]) -> usize {
             return 0;
         }
     }
-    let mut fixed = 0;
-    for (v, row) in clique_first(data, &table)
+    let ordered: Vec<&Vec<usize>> = clique_first(data, &table)
         .iter()
         .map(|&r| &table[r])
-        .enumerate()
-    {
+        .collect();
+    let mut fixed = 0;
+    for (v, row) in ordered.iter().enumerate() {
         for &j in row.iter().skip(v + 1) {
             data.upper[j] = 0.0;
             fixed += 1;
         }
     }
+    if order_rows {
+        add_order_rows(data, &ordered);
+    }
     fixed
+}
+
+/// 列の並びの行 `x_{v,c} − Σ_{u<v} x_{u,c−1} ≤ 0`(`1 ≤ c ≤ v`。c > v は固定で 0)を足す。列を「初めて使う行」の
+/// 順に並べ直した解はこれを全て満たす(列 c を初めて使う行より前の行が、列 c − 1 を初めて使う)ので、最適解は残る。
+fn add_order_rows(data: &mut LpData, ordered: &[&Vec<usize>]) {
+    for (v, row) in ordered.iter().enumerate() {
+        for c in 1..row.len().min(v + 1) {
+            let earlier = ordered[..v].iter().map(|u| (u[c - 1], -1.0));
+            let terms = std::iter::once((row[c], 1.0))
+                .chain(earlier)
+                .filter_map(|(j, a)| VarId::from_index(j).map(|var| (var, a)));
+            data.rows.push_row(terms);
+            data.row_lower.push(f64::NEG_INFINITY);
+            data.row_upper.push(0.0);
+        }
+    }
 }
 
 /// 固定に使う行の順:先頭の行から始め、それまでに選んだ行と衝突する(同じ列の変数を両方 1 にできない

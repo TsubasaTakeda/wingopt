@@ -16,7 +16,7 @@ use wingopt_solver_lp::LpData;
 
 use crate::branch::{End, Limits, Search, search};
 use crate::orbitope::break_symmetry;
-use crate::params::{ACCEPTED, MIR_CUTS, MipConfig};
+use crate::params::{ACCEPTED, MIR_CUTS, MipConfig, Symmetry};
 use crate::path_cut::PathSeparator;
 
 /// MIP エンジンのファクトリ。
@@ -74,9 +74,9 @@ impl Solver for MipSolver {
             .collect();
         let (mut config, mut resolved) = MipConfig::from_params(&self.options.params);
         config.seed = self.options.seed;
-        if config.symmetry {
+        if config.symmetry != Symmetry::Off {
             // 列を入れ替えても変わらない割り当て型なら、列の並べ方を固定する(最適解は残る)
-            break_symmetry(&mut data, &integer);
+            break_symmetry(&mut data, &integer, config.symmetry == Symmetry::FixAndRows);
         }
         if config.mir_auto {
             // 在庫の経路があれば (l, S) 不等式(`mip.path_cuts`)の方が強く、混合整数丸めは密な行で LP を重くするだけ

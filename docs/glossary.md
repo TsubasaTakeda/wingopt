@@ -114,6 +114,7 @@ wingopt のドキュメント・コード・図で使う用語の正本です。
 | 変数の上下限 | 連続変数の上下限が整数変数で決まる 2 変数の行 $x \le d + e y$(か $x \ge d + e y$)。ロットサイジングの $x_t \le M y_t$ など | `mip/src/var_bound.rs` の `VarBound` | 変数上限(VUB)・変数下限(VLB) |
 | (l, S) 不等式 | ロットサイジングの在庫の経路で、期 l までの期の集まり S について $\sum_{t \in S} x_t \le \sum_{t \in S} d_{tl} y_t + s_l$($d_{tl}$ は t〜l 期の需要の和)。生産する最初の期から l 期までの需要しか、在庫に残さず作れないことを表す | `mip/src/path_cut.rs`、`mip.path_cuts` | — |
 | 在庫の経路 | 在庫の行 $s_{t-1} + x_t - s_t = d_t$(生産量に $x_t \le M y_t$)が在庫の変数でつながった行の並び | `mip/src/path_cut.rs` の `PathSeparator` | — |
+| 列の並びの行 | 割り当て型の表で、列 c を初めて使う行より前に列 c − 1 が使われることを表す行 $x_{vc} \le \sum_{u<v} x_{u,c-1}$。列を入れ替えた同じ解を除く | `mip/src/orbitope.rs`、`mip.symmetry_rows` | orbitope の列の順(column ordering) |
 | 割り当て型の表 | 各行で係数 1 の 0-1 変数のちょうど 1 つが 1 になる等式が、同じ長さで並んだもの。列(色・箱)を入れ替えても問題が変わらなければ対称性を崩せる | `mip/src/orbitope.rs`、`mip.symmetry` | オービトープ(orbitope) |
 | 固定と伝播 | LP を解き直さずに、LP 緩和の解を手がかりに整数変数を 1 つずつ固定しては上下限を伝播して、実行可能解を探すヒューリスティック | `mip/src/fix_propagate.rs`、`mip.fix_propagate` | fix-and-propagate |
 | 被覆の行 | 係数が全て等しい 0-1 変数の行で、k 個(k ≥ 1)以上を 1 にするもの(シフト計画の必要人数の行など) | `cover.rs` の `Cardinality`、`prop/budget.rs` の `Cover` | カバー制約 |

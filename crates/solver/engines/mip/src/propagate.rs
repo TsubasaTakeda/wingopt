@@ -254,8 +254,16 @@ impl Propagator {
             lo = (lo - INTEGRALITY).ceil();
             hi = (hi + INTEGRALITY).floor();
         } else {
-            // 連続変数は、はっきり詰まるときだけ詰める(丸めの誤差で解けなくならないよう少し緩める)
-            let min_change = |v: f64| PROPAGATION_MIN_CHANGE * (1.0 + v.abs());
+            // 連続変数は、はっきり詰まるときだけ詰める(丸めの誤差で解けなくならないよう少し緩める)。無限の上下限から
+            // 有限にするのは常に詰める(幅を ∞ にすると ∞ − ∞ = NaN の比較になり、最大の積載量やメイクスパンの上限が
+            // 暫定値で詰まらなかった。MIP-3)
+            let min_change = |v: f64| {
+                if v.is_finite() {
+                    PROPAGATION_MIN_CHANGE * (1.0 + v.abs())
+                } else {
+                    0.0
+                }
+            };
             lo = if lo > lower[j] + min_change(lower[j]) {
                 lo - PROPAGATION_FEASIBILITY * (1.0 + lo.abs())
             } else {
@@ -329,5 +337,53 @@ fn residual(total: f64, infinite: usize, part: f64) -> Option<f64> {
         (0, _) => Some(total - part),
         (1, false) => Some(total),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Propagator;
+    use wingopt_ir::{GroupId, Model, ObjectiveLevel, TermId, VarId, VarKind};
+    use wingopt_solver_lp::LpData;
+
+    /// 最大の積載量 L(上限なし)を最小化し、L ≥ 3 x₀ + 5 x₁(x は 0-1)。
+    fn max_load() -> LpData {
+        let mut m = Model::default();
+        for _ in 0..2 {
+            m.vars.push(VarKind::Binary, 0.0, 1.0).unwrap();
+        }
+        m.vars
+            .push(VarKind::Continuous, 0.0, f64::INFINITY)
+            .unwrap();
+        let g = m.groups.push("rows").unwrap();
+        m.linear
+            .push(
+                GroupId(g.0),
+                vec![(VarId(0), 3.0), (VarId(1), 5.0), (VarId(2), -1.0)],
+                0.0,
+                f64::NEG_INFINITY,
+                0.0,
+            )
+            .unwrap();
+        m.objective
+            .terms
+            .push("load", vec![(VarId(2), 1.0)], 0.0)
+            .unwrap();
+        m.objective.levels.push(ObjectiveLevel {
+            weights: vec![(TermId(0), 1.0)],
+        });
+        LpData::from_model(&m).unwrap()
+    }
+
+    #[test]
+    fn cutoff_tightens_an_infinite_upper_bound() {
+        // 暫定値の上限 L ≤ 4 で、無限だった L の上限が詰まり、5 x₁ ≤ L から x₁ = 0 に決まる(無限の上限からの
+        // 詰まりを幅 ∞ − ∞ で比べて捨てていた。MIP-3)
+        let data = max_load();
+        let p = Propagator::new(&data, &[true, true, false], false);
+        let (mut lower, mut upper) = (data.lower.clone(), data.upper.clone());
+        assert!(p.propagate(&data, &mut lower, &mut upper, None, Some(4.0)));
+        assert!(upper[2] < 4.1, "{upper:?}");
+        assert!(upper[1] < 0.5, "{upper:?}");
     }
 }

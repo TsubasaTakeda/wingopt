@@ -1,6 +1,8 @@
-//! 割り当て型の対称性を崩す固定(`mip.symmetry`)の効果テスト:グラフ彩色で、固定すると最適値を変えずにノードが
-//! 減ること、もとからある両立する崩しの行(色の順・先頭の頂点の色)があっても固定が効くこと、色ごとに費用が違う
-//! (対称でない)問題では何もしないことを確かめる。関連:`src/orbitope.rs`、`src/col_swap.rs`、`src/sym_compat.rs`。
+//! 割り当て型の対称性を崩す固定(`mip.symmetry`)と列の並びの行(`mip.symmetry_rows`)の効果テスト:グラフ彩色で、
+//! 固定すると最適値を変えずにノードが減ること、もとからある両立する崩しの行(色の順・先頭の頂点の色)があっても
+//! 固定が効くこと、色ごとに費用が違う(対称でない)問題では何もしないこと、最大の積載量を最小にする箱詰めで、列の
+//! 並びの行を足すと最適値を変えずにノードが減ることを確かめる。関連:`src/orbitope.rs`、`src/col_swap.rs`、
+//! `src/sym_compat.rs`。
 
 use std::collections::BTreeMap;
 
@@ -76,10 +78,55 @@ fn graph() -> (usize, Vec<(usize, usize)>) {
     (14, edges)
 }
 
+/// 重み `weights` の品目を `bins` 個の箱に分け、最も重い箱の積載量 L(連続変数)を最小にする。
+fn max_load(weights: &[f64], bins: usize) -> Model {
+    let mut m = Model::default();
+    let g = m.groups.push("g").unwrap();
+    let assign: Vec<Vec<VarId>> = weights
+        .iter()
+        .map(|_| {
+            (0..bins)
+                .map(|_| m.vars.push(VarKind::Binary, 0.0, 1.0).unwrap())
+                .collect()
+        })
+        .collect();
+    let load = m
+        .vars
+        .push(VarKind::Continuous, 0.0, f64::INFINITY)
+        .unwrap();
+    for row in &assign {
+        let once: Vec<_> = row.iter().map(|&v| (v, 1.0)).collect();
+        m.linear.push(g, once, 0.0, 1.0, 1.0).unwrap();
+    }
+    for b in 0..bins {
+        let mut row: Vec<_> = assign
+            .iter()
+            .zip(weights)
+            .map(|(r, &w)| (r[b], w))
+            .collect();
+        row.push((load, -1.0));
+        m.linear.push(g, row, 0.0, f64::NEG_INFINITY, 0.0).unwrap();
+    }
+    m.objective
+        .terms
+        .push("load", vec![(load, 1.0)], 0.0)
+        .unwrap();
+    m.objective.levels.push(ObjectiveLevel {
+        weights: vec![(TermId(0), 1.0)],
+    });
+    m
+}
+
 /// `mip.symmetry` を `on` にして(分枝は添字最小、ヒューリスティックなし)解き、(最適値, ノード数) を返す。
 fn solve(m: &Model, on: bool) -> (f64, u64) {
+    solve_with(m, on, true)
+}
+
+/// `mip.symmetry` を `on`、`mip.symmetry_rows` を `rows` にして解く。
+fn solve_with(m: &Model, on: bool, rows: bool) -> (f64, u64) {
     let raw: BTreeMap<String, ParamValue> = [
         ("mip.symmetry", ParamValue::Feature(on)),
+        ("mip.symmetry_rows", ParamValue::Feature(rows)),
         ("mip.branching", ParamValue::Enum("first".to_owned().into())),
         ("mip.rounding", ParamValue::Feature(false)),
         ("mip.lock_rounding", ParamValue::Feature(false)),
@@ -152,4 +199,34 @@ fn random_colorings_keep_the_optimum() {
         let (off, on) = (solve(&m, false), solve(&m, true));
         assert!((off.0 - on.0).abs() < 1e-9, "case {case}: {off:?} {on:?}");
     }
+}
+
+#[test]
+fn order_rows_reduce_nodes_on_max_load_packings() {
+    // 重み 5〜30 の 10〜13 品目を 4・5 箱へ分ける 12 問で、列の並びの行を足すと、箱を入れ替えた同じ割り当てを
+    // 調べなくなり、最適値を変えずにノードの合計が減る(1 問ずつでは増えるものもある:1,599 → 1,002 ノード)
+    let mut state: u64 = 0x9E37_79B9_7F4A_7C15;
+    let (mut fixed_total, mut rows_total) = (0, 0);
+    for case in 0..12 {
+        let mut weights = Vec::new();
+        for _ in 0..(10 + case % 4) {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            weights.push(f64::from(u32::try_from(5 + state % 26).unwrap()));
+        }
+        let m = max_load(&weights, 4 + case % 2);
+        let fixed = solve_with(&m, true, false);
+        let rows = solve_with(&m, true, true);
+        assert!(
+            (fixed.0 - rows.0).abs() < 1e-6,
+            "case {case}: {fixed:?} {rows:?}"
+        );
+        fixed_total += fixed.1;
+        rows_total += rows.1;
+    }
+    assert!(
+        10 * rows_total < 8 * fixed_total,
+        "{fixed_total} {rows_total}"
+    );
 }

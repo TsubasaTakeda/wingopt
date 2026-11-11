@@ -48,6 +48,8 @@ pub(crate) const COVER_LIFTING: &str = "mip.cover_lifting";
 pub(crate) const FIX_PROPAGATE: &str = "mip.fix_propagate";
 /// 割り当て型の対称性を、列の並べ方を固定して崩すか。
 pub(crate) const SYMMETRY: &str = "mip.symmetry";
+/// 割り当て型の対称性を崩すとき、列の並びの行も足すか。
+pub(crate) const SYMMETRY_ROWS: &str = "mip.symmetry_rows";
 /// 根で在庫の経路の切除平面((l, S) 不等式)を足すか。
 pub(crate) const PATH_CUTS: &str = "mip.path_cuts";
 /// 根で混合整数丸めの切除平面を足すか。
@@ -63,7 +65,7 @@ pub(crate) static ACCEPTED: LazyLock<Vec<ParamSpec>> = LazyLock::new(|| {
 });
 
 /// MIP エンジンのパラメータ。
-pub static PARAMS: [ParamSpec; 20] = [
+pub static PARAMS: [ParamSpec; 21] = [
     ParamSpec {
         id: NODE_SELECTION,
         kind: ParamKind::Enum {
@@ -262,6 +264,17 @@ pub static PARAMS: [ParamSpec; 20] = [
         stability: Stability::Experimental,
     },
     ParamSpec {
+        id: SYMMETRY_ROWS,
+        kind: ParamKind::Feature,
+        default: ParamValue::Feature(true),
+        summary: "割り当て型の対称性を崩すとき、列の並びの行(列 c を使う行より前に列 c − 1 が使われる)も足す",
+        doc: "off なら `mip.symmetry` の固定だけ(ベース)。on なら行 v・列 c(1 ≤ c ≤ v)ごとに
+          x_{v,c} ≤ Σ_{u<v} x_{u,c−1} を足す(固定はこの行から導ける形の一部)。`mip.symmetry` が off か、
+          表が見つからなければ何もしない。",
+        since: "0.0.0",
+        stability: Stability::Experimental,
+    },
+    ParamSpec {
         id: EXACTLY_ONE,
         kind: ParamKind::Feature,
         default: ParamValue::Feature(true),
@@ -294,6 +307,17 @@ pub(crate) enum Branching {
     PseudoCost,
     /// 擬似費用。記録の少ない変数は 2 つの子の LP を解いて測る(信頼度分枝)。
     Reliability,
+}
+
+/// 割り当て型の対称性の崩し方。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Symmetry {
+    /// 崩さない。
+    Off,
+    /// 行 v の列 c > v を 0 に固定する(`mip.symmetry`)。
+    Fix,
+    /// 固定に加えて列の並びの行を足す(`mip.symmetry_rows`)。
+    FixAndRows,
 }
 
 /// 限定(枝刈り)を強める工夫。
@@ -353,8 +377,8 @@ pub(crate) struct MipConfig {
     pub(crate) lp: LpConfig,
     /// 根で足す切除平面の種類(`mip.cover_cuts`・`mip.cover_lifting`・`mip.clique_cuts`・`mip.mir_cuts`)。
     pub(crate) cuts: CutKinds,
-    /// 割り当て型の対称性を崩す(`mip.symmetry`。`solver.rs` で探索の前に固定する)。
-    pub(crate) symmetry: bool,
+    /// 割り当て型の対称性の崩し方(`mip.symmetry`・`mip.symmetry_rows`。`solver.rs` で探索の前に崩す)。
+    pub(crate) symmetry: Symmetry,
     /// `mip.mir_cuts = auto`(解く問題に変数の上下限の行があるかで `cuts.mir` を決める。`solver.rs` で解決する)。
     pub(crate) mir_auto: bool,
     /// 乱数の種(`SolveOptions::seed`。RINS の無作為な固定に使う。`from_params` では 0)。
@@ -423,7 +447,14 @@ impl MipConfig {
                     mir: params.choice(MIR_CUTS) == Some("on"),
                     path: params.feature(PATH_CUTS).unwrap_or(true),
                 },
-                symmetry: params.feature(SYMMETRY).unwrap_or(true),
+                symmetry: match (
+                    params.feature(SYMMETRY).unwrap_or(true),
+                    params.feature(SYMMETRY_ROWS).unwrap_or(true),
+                ) {
+                    (false, _) => Symmetry::Off,
+                    (true, false) => Symmetry::Fix,
+                    (true, true) => Symmetry::FixAndRows,
+                },
                 mir_auto: matches!(params.choice(MIR_CUTS), None | Some("auto")),
                 seed: 0,
             },
