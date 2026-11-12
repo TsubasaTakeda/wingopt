@@ -13,6 +13,8 @@ pub(crate) const VARIABLE_SELECTION: &str = "cp.variable_selection";
 pub(crate) const RESTARTS: &str = "cp.restarts";
 /// 再出発の間隔の伸ばし方。
 pub(crate) const RESTART_INTERVAL: &str = "cp.restart_interval";
+/// 暫定解が続けて良くならなければ再出発をやめるか。
+pub(crate) const RESTART_STALL: &str = "cp.restart_stall";
 /// `no_overlap` の伝播の強さ。
 pub(crate) const NO_OVERLAP: &str = "cp.no_overlap";
 /// 分けた変数で最初に試す値の選び方。
@@ -29,7 +31,7 @@ pub(crate) const SHIFT_COSTS: &str = "cp.shift_costs";
 pub(crate) const LNS: &str = "cp.lns";
 
 /// CP エンジンのパラメータ。
-pub static PARAMS: [ParamSpec; 10] = [
+pub static PARAMS: [ParamSpec; 11] = [
     ParamSpec {
         id: COST_BOUND,
         kind: ParamKind::Enum {
@@ -106,6 +108,17 @@ pub static PARAMS: [ParamSpec; 10] = [
         default: ParamValue::Enum(Cow::Borrowed("auto")),
         summary: "再出発までの失敗の数の伸ばし方(auto は hybrid)",
         doc: "luby(ベース)は Luby 列 1, 1, 2, 1, 1, 2, 4, … × 100。geometric は 100 から 1.5 倍ずつ伸ばす(短い区間で\n          暫定解を探し、伸びた区間で証明の探索木を捨てずに済む)。hybrid は暫定解が見つかるまで luby、見つかってからは\n          geometric(最初の解を探す間は短い区間を挟み続け、証明では探索木を捨てない)。`cp.restarts = off` では効かない。",
+        since: "0.0.0",
+        stability: Stability::Experimental,
+    },
+    ParamSpec {
+        id: RESTART_STALL,
+        kind: ParamKind::Feature,
+        default: ParamValue::Feature(true),
+        summary: "暫定解が見つかったあと、続けて 8 回の再出発(大近傍探索を含む)で良くならなければ、以後は再出発しない",
+        doc: "off なら最後まで再出発する(ベース)。on なら、暫定解が見つかってから、再出発の区間と大近傍探索で暫定解が\
+          良くならない回が続けて 8 回になったら、以後は 1 本の深さ優先の探索にする(学習の無い探索では、再出発のたびに\
+          木の上の方を探し直すだけになり、証明が遅くなる)。良くなれば数え直す。`cp.restarts = off` では効かない。",
         since: "0.0.0",
         stability: Stability::Experimental,
     },
@@ -217,11 +230,23 @@ pub(crate) enum AllDifferentRule {
     HallIntervals,
 }
 
+/// 再出発のしかた。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Restarting {
+    /// 再出発しない(1 本の深さ優先の探索)。
+    Off,
+    /// 最後まで再出発する。
+    Always,
+    /// 暫定解が続けて良くならなくなるまで再出発する(`cp.restart_stall`)。
+    UntilStalled,
+}
+
 /// 解釈済みの設定。
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct CpConfig {
     pub(crate) variable_selection: VariableSelection,
-    pub(crate) restarts: bool,
+    /// 再出発するか(`cp.restarts`・`cp.restart_stall`)。
+    pub(crate) restarts: Restarting,
     pub(crate) restart_interval: RestartInterval,
     pub(crate) no_overlap: NoOverlapRule,
     pub(crate) all_different: AllDifferentRule,
@@ -283,7 +308,14 @@ impl CpConfig {
         (
             Self {
                 variable_selection,
-                restarts: params.feature(RESTARTS).unwrap_or(true),
+                restarts: match (
+                    params.feature(RESTARTS).unwrap_or(true),
+                    params.feature(RESTART_STALL).unwrap_or(true),
+                ) {
+                    (false, _) => Restarting::Off,
+                    (true, false) => Restarting::Always,
+                    (true, true) => Restarting::UntilStalled,
+                },
                 restart_interval: restart_interval(params, &mut resolved),
                 no_overlap,
                 all_different,

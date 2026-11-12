@@ -300,11 +300,32 @@ fn restarts_change_the_search_and_keep_the_optimum() {
 }
 
 #[test]
+fn stopping_stalled_restarts_shrinks_the_proof() {
+    // 暫定解はすぐ見つかり、残りは証明。良くならない再出発をやめると、探索木を捨てなくなりノードが減る
+    let (m, best) = weighted_permutation(7);
+    let run = |stall: &str| {
+        let outcome = solve(&m, &[("cp.restart_stall", stall)]);
+        assert_eq!(outcome.status, Status::Optimal, "{stall}");
+        assert_eq!(outcome.levels[0].value, Some(best), "{stall}");
+        nodes(&outcome)
+    };
+    let (always, stalled) = (run("off"), run("on"));
+    assert!(stalled < always, "{always} {stalled}");
+}
+
+#[test]
 fn geometric_restart_intervals_shrink_the_proof() {
-    // 区間が伸びないと、証明の途中の探索木を捨て続ける(n = 7 で luby 93,423・geometric 22,897 ノード)
+    // 区間が伸びないと、証明の途中の探索木を捨て続ける(n = 7 で luby 93,423・geometric 22,897 ノード)。区間の効果だけを
+    // 比べるため、良くならない再出発をやめる工夫(`cp.restart_stall`)は切る
     let (m, best) = weighted_permutation(7);
     let run = |interval: &str| {
-        let outcome = solve(&m, &[("cp.restart_interval", interval)]);
+        let outcome = solve(
+            &m,
+            &[
+                ("cp.restart_interval", interval),
+                ("cp.restart_stall", "off"),
+            ],
+        );
         assert_eq!(outcome.status, Status::Optimal, "{interval}");
         assert_eq!(outcome.levels[0].value, Some(best), "{interval}");
         nodes(&outcome)

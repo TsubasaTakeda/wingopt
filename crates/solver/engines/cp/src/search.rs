@@ -13,9 +13,9 @@ use crate::compile::{Compiled, Objective};
 use crate::domain::Domains;
 use crate::engine::Engine;
 use crate::lns::Neighbourhood;
-use crate::params::{CpConfig, Lns, ValueSelection, VariableSelection};
+use crate::params::{CpConfig, Lns, Restarting, ValueSelection, VariableSelection};
 use crate::restart::Restarts;
-use crate::tolerance::{LNS_FAILURES, LNS_MAX_HALVINGS, STOP_CHECK_INTERVAL};
+use crate::tolerance::{LNS_FAILURES, LNS_MAX_HALVINGS, RESTART_STALL_LIMIT, STOP_CHECK_INTERVAL};
 
 /// 探索の終わり方。
 #[derive(Debug, Clone, PartialEq)]
@@ -134,8 +134,8 @@ pub(crate) fn search(
     let clock = Clock { stop, deadline };
     let mut restarts = Restarts::new(config.restart_interval);
     let mut neighbourhood = Neighbourhood::new(config.lns, seed);
-    // 続けて近傍で暫定解が良くならなかった回数
-    let mut stale = 0u32;
+    // 続けて近傍で暫定解が良くならなかった回数と、続けて再出発の区間(近傍を含む)で良くならなかった回数
+    let (mut stale, mut stalled) = (0u32, 0u32);
     let mut ok = s.engine.propagate(&mut s.domains, true).is_ok();
     let constant = s.objective.as_ref().map_or(0.0, |o| o.constant);
     let bound = if ok {
@@ -144,11 +144,18 @@ pub(crate) fn search(
         None
     };
     let end = loop {
-        let limit = if config.restarts {
+        // 暫定解が続けて良くならなければ、学習の無い探索では再出発は木の上の方を探し直すだけなので、以後は 1 本で探す
+        let restarting = match config.restarts {
+            Restarting::Off => false,
+            Restarting::Always => true,
+            Restarting::UntilStalled => stalled < RESTART_STALL_LIMIT,
+        };
+        let limit = if restarting {
             restarts.next(s.best.is_some())
         } else {
             u64::MAX
         };
+        let at_restart = s.best.as_ref().map(|b| b.value);
         match s.dive(ok, limit, &clock, &mut on_incumbent).0 {
             Pause::Limit => {}
             Pause::Exhausted => break End::Completed,
@@ -166,6 +173,12 @@ pub(crate) fn search(
             let improved = s.best.as_ref().is_some_and(|b| b.value < before);
             stale = if improved { 0 } else { stale + 1 };
         }
+        // 暫定解が見つかってから、この区間(と近傍)で良くならなかったら数える
+        let after = s.best.as_ref().map(|b| b.value);
+        stalled = match (at_restart, after) {
+            (Some(a), Some(b)) if b >= a => stalled + 1,
+            _ => 0,
+        };
         ok = s.engine.propagate(&mut s.domains, true).is_ok();
         if !ok {
             break End::Completed;

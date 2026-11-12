@@ -21,6 +21,13 @@ flowchart LR
 | `geometric` | 発展形 | $100 \cdot 1.5^{k-1}$(整数に切り捨て) |
 | `hybrid` | 発展形(`auto` の既定) | 暫定解が無い間は `luby`、見つかってからは `geometric`(それぞれの列の続きを使う) |
 
+<!-- wingopt:param cp.restart_stall -->
+
+| `cp.restart_stall` | 段 | 動き |
+| --- | --- | --- |
+| `off` | ベース | 最後まで再出発する |
+| `on` | 発展形(既定) | 暫定解が見つかったあと、続けて `RESTART_STALL_LIMIT` = 8 回の区間(大近傍探索を含む)で暫定解が良くならなければ、以後は再出発しない |
+
 ## 規則
 
 失敗とは、伝播が空の集合を出したか、暫定解を見つけて目的の行を締めた(その枝を閉じた)ことです。
@@ -64,6 +71,14 @@ wingopt-bench の課題と同じモデル(リリースビルド、30 秒。秒�
 | 費用付きの 16 クイーン seed 0・1 | 11.4 s・23.1 s | 3.3 s・11.9 s | 3.1 s・5.7 s |
 | シフト計画 c6・c7 | 10.8 s・1.3 s | 1.4 s・4.1 s | 1.9 s・0.75 s |
 
+## 暫定解が良くならなくなったら再出発をやめる理由(CP-4)
+
+この CP は、失敗から節を学ぶ仕組みを持ちません。戻って残るのは暫定解と伝播子の重みだけなので、証明(暫定値より良い解が無いことを示す探索)では、再出発のたびに木の上の方を探し直すことになります。区間を比 $r$ で伸ばすと、最後の区間 $L$ までに捨てる探索は $L / (r - 1)$ ほどで、$r = 1.5$ では最後の区間の約 2 倍です。
+
+グラフ彩色の頂点 40(最適 8)では、最適値は 1,199 ノード目に見つかり、残りは「7 色では塗れない」ことの証明でした。再出発なしなら 45,070・32,168 ノード(seed 0・1)で終わるのに、hybrid は 112,148・119,614 ノードかかりました。
+
+そこで、暫定解が見つかったあと、続けて 8 回の区間(区間のあとの大近傍探索を含む)で暫定解が良くならなければ、学習の無い再出発は暫定解を探す役に立っていないとみなし、以後は 1 本の深さ優先の探索にします。暫定解が良くなれば数え直すので、大近傍探索で暫定解が良くなり続ける問題(シフト計画・ジョブショップ)では再出発が続きます。彩色の頂点 40 は 48,903・42,110 ノードになりました(再出発なしとほぼ同じ)。手元の CP の 37 問では、ほかは結果が同じで、シフト計画 12 × 28 seed 0 の 30 秒の暫定解だけが 15,508 → 15,532(0.15% 悪い)になりました(大近傍探索が遅れて暫定解を良くしていた)。止める回数を 16 にすると、等比の区間が伸びきってから止まるので、彩色の効果が消えます。
+
 ## 正しさと終わること
 
 再出発は探す順序を変えるだけで、解を捨てません。根に戻るので、それまでに探した枝も含めてまた全体を探します。上限 $L_k$ は $k$ とともに限りなく大きくなるので、いつか 1 回の探索で全ての枝を調べ尽くせる長さになり、そのとき探索は終わります(暫定解は最適)。
@@ -85,7 +100,8 @@ wingopt-bench の課題と同じモデル(リリースビルド、30 秒。秒�
 | --- | --- | --- |
 | 失敗の数え方と根への戻り | `crates/solver/engines/cp/src/search.rs` の `search` | — |
 | 上限の列(Luby 列・等比・hybrid) | `restart.rs` の `Restarts`(単体テスト `luby_sequence_starts_as_expected`・`geometric_intervals_grow_by_half`・`hybrid_switches_to_geometric_after_a_solution`) | `RESTART_BASE` = 100、`RESTART_GROWTH` = (3, 2) |
+| 暫定解が良くならなくなったら再出発をやめる | `crates/solver/engines/cp/src/search.rs`(`search`) | `RESTART_STALL_LIMIT` = 8 |
 
-効果テストは `crates/solver/engines/cp/tests/random.rs` の `restarts_change_the_search_and_keep_the_optimum` と `geometric_restart_intervals_shrink_the_proof` です。後者は、重み付きの割当(7 変数)で最適を示すまでのノードが、`geometric`・`hybrid` とも `luby`(93,423)の半分未満(`geometric` 22,897)になることを確かめます。
+効果テストは `crates/solver/engines/cp/tests/random.rs` の `restarts_change_the_search_and_keep_the_optimum` と `geometric_restart_intervals_shrink_the_proof` です。後者は、重み付きの割当(7 変数)で最適を示すまでのノードが、`geometric`・`hybrid` とも `luby`(93,423)の半分未満(`geometric` 22,897)になることを確かめます。`stopping_stalled_restarts_shrinks_the_proof` は、同じ問題で `cp.restart_stall` を on にすると、最適値が同じでノードが減ることを確かめます。
 
 根に戻るたびに暫定解の近くを探す大近傍探索(`cp.lns`)は、[CP:大近傍探索](lns.md) にあります。

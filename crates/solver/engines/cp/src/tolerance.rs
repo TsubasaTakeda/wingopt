@@ -19,6 +19,8 @@ pub(crate) const RESTART_BASE: u64 = 100;
 
 /// 等比の再出発の間隔の倍率(分子, 分母)。1.5 倍ずつ伸ばす。
 pub(crate) const RESTART_GROWTH: (u64, u64) = (3, 2);
+/// 暫定解が続けて良くならなかった再出発がこの回数になったら、以後は再出発しない(`cp.restart_stall`)。
+pub(crate) const RESTART_STALL_LIMIT: u32 = 8;
 
 /// 停止の合図と時間制限を確かめる間隔(伝播子を呼んだ回数。1 ノードの伝播が重い問題でも時間制限を過ぎすぎない)。
 pub(crate) const STOP_CHECK_INTERVAL: u64 = 1024;

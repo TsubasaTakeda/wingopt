@@ -56,3 +56,4 @@
 | `0049-mip-work-budgets.md` | MIP の RINS・強い分枝の手間を反復回数の予算で抑え、混合整数丸めの auto を根の限界の上がり幅で決める(MIP-13) |
 | `0050-mip-order-rows-and-infinite-bounds.md` | MIP の伝播で無限の上下限を詰め、割り当て型の対称性に列の並びの行を足す(`mip.symmetry_rows`、既定 on。MIP-3) |
 | `0051-primal-devex-candidate-list.md` | 主単体法の Devex を軽くし(候補の一覧 `lp.simplex.candidate_list`・疎な枢軸行)、主単体法の既定を Devex にする(LP-14) |
+| `0052-cp-restart-stall.md` | CP で、暫定解が続けて良くならなければ再出発をやめる(`cp.restart_stall`、既定 on。CP-4) |
