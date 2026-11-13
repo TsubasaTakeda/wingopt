@@ -8,8 +8,8 @@ use wingopt_solver_api::StopToken;
 use wingopt_solver_lp::LpData;
 
 use crate::branch::{End, Incumbent, Limits, search};
+use crate::config::{Branching, MipConfig};
 use crate::cuts::CutKinds;
-use crate::params::{Branching, MipConfig};
 use crate::rng::Rng;
 use crate::tolerance::{
     INTEGRALITY, RINS_FIXED, RINS_FIXED_RANGE, RINS_FIXED_STEP, RINS_INTERVAL,

@@ -13,12 +13,12 @@ use wingopt_solver_lp::LpData;
 
 use crate::bound::BoundRounding;
 use crate::branch::{End, Incumbent, Limits, Search, search_from};
+use crate::config::MipConfig;
 use crate::node::root_node;
-use crate::params::MipConfig;
 use crate::propagate::Propagator;
 use crate::tolerance::{COEFFICIENT_MIN_ROOM, INTEGRALITY, RESTART_GAIN, RESTART_LIMIT};
 
-/// 分枝限定法で解き、`options.restart` で、締める係数の候補(0-1 変数を 1 つだけ含む片側の行)があれば、暫定解が
+/// 分枝限定法で解き、`mip.restart` が on で、締める係数の候補(0-1 変数を 1 つだけ含む片側の行)があれば、暫定解が
 /// 良くなるたびに締め直してやり直す。`on_incumbent` に渡す作業量と
 /// ノード数は、やり直す前の探索の分を含めた合計。
 pub(crate) fn search_with_restarts(
@@ -32,7 +32,7 @@ pub(crate) fn search_with_restarts(
     let mut seed = None;
     let (mut iterations, mut nodes, mut restarts) = (0, 0, 0);
     let mut mir_kept = None;
-    let restart = options.restart && has_single_binary_rows(data, integer);
+    let restart = options.tightening.restart && has_single_binary_rows(data, integer);
     loop {
         let limits = Limits {
             restart_gain: (restart && restarts < RESTART_LIMIT).then_some(RESTART_GAIN),

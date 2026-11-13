@@ -20,7 +20,8 @@ flowchart LR
 | --- | --- |
 | `Cargo.toml` | クレート定義 |
 | `src/lib.rs` | クレートの説明と公開項目 |
-| `src/params.rs` | パラメータの宣言と解釈(`MipConfig`。auto の解決もここ。受け付けるのは LP のパラメータも足した `ACCEPTED`。ADR 0021) |
+| `src/params.rs` | パラメータの宣言(`PARAMS`。受け付けるのは LP のパラメータも足した `ACCEPTED`。ADR 0021) |
+| `src/config.rs` | パラメータの解釈(`MipConfig`。auto の解決もここ) |
 | `src/solver.rs` | ファクトリ(ID `wingopt.mip`)と Solver の実装(IR → 探索 → 結果とイベント) |
 | `src/branch.rs` | 分枝限定法の探索(枝刈り・暫定解・未解決のノード) |
 | `src/node_steps.rs` | ノードごとの手続き(LP 緩和を解く・伝播・ヒューリスティックと RINS・暫定解の受け入れ・枝刈りと停止・根の切除平面) |
@@ -45,6 +46,7 @@ flowchart LR
 | `src/fix_propagate.rs` | 固定と伝播(LP を解き直さずに、組ごと・値の順に整数変数を固定して伝播する) |
 | `src/dive.rs` | 飛び込み(分数の整数変数を 1 つずつ固定して伝播し、LP を解き直す。行き詰まったら前の歩へ戻る) |
 | `src/rins.rs` | RINS(暫定解と LP 緩和の解で値が同じ整数変数を固定した部分問題を、ノードの上限つきの分枝限定法で解く) |
+| `src/reduced_fix.rs` | 暫定解があれば、ノードの LP 緩和の被約費用で整数変数の上下限を詰める(`mip.reduced_cost_fixing`) |
 | `src/restart.rs` | 暫定解が十分良くなったら、暫定値で上下限と 0-1 変数の係数を締め、暫定解を引き継いで根から解き直す(`mip.restart`) |
 | `src/rng.rs` | 再現できる擬似乱数(xorshift64。RINS の無作為な固定に使う) |
 | `src/bound.rs` | 目的値の整数性による限界の切り上げ(`mip.objective_integrality`) |
@@ -55,6 +57,7 @@ flowchart LR
 | `tests/conformance.rs` | 手計算できる問題集・イベント・中断・Capability のテスト |
 | `tests/random.rs` | 生成した小さな整数計画を全列挙と突き合わせるテスト(ノードの選び方・解き直し・分枝変数・丸め・目的値の整数性・伝播の効果テストを含む) |
 | `tests/rins.rs` | ロットサイジングで、RINS が最適値の暫定解に届くまでのノードを減らすことを確かめる効果テスト |
+| `tests/reduced_cost_fixing.rs` | 多次元ナップサックで、被約費用による固定が最適値を変えずに探索を小さくすることを確かめる効果テスト |
 | `tests/restart.rs` | 選言型のジョブショップで、締め直して解き直す再出発が最適値を変えずに探索を小さくすることを確かめる効果テスト |
 | `tests/cuts.rs` | 根の切除平面で、小さなナップサックが根で閉じ、グラフ彩色・ロットサイジングのノードが減ることを確かめる効果テスト |
 | `tests/symmetry.rs` | 割り当て型の対称性の固定で、グラフ彩色のノードが減り、最適値が変わらず、対称でなければ何もしないことを確かめる効果テスト |

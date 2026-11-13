@@ -136,6 +136,7 @@ pub(super) fn solve(
     // 歩幅での更新で溜まった誤差を捨て、非基底変数の値から基底変数の値を計算し直して返す
     recompute_basic(sf, &basis, &mut x);
     let run = Run::with_basis(
+        sf,
         outcome,
         x,
         iterations,

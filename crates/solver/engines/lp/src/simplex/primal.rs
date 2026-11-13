@@ -131,7 +131,7 @@ pub(super) fn solve(
     };
     // 枢軸ごとの更新で溜まった誤差を減らすため、非基底変数の値から基底変数の値を計算し直して返す
     recompute_basic(sf, &basis, &mut x);
-    Run::with_basis(outcome, x, iterations, &basis, state, None)
+    Run::with_basis(sf, outcome, x, iterations, &basis, state, None)
 }
 
 /// 入る変数の選び方と被約費用の状態を用意する。候補の一覧の auto は、行が密(全ての列を調べる手間が大きい)なら使う。

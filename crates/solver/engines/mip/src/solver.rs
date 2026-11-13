@@ -15,8 +15,9 @@ use wingopt_solver_api::{
 use wingopt_solver_lp::LpData;
 
 use crate::branch::{End, Search};
+use crate::config::{MipConfig, Symmetry};
 use crate::orbitope::break_symmetry;
-use crate::params::{ACCEPTED, MIR_CUTS, MipConfig, Symmetry};
+use crate::params::{ACCEPTED, MIR_CUTS};
 use crate::path_cut::PathSeparator;
 use crate::restart::search_with_restarts;
 

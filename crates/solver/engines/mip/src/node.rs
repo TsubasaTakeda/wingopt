@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use wingopt_solver_lp::{LpBasis, LpData};
 
-use crate::params::NodeSelection;
+use crate::config::NodeSelection;
 use crate::tolerance::INTEGRALITY;
 
 /// 探索木のノード:変数の上下限と、親の緩和の値(このノードの下界)。

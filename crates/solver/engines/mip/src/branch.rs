@@ -17,12 +17,12 @@ use wingopt_ir::Termination;
 use wingopt_solver_api::StopToken;
 use wingopt_solver_lp::LpData;
 
+use crate::config::MipConfig;
 use crate::node::{Node, Parent, Solved, children, lowest, next, open_bound, root_node};
 use crate::node_steps::{
     Tools, accept_integral, add_root_cuts, best, halted, min_objective, propagate_node, pruned,
-    relax_node, try_heuristics,
+    relax_node, settle, try_heuristics,
 };
-use crate::params::MipConfig;
 use crate::relax::{Next, after_lp};
 
 /// 探索の終わり方。
@@ -172,7 +172,7 @@ pub(crate) fn search_from(
         let lp = solved.lp;
         result.iterations += solved.iterations;
         result.nodes += 1;
-        match after_lp(lp.status, std::mem::take(&mut first)) {
+        match after_lp(lp.status.clone(), std::mem::take(&mut first)) {
             Next::Branch => {}
             Next::Skip => continue,
             // 解き直しても解けないノードは、親の下界のまま未解決として残し、探索は続ける(MIP-5)
@@ -184,13 +184,10 @@ pub(crate) fn search_from(
             Next::Finish(end) => return finished(result, end, &open, &node),
         }
         let value = min_objective(data, &lp.x);
-        if let Some(origin) = &node.origin {
-            tools.selector.record(origin, value);
-        }
-        let bound = tools.rounding.tighten(value);
-        if pruned(bound, best(&result, limits)) {
+        let cutoff = best(&result, limits);
+        let Some(bound) = settle(&mut tools, &mut node, integer, (&lp, value), cutoff) else {
             continue;
-        }
+        };
         let at = Solved {
             lower: &node.lower,
             upper: &node.upper,

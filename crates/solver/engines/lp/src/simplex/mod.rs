@@ -22,6 +22,7 @@ pub use dual_pricing::DualPricing;
 pub use dual_ratio::DualRatio;
 pub use pricing::Pricing;
 pub use reduced::ReducedCosts;
+pub(crate) use reduced::structural_reduced_costs;
 
 use crate::SimplexOptions;
 use crate::run::{Limits, LpStatus, Run};

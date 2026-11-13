@@ -11,8 +11,8 @@ use std::time::Instant;
 use wingopt_solver_api::StopToken;
 use wingopt_solver_lp::{LpConfig, LpData, LpStatus, solve_lp_from};
 
+use crate::config::Branching;
 use crate::node::{Origin, Solved};
-use crate::params::Branching;
 use crate::pseudocost::{PseudoCosts, product};
 use crate::tolerance::{
     INFEASIBLE_GAIN, INTEGRALITY, RELIABILITY, STRONG_CANDIDATES, STRONG_ITERATION_OFFSET,

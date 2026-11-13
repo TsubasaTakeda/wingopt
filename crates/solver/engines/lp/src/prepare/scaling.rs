@@ -32,6 +32,15 @@ impl Unscale {
             .map(|(v, c)| v * c)
             .collect()
     }
+
+    /// 尺度を調整した LP の被約費用 `d̃` を元の変数のものに戻す(`x = C x̃` なので `d_j = d̃_j / c_j`)。
+    pub(crate) fn restore_reduced(&self, scaled: &[f64]) -> Vec<f64> {
+        scaled
+            .iter()
+            .zip(&self.column)
+            .map(|(d, c)| d / c)
+            .collect()
+    }
 }
 
 /// LP の尺度を調整する。`Scaling::Off` なら `None`(元の LP をそのまま使う)。

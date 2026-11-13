@@ -11,13 +11,13 @@ use std::time::Instant;
 use wingopt_solver_api::StopToken;
 use wingopt_solver_lp::{LpConfig, LpData};
 
+use crate::config::{HeuristicOptions, MipConfig};
 use crate::dive::dive;
 use crate::fix_propagate::fix_and_propagate;
 use crate::fix_resolve::fix_and_resolve;
 use crate::locks::Locks;
 use crate::node::Solved;
 use crate::one_opt::Columns;
-use crate::params::{HeuristicOptions, MipConfig};
 use crate::propagate::Propagator;
 use crate::tolerance::{
     DIVE_BACKTRACKS, DIVE_INTERVAL, DIVE_INTERVAL_FIRST, FIX_AND_RESOLVE_INTERVAL,

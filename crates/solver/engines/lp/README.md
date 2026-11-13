@@ -43,7 +43,7 @@ flowchart LR
 | `src/simplex/dual_pricing.rs` | 双対単体法の出る変数の選び方(実行不能量の最大・双対の最急辺の重み) |
 | `src/simplex/dual_ratio.rs` | 双対単体法の比の検定(教科書どおり・Harris の 2 段の規則・上下限を跨ぐ長い歩幅) |
 | `src/simplex/perturbation.rs` | 双対単体法の費用の摂動(退化が続いたとき、非基底変数の費用を少しずつずらして同点を崩す) |
-| `src/simplex/reduced.rs` | 被約費用の求め方(計算し直す・更新する) |
+| `src/simplex/reduced.rs` | 被約費用の求め方(計算し直す・更新する)と、最後の基底での被約費用(MIP の被約費用による固定に返す) |
 | `src/simplex/ratio.rs` | 比の検定(出る変数と歩幅) |
 | `src/simplex/basis/mod.rs` | 基底(基底変数の並びと持ち方の切り替え。FTRAN・BTRAN・B⁻¹ の行・入れ替え) |
 | `src/simplex/basis/dense_inverse.rs` | 基底の持ち方のベース:密な B⁻¹ |

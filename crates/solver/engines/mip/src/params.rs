@@ -2,15 +2,13 @@
 //!
 //! 工夫の段は `auto`(エンジンが選ぶ)を既定にし、ベースと発展形を切り替えて比べられるようにする。
 //! エンジンが受け付けるのは、これに LP のパラメータ(`lp.*`。LP 緩和に効く)を同じ ID のまま足したもの([`ACCEPTED`])。
-//! パラメータの値は [`MipConfig::from_params`] で解釈する(`auto` の解決もここ)。
+//! パラメータの値は `config.rs` の `MipConfig::from_params` で解釈する(`auto` の解決もそこ)。
 //! 追加の手順は skill: add-parameter。解説ページは `docs/book/src/techniques/mip/`。
 
 use std::borrow::Cow;
 use std::sync::LazyLock;
 
-use crate::cuts::{CoverStyle, CutKinds};
-use wingopt_solver_api::{ParamKind, ParamSpec, ParamValue, ParamValues, Stability};
-use wingopt_solver_lp::LpConfig;
+use wingopt_solver_api::{ParamKind, ParamSpec, ParamValue, Stability};
 
 /// ノードの選び方の選択(`auto` は hybrid)。
 pub(crate) const NODE_SELECTION: &str = "mip.node_selection";
@@ -52,6 +50,8 @@ pub(crate) const SYMMETRY: &str = "mip.symmetry";
 pub(crate) const SYMMETRY_ROWS: &str = "mip.symmetry_rows";
 /// 暫定解が十分良くなったら、問題を締め直して探索をやり直すか。
 pub(crate) const RESTART: &str = "mip.restart";
+/// ノードの被約費用と暫定値で、整数変数の上下限を詰めるか。
+pub(crate) const REDUCED_COST_FIXING: &str = "mip.reduced_cost_fixing";
 /// 根で在庫の経路の切除平面((l, S) 不等式)を足すか。
 pub(crate) const PATH_CUTS: &str = "mip.path_cuts";
 /// 根で混合整数丸めの切除平面を足すか。
@@ -67,7 +67,7 @@ pub(crate) static ACCEPTED: LazyLock<Vec<ParamSpec>> = LazyLock::new(|| {
 });
 
 /// MIP エンジンのパラメータ。
-pub static PARAMS: [ParamSpec; 22] = [
+pub static PARAMS: [ParamSpec; 23] = [
     ParamSpec {
         id: NODE_SELECTION,
         kind: ParamKind::Enum {
@@ -289,6 +289,17 @@ pub static PARAMS: [ParamSpec; 22] = [
         stability: Stability::Experimental,
     },
     ParamSpec {
+        id: REDUCED_COST_FIXING,
+        kind: ParamKind::Feature,
+        default: ParamValue::Feature(true),
+        summary: "暫定解があれば、ノードの LP 緩和の被約費用で、整数変数を動かせる幅を詰める",
+        doc: "off なら詰めない(ベース)。on ならノードの LP 緩和の値 z と、暫定値より良い解の目的値の上限 z̄ から、
+          下限にある整数変数(被約費用 d > 0)の上限を l + ⌊(z̄ − z) / d⌋ に、上限にあるもの(d < 0)の下限を
+          u − ⌊(z̄ − z) / |d|⌋ にする。詰めた上下限は、そのノードの子に引き継ぐ。",
+        since: "0.0.0",
+        stability: Stability::Experimental,
+    },
+    ParamSpec {
         id: EXACTLY_ONE,
         kind: ParamKind::Feature,
         default: ParamValue::Feature(true),
@@ -298,184 +309,3 @@ pub static PARAMS: [ParamSpec; 22] = [
         stability: Stability::Experimental,
     },
 ];
-
-/// 次に調べるノードの選び方。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum NodeSelection {
-    /// 最後に作ったノード(深さ優先)。
-    DepthFirst,
-    /// 下界が最小のノード(最良優先)。同点は後に作った方。
-    BestFirst,
-    /// 暫定解が見つかるまで深さ優先、見つかった後は最良優先。
-    Hybrid,
-}
-
-/// 分枝する変数の選び方。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Branching {
-    /// 整数でない変数のうち添字が最小のもの。
-    First,
-    /// 分数部分が 0.5 に最も近いもの。
-    MostFractional,
-    /// 擬似費用の点数(下向きと上向きの増え幅の見込みの積)が最大のもの。
-    PseudoCost,
-    /// 擬似費用。記録の少ない変数は 2 つの子の LP を解いて測る(信頼度分枝)。
-    Reliability,
-}
-
-/// 割り当て型の対称性の崩し方。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Symmetry {
-    /// 崩さない。
-    Off,
-    /// 行 v の列 c > v を 0 に固定する(`mip.symmetry`)。
-    Fix,
-    /// 固定に加えて列の並びの行を足す(`mip.symmetry_rows`)。
-    FixAndRows,
-}
-
-/// 限定(枝刈り)を強める工夫。
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct Pruning {
-    /// 目的値の整数性で限界を切り上げる(`mip.objective_integrality`)。
-    pub(crate) objective_integrality: bool,
-    /// ノードの上下限の伝播(`mip.propagation`)。
-    pub(crate) propagation: bool,
-    /// 伝播で「ちょうど 1 つが 1」の組を使う(`mip.exactly_one`)。
-    pub(crate) exactly_one: bool,
-}
-
-/// 毎ノード試す丸め(`heuristic.rs`)。
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct RoundingOptions {
-    /// 最も近い整数への丸め(`mip.rounding`)。
-    pub(crate) nearest: bool,
-    /// ロックの無い向きへの丸め(`mip.lock_rounding`)。
-    pub(crate) locks: bool,
-    /// LP を解き直さずに固定と伝播を繰り返す(`mip.fix_propagate`)。
-    pub(crate) propagate: bool,
-}
-
-/// 見つけた点・暫定解を改善するヒューリスティック。
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct ImprovementOptions {
-    /// 見つけた点の 1-opt(`mip.one_opt`)。
-    pub(crate) one_opt: bool,
-    /// 部分問題を解く改善(`mip.rins`、`rins.rs`)。
-    pub(crate) rins: bool,
-}
-
-/// 暫定解を探すヒューリスティック(`heuristic.rs`)。
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct HeuristicOptions {
-    /// 毎ノード試す丸め。
-    pub(crate) rounding: RoundingOptions,
-    /// 整数変数を固定して解き直す(`mip.fix_and_resolve`)。
-    pub(crate) fix_and_resolve: bool,
-    /// 飛び込み(`mip.diving`)。
-    pub(crate) diving: bool,
-    /// 飛び込みで前の歩へ戻り、暫定解が無い間は多く試す(`mip.dive_backtracking`)。
-    pub(crate) dive_backtracking: bool,
-    pub(crate) improvement: ImprovementOptions,
-}
-
-/// 解釈済みの設定。
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct MipConfig {
-    pub(crate) node_selection: NodeSelection,
-    pub(crate) warm_start: bool,
-    pub(crate) branching: Branching,
-    pub(crate) heuristics: HeuristicOptions,
-    pub(crate) pruning: Pruning,
-    /// LP 緩和の解き方(`lp.*` のパラメータ。解き直しでは presolve を切る)。
-    pub(crate) lp: LpConfig,
-    /// 根で足す切除平面の種類(`mip.cover_cuts`・`mip.cover_lifting`・`mip.clique_cuts`・`mip.mir_cuts`)。
-    pub(crate) cuts: CutKinds,
-    /// 割り当て型の対称性の崩し方(`mip.symmetry`・`mip.symmetry_rows`。`solver.rs` で探索の前に崩す)。
-    pub(crate) symmetry: Symmetry,
-    /// `mip.mir_cuts = auto`(解く問題に変数の上下限の行があるかで `cuts.mir` を決める。`solver.rs` で解決する)。
-    pub(crate) mir_auto: bool,
-    /// 暫定解が十分良くなったら締め直してやり直す(`mip.restart`。`restart.rs`)。
-    pub(crate) restart: bool,
-    /// 乱数の種(`SolveOptions::seed`。RINS の無作為な固定に使う。`from_params` では 0)。
-    pub(crate) seed: u64,
-}
-
-impl MipConfig {
-    /// 検証済みのパラメータから設定を作り、`auto` をエンジンが選んだ値に置き換えた組を返す(LP のものも含む)。
-    pub(crate) fn from_params(params: &ParamValues) -> (Self, Vec<(&'static str, ParamValue)>) {
-        let mut resolved = Vec::new();
-        let (lp, lp_resolved) = LpConfig::from_params(params);
-        let node_selection = match params.choice(NODE_SELECTION) {
-            Some("depth_first") => NodeSelection::DepthFirst,
-            Some("best_first") => NodeSelection::BestFirst,
-            Some("hybrid") => NodeSelection::Hybrid,
-            _ => {
-                resolved.push((NODE_SELECTION, ParamValue::Enum(Cow::Borrowed("hybrid"))));
-                NodeSelection::Hybrid
-            }
-        };
-        let branching = match params.choice(BRANCHING) {
-            Some("first") => Branching::First,
-            Some("most_fractional") => Branching::MostFractional,
-            Some("pseudocost") => Branching::PseudoCost,
-            Some("reliability") => Branching::Reliability,
-            // auto は集合被覆・多次元ナップサック・一般化割当の実測で決めた(branching-and-rounding.md の表)
-            _ => {
-                resolved.push((BRANCHING, ParamValue::Enum(Cow::Borrowed("reliability"))));
-                Branching::Reliability
-            }
-        };
-        (
-            Self {
-                node_selection,
-                warm_start: params.feature(WARM_START).unwrap_or(true),
-                branching,
-                heuristics: HeuristicOptions {
-                    rounding: RoundingOptions {
-                        nearest: params.feature(ROUNDING).unwrap_or(true),
-                        locks: params.feature(LOCK_ROUNDING).unwrap_or(true),
-                        propagate: params.feature(FIX_PROPAGATE).unwrap_or(true),
-                    },
-                    fix_and_resolve: params.feature(FIX_AND_RESOLVE).unwrap_or(true),
-                    diving: params.feature(DIVING).unwrap_or(true),
-                    dive_backtracking: params.feature(DIVE_BACKTRACKING).unwrap_or(true),
-                    improvement: ImprovementOptions {
-                        one_opt: params.feature(ONE_OPT).unwrap_or(true),
-                        rins: params.feature(RINS).unwrap_or(true),
-                    },
-                },
-                pruning: Pruning {
-                    objective_integrality: params.feature(OBJECTIVE_INTEGRALITY).unwrap_or(true),
-                    propagation: params.feature(PROPAGATION).unwrap_or(true),
-                    exactly_one: params.feature(EXACTLY_ONE).unwrap_or(true),
-                },
-                lp,
-                cuts: CutKinds {
-                    cover: params.feature(COVER_CUTS).unwrap_or(false).then(|| {
-                        if params.feature(COVER_LIFTING).unwrap_or(true) {
-                            CoverStyle::Lifted
-                        } else {
-                            CoverStyle::Extended
-                        }
-                    }),
-                    clique: params.feature(CLIQUE_CUTS).unwrap_or(false),
-                    mir: params.choice(MIR_CUTS) == Some("on"),
-                    path: params.feature(PATH_CUTS).unwrap_or(true),
-                },
-                symmetry: match (
-                    params.feature(SYMMETRY).unwrap_or(true),
-                    params.feature(SYMMETRY_ROWS).unwrap_or(true),
-                ) {
-                    (false, _) => Symmetry::Off,
-                    (true, false) => Symmetry::Fix,
-                    (true, true) => Symmetry::FixAndRows,
-                },
-                mir_auto: matches!(params.choice(MIR_CUTS), None | Some("auto")),
-                restart: params.feature(RESTART).unwrap_or(true),
-                seed: 0,
-            },
-            resolved.into_iter().chain(lp_resolved).collect(),
-        )
-    }
-}

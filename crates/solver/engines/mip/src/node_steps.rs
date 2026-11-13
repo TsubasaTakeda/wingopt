@@ -7,16 +7,17 @@ use std::time::Instant;
 
 use wingopt_ir::Termination;
 use wingopt_solver_api::StopToken;
-use wingopt_solver_lp::{LpConfig, LpData};
+use wingopt_solver_lp::{LpConfig, LpData, LpSolution};
 
 use crate::bound::BoundRounding;
 use crate::branch::{Incumbent, Limits, Search};
+use crate::config::MipConfig;
 use crate::cuts::{CutKinds, root_cuts};
 use crate::fix_resolve::polish;
 use crate::heuristic::{Heuristics, rounded};
 use crate::node::{Node, Solved};
-use crate::params::MipConfig;
 use crate::propagate::Propagator;
+use crate::reduced_fix::fix_by_reduced_costs;
 use crate::relax::{NodeLp, solve_node};
 use crate::rins::Rins;
 use crate::select::Selector;
@@ -32,6 +33,8 @@ pub(crate) struct Tools {
     pub(crate) heuristics: Heuristics,
     pub(crate) selector: Selector,
     pub(crate) rins: Option<Rins>,
+    /// 暫定解があれば、ノードの被約費用で整数変数の幅を詰める(`mip.reduced_cost_fixing`)。
+    pub(crate) reduced_cost_fixing: bool,
 }
 
 impl Tools {
@@ -52,6 +55,7 @@ impl Tools {
                 .improvement
                 .rins
                 .then(|| Rins::new(options)),
+            reduced_cost_fixing: options.tightening.reduced_cost_fixing,
         }
     }
 }
@@ -130,6 +134,31 @@ pub(crate) fn propagate_node(
     let changed = node.origin.map(|o| [o.var]);
     let changed = changed.as_ref().map(<[usize; 1]>::as_slice);
     p.propagate(data, &mut node.lower, &mut node.upper, changed, cutoff)
+}
+
+/// LP 緩和を解いたノード `node`(緩和 `lp`、最小化の向きの値 `value`)の後始末:分枝で作った子なら擬似費用に記録し、
+/// 目的値の整数性で切り上げた下界を返す。暫定値(か目的の上限)`best` で刈れるなら `None`。刈れなければ、被約費用で
+/// 整数変数の上下限を詰める(`mip.reduced_cost_fixing`。詰めた上下限は子に引き継がれる)。
+pub(crate) fn settle(
+    tools: &mut Tools,
+    node: &mut Node,
+    integer: &[bool],
+    (lp, value): (&LpSolution, f64),
+    best: Option<f64>,
+) -> Option<f64> {
+    if let Some(origin) = &node.origin {
+        tools.selector.record(origin, value);
+    }
+    let bound = tools.rounding.tighten(value);
+    if pruned(bound, best) {
+        return None;
+    }
+    if let Some(b) = best.filter(|_| tools.reduced_cost_fixing) {
+        let room = tools.rounding.improving_limit(b) - value;
+        let bounds = (node.lower.as_mut_slice(), node.upper.as_mut_slice());
+        fix_by_reduced_costs(bounds, integer, (&lp.x, &lp.reduced_costs), room);
+    }
+    Some(bound)
 }
 
 /// ノードの上限(`limits.nodes`)・中断・時間制限を確かめる。

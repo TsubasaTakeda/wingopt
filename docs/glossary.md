@@ -107,6 +107,7 @@ wingopt のドキュメント・コード・図で使う用語の正本です。
 | 必ず使う部分 | 区間の開始がどこでも覆う時刻 $[\mathrm{lst}, \mathrm{est} + \ell)$。cumulative の山に積む | `prop/cumulative.rs` の `compulsory` | compulsory part |
 | dom/wdeg | 取りうる値の数を、変数を見張る伝播子の失敗の数の和で割った値が最小の変数から分ける選び方 | `cp.variable_selection = dom_wdeg` | — |
 | 再出発 | 探索を根に戻すこと。CP では失敗の数が上限(Luby 列 × 100)に達したら戻し、暫定解と重みは残す。MIP では暫定解が十分良くなったら、暫定値で問題を締め直して根から解き直す | `cp.restarts`、`mip.restart` | リスタート |
+| 被約費用による固定 | 暫定解があるとき、ノードの LP 緩和の値と暫定値の差を被約費用の絶対値で割った幅まで、非基底の整数変数の上下限を詰めること | `mip/src/reduced_fix.rs`、`mip.reduced_cost_fixing` | reduced cost fixing |
 | 係数の締め | 0-1 変数を 1 つ含む行で、その変数が行を緩める側の余裕だけ係数を 0 に近づけること。整数の点の可否は変えず、LP 緩和を締める(選言型の大きな M など) | `mip/src/restart.rs` の `tighten_coefficients` | coefficient tightening |
 | 切除平面 | 整数の点を 1 つも切らずに、今の LP 緩和の解を切る不等式。MIP では根で行として足す | `mip/src/cuts.rs`、`mip.cover_cuts` | カット(表記を揃える) |
 | 衝突グラフ | 0-1 変数のリテラル(x か 1 − x)を頂点にし、両方を 1 にできない組を辺で結んだグラフ。そのクリークからクリークの切除平面を作る | `mip/src/clique_cut.rs` の `ConflictGraph`、`mip.clique_cuts` | コンフリクトグラフ |

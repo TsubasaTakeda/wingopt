@@ -29,6 +29,7 @@
   - [MIP:根の切除平面](techniques/mip/cuts.md)
   - [MIP:割り当て型の対称性を崩す](techniques/mip/symmetry.md)
   - [MIP:締め直して解き直す再出発](techniques/mip/restarts.md)
+  - [MIP:被約費用による固定](techniques/mip/reduced-cost-fixing.md)
   - [CP:伝播と探索](techniques/cp/propagation.md)
   - [CP:変数と値の選び方](techniques/cp/variable-selection.md)
   - [CP:再出発](techniques/cp/restarts.md)

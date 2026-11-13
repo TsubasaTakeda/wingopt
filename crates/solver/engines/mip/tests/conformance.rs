@@ -361,6 +361,7 @@ fn factory_declares_integer_capabilities_and_node_selection() {
         "mip.symmetry",
         "mip.symmetry_rows",
         "mip.restart",
+        "mip.reduced_cost_fixing",
         "mip.exactly_one",
     ]
     .into_iter()

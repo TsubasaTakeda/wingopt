@@ -59,3 +59,4 @@
 | `0052-cp-restart-stall.md` | CP で、暫定解が続けて良くならなければ再出発をやめる(`cp.restart_stall`、既定 on。CP-4) |
 | `0053-ipm-cache-friendly-cholesky.md` | 内点法の正規方程式の分解をキャッシュに沿わせる(隣のビットの集合・塊の更新の束・内積の部分和・列の CSC。パラメータは足さない。LP-7) |
 | `0054-mip-restart-with-tightening.md` | MIP で、暫定解が十分良くなったら暫定値で上下限と大きな M を締め、根から解き直す(`mip.restart`、既定 on。MIP-10) |
+| `0055-mip-reduced-cost-fixing.md` | MIP で、ノードの LP 緩和の被約費用と暫定値で整数変数の上下限を詰める(`mip.reduced_cost_fixing`、既定 on。LP の解に被約費用を足す。LP-15 の調査から) |

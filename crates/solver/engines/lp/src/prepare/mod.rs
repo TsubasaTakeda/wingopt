@@ -72,4 +72,17 @@ impl Prepared<'_> {
             .as_ref()
             .map_or(unscaled.clone(), |p| p.restore(&unscaled))
     }
+
+    /// 変換した LP の構造変数の被約費用から、元の LP の被約費用を作る。presolve で縮めたときは `None`
+    /// (消した列の被約費用は戻せない)。
+    pub(crate) fn restore_reduced(&self, reduced: &[f64]) -> Option<Vec<f64>> {
+        if self.postsolve.is_some() {
+            return None;
+        }
+        Some(
+            self.unscale
+                .as_ref()
+                .map_or_else(|| reduced.to_vec(), |u| u.restore_reduced(reduced)),
+        )
+    }
 }

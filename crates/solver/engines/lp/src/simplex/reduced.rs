@@ -5,6 +5,7 @@
 //! 計算 O(m²) と、全ての列の内積を省く)。主単体法の第 1 段階では、入る変数を全ての列から選ぶ規則(Devex・Dantzig)の
 //! ときだけ、費用(外れた基底変数に ±1)が前の反復と同じ間は更新する(部分 pricing は一部の列しか調べないので、全ての
 //! 列を作り直す方が重い)。誤差が溜まらないよう、一定の反復ごとに計算し直す。
+//! 最後の基底での構造変数の被約費用([`structural_reduced_costs`])は `LpSolution::reduced_costs` として返す(MIP の被約費用による固定)。
 //! 説明と数式は `docs/book/src/techniques/lp/simplex.md`。関連:`mod.rs`、`basis/`。
 
 use super::basis::Basis;
@@ -118,4 +119,13 @@ impl Reduced {
         self.values[q] = 0.0;
         self.since_refresh += 1;
     }
+}
+
+/// 最後の基底での構造変数の被約費用 `d_j = c_j − yᵀ a_j`(`yᵀ = c_Bᵀ B⁻¹`、元の費用)。MIP の被約費用による固定に返す。
+pub(crate) fn structural_reduced_costs(sf: &StandardForm, basis: &Basis) -> Vec<f64> {
+    let c_basic: Vec<f64> = basis.head.iter().map(|&b| sf.cost[b]).collect();
+    let duals = basis.btran(&c_basic);
+    (0..sf.structurals)
+        .map(|j| sf.cost[j] - sf.dot_column(j, &duals))
+        .collect()
 }

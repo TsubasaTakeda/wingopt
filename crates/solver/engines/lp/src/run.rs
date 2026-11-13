@@ -52,6 +52,9 @@ pub struct LpSolution {
     pub reason: Option<String>,
     /// 最後の基底(単体法で、presolve を切ったときだけ)。同じ係数の LP を解き直す [`solve_lp_from`] に渡せる。
     pub basis: Option<LpBasis>,
+    /// 最適なら、最後の基底での変数の被約費用 `d_j = c_j − yᵀ a_j`(元の LP の添字順、最小化の向きの費用 `cost`)。
+    /// 単体法で presolve を切ったときだけ。それ以外は空。MIP の被約費用による固定に使う。
+    pub reduced_costs: Vec<f64>,
 }
 
 /// 反復を止める条件。
@@ -84,11 +87,14 @@ pub(crate) struct Run {
     pub(crate) iterations: u64,
     /// 最後の基底(単体法だけ)。
     pub(crate) basis: Option<LpBasis>,
+    /// 最適なら、最後の基底での構造変数の被約費用(単体法だけ)。
+    pub(crate) reduced: Option<Vec<f64>>,
 }
 
 impl Run {
     /// 単体法の結果(最後の基底つき)。
     pub(crate) fn with_basis(
+        sf: &StandardForm,
         outcome: LpStatus,
         x: Vec<f64>,
         iterations: u64,
@@ -96,10 +102,13 @@ impl Run {
         state: Vec<VarState>,
         edge_weights: Option<Vec<f64>>,
     ) -> Self {
+        let reduced =
+            (outcome == LpStatus::Optimal).then(|| simplex::structural_reduced_costs(sf, basis));
         Self {
             outcome,
             x,
             iterations,
+            reduced,
             basis: Some(LpBasis {
                 head: basis.head.clone(),
                 state,
@@ -139,6 +148,7 @@ pub fn solve_lp_from(
         iterations: 0,
         reason,
         basis: None,
+        reduced_costs: Vec::new(),
     };
     let keeps_basis = !config.presolve.enabled;
     let prepared = match prepare(data, config.presolve, config.scaling, &mut on_phase) {
@@ -163,6 +173,10 @@ pub fn solve_lp_from(
         };
     }
     let x = prepared.restore(&run.x[..sf.structurals]);
+    let reduced_costs = run
+        .reduced
+        .and_then(|d| prepared.restore_reduced(&d))
+        .unwrap_or_default();
     // 最適と申告する前に、元の問題で上下限と制約を確かめる(どのアルゴリズムでも、検証を通らない解を黙って
     // 最適と言わない)。丸め誤差程度の違反なら OptimalInexact、それを超えればエラー(ADR 0016・0017)
     let violation = data.infeasibility(&x);
@@ -189,5 +203,6 @@ pub fn solve_lp_from(
         iterations: run.iterations,
         reason,
         basis,
+        reduced_costs,
     }
 }

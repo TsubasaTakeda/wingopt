@@ -141,3 +141,6 @@ pub(crate) const RESTART_GAIN: f64 = 0.1;
 pub(crate) const RESTART_LIMIT: u32 = 8;
 /// 係数を締める余裕の下限(係数の大きさ + 1 に対する割合)。これより小さな余裕では締めない。
 pub(crate) const COEFFICIENT_MIN_ROOM: f64 = 1e-6;
+
+/// `mip.reduced_cost_fixing`:これより絶対値の小さな被約費用では詰めない(0 とみなす。双対の許容誤差程度)。
+pub(crate) const REDUCED_COST_MIN: f64 = 1e-7;

@@ -56,6 +56,7 @@ pub(crate) fn solve(
         x: form.recover(&z),
         iterations,
         basis: None,
+        reduced: None,
     }
 }
 
