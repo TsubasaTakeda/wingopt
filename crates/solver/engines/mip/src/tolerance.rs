@@ -134,3 +134,10 @@ pub(crate) const RINS_ITERATION_PERCENT: (u64, u64) = (10, 30);
 /// `mip.mir_cuts = auto`:根で試した混合整数丸めの切除平面を残す、根の LP 緩和の値の上がり幅の下限(足す前の値の
 /// 絶対値に対する割合)。ベンチの問題では、一般化割当が 0.9〜3.3%(残すと速い)、施設配置が 0.6% 以下(残すと遅い)。
 pub(crate) const MIR_AUTO_MIN_GAIN: f64 = 0.0075;
+
+/// `mip.restart`:暫定解が出発時の値からこの割合(× (1 + |値|))以上良くなったら、締め直して探索をやり直す。
+pub(crate) const RESTART_GAIN: f64 = 0.1;
+/// `mip.restart`:やり直す回数の上限(暫定解が少しずつ良くなる問題で、木を捨て続けないように)。
+pub(crate) const RESTART_LIMIT: u32 = 8;
+/// 係数を締める余裕の下限(係数の大きさ + 1 に対する割合)。これより小さな余裕では締めない。
+pub(crate) const COEFFICIENT_MIN_ROOM: f64 = 1e-6;

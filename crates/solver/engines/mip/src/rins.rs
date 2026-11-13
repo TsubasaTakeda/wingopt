@@ -109,6 +109,7 @@ impl Rins {
         let limits = Limits {
             nodes: Some(RINS_NODES),
             cutoff: Some(incumbent.value),
+            restart_gain: None,
         };
         let found = search(
             &sub,

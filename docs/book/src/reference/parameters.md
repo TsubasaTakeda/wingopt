@@ -51,6 +51,7 @@
 | `mip.path_cuts` | feature | `on` | `on \| off` | experimental | 0.0.0 | 根で、在庫の行の経路(ロットサイジングなど)から (l, S) 不等式を足して LP 緩和を締める(経路が無い問題では何もしない) |
 | `mip.symmetry` | feature | `on` | `on \| off` | experimental | 0.0.0 | 列(色・箱)を入れ替えても変わらない割り当て型の表を見つけ、行 v の列 v より後ろの変数を 0 に固定して対称性を崩す |
 | `mip.symmetry_rows` | feature | `on` | `on \| off` | experimental | 0.0.0 | 割り当て型の対称性を崩すとき、列の並びの行(列 c を使う行より前に列 c − 1 が使われる)も足す |
+| `mip.restart` | feature | `on` | `on \| off` | experimental | 0.0.0 | 暫定解が出発時より 10% 以上良くなったら、暫定値で上下限と 0-1 変数の係数を締めた問題を根から解き直す |
 | `mip.exactly_one` | feature | `on` | `on \| off` | experimental | 0.0.0 | 上下限の伝播で、「ちょうど 1 つが 1」の 0-1 変数の組の寄与を、1 になる 1 つの変数の係数として扱う |
 | `lp.algorithm` | enum | `auto` | `auto \| simplex \| ipm` | experimental | 0.0.0 | LP のアルゴリズム(auto は simplex) |
 | `lp.ipm.method` | enum | `auto` | `auto \| affine_scaling \| path_following \| mehrotra` | experimental | 0.0.0 | 内点法の方式(auto は mehrotra) |

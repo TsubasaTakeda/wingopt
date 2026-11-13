@@ -58,3 +58,4 @@
 | `0051-primal-devex-candidate-list.md` | 主単体法の Devex を軽くし(候補の一覧 `lp.simplex.candidate_list`・疎な枢軸行)、主単体法の既定を Devex にする(LP-14) |
 | `0052-cp-restart-stall.md` | CP で、暫定解が続けて良くならなければ再出発をやめる(`cp.restart_stall`、既定 on。CP-4) |
 | `0053-ipm-cache-friendly-cholesky.md` | 内点法の正規方程式の分解をキャッシュに沿わせる(隣のビットの集合・塊の更新の束・内積の部分和・列の CSC。パラメータは足さない。LP-7) |
+| `0054-mip-restart-with-tightening.md` | MIP で、暫定解が十分良くなったら暫定値で上下限と大きな M を締め、根から解き直す(`mip.restart`、既定 on。MIP-10) |

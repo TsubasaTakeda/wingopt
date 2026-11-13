@@ -14,10 +14,11 @@ use wingopt_solver_api::{
 };
 use wingopt_solver_lp::LpData;
 
-use crate::branch::{End, Limits, Search, search};
+use crate::branch::{End, Search};
 use crate::orbitope::break_symmetry;
 use crate::params::{ACCEPTED, MIR_CUTS, MipConfig, Symmetry};
 use crate::path_cut::PathSeparator;
+use crate::restart::search_with_restarts;
 
 /// MIP エンジンのファクトリ。
 #[derive(Debug, Clone, Copy, Default)]
@@ -106,13 +107,11 @@ impl Solver for MipSolver {
         let name = "mip.branch_and_bound".to_owned();
         observer.on_event(&event(0, 0, EventKind::Phase { name }));
         let deadline = self.options.time_limit.map(|d| start + d);
-        let found = search(
+        let found = search_with_restarts(
             &data,
             &integer,
             config,
-            Limits::default(),
-            stop,
-            deadline,
+            (stop, deadline),
             |inc, work, nodes| {
                 let kind = EventKind::Incumbent {
                     solution: Solution {
@@ -188,7 +187,8 @@ fn conclusion(found: &Search, data: &LpData) -> (Status, Termination, Option<f64
             (status, *termination, bound, unresolved_reason(found))
         }
         // 未解決のノードが残った:暫定解と限界は返すが、結論には達していない
-        End::Incomplete => {
+        // 再出発(Restart)は `restart.rs` の輪の中で扱うので、ここには来ない
+        End::Incomplete | End::Restart => {
             let (status, bound) = partial(found, value);
             (status, Termination::Failed, bound, unresolved_reason(found))
         }

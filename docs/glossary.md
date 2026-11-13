@@ -106,7 +106,8 @@ wingopt のドキュメント・コード・図で使う用語の正本です。
 | Hall 区間 | all_different で、取りうる値がその中に収まる変数がちょうど区間の幅だけある区間。その値は他の変数が取れない | `prop/all_different.rs` | — |
 | 必ず使う部分 | 区間の開始がどこでも覆う時刻 $[\mathrm{lst}, \mathrm{est} + \ell)$。cumulative の山に積む | `prop/cumulative.rs` の `compulsory` | compulsory part |
 | dom/wdeg | 取りうる値の数を、変数を見張る伝播子の失敗の数の和で割った値が最小の変数から分ける選び方 | `cp.variable_selection = dom_wdeg` | — |
-| 再出発 | 失敗の数が上限(Luby 列 × 100)に達したら探索を根に戻すこと。暫定解と重みは残す | `cp.restarts` | リスタート |
+| 再出発 | 探索を根に戻すこと。CP では失敗の数が上限(Luby 列 × 100)に達したら戻し、暫定解と重みは残す。MIP では暫定解が十分良くなったら、暫定値で問題を締め直して根から解き直す | `cp.restarts`、`mip.restart` | リスタート |
+| 係数の締め | 0-1 変数を 1 つ含む行で、その変数が行を緩める側の余裕だけ係数を 0 に近づけること。整数の点の可否は変えず、LP 緩和を締める(選言型の大きな M など) | `mip/src/restart.rs` の `tighten_coefficients` | coefficient tightening |
 | 切除平面 | 整数の点を 1 つも切らずに、今の LP 緩和の解を切る不等式。MIP では根で行として足す | `mip/src/cuts.rs`、`mip.cover_cuts` | カット(表記を揃える) |
 | 衝突グラフ | 0-1 変数のリテラル(x か 1 − x)を頂点にし、両方を 1 にできない組を辺で結んだグラフ。そのクリークからクリークの切除平面を作る | `mip/src/clique_cut.rs` の `ConflictGraph`、`mip.clique_cuts` | コンフリクトグラフ |
 | 持ち上げ(被覆の切除平面の) | 被覆の切除平面に、被覆の外の変数を重みに応じた係数で加えて強めること。被覆の重い方から h 個の重みの和以上に重い変数の係数を h にする | `mip/src/cover_cut.rs` の `lifting`、`mip.cover_lifting` | リフティング |

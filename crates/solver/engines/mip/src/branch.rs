@@ -39,6 +39,9 @@ pub(crate) enum End {
     Incomplete,
     /// LP 緩和が解けなかった(理由を添える)。
     Failed(String),
+    /// 暫定解が出発時より十分良くなったので、締め直して探索をやり直す(`limits.restart_gain`。`restart.rs` の輪の中で
+    /// 扱い、外には出ない)。
+    Restart,
 }
 
 /// 暫定解(これまでに見つけた最良の整数解)。
@@ -76,6 +79,23 @@ pub(crate) struct Limits {
     pub(crate) nodes: Option<u64>,
     /// 目的値(最小化の向き)の上限。これ以上のノードと解は捨てる(暫定値と同じ扱い)。
     pub(crate) cutoff: Option<f64>,
+    /// 暫定解が出発時の値(引き継いだ暫定解か、この探索で最初の暫定解)から、この割合(× (1 + |値|))以上良くなったら
+    /// `End::Restart` で止める(`mip.restart`)。
+    pub(crate) restart_gain: Option<f64>,
+}
+
+/// 暫定解が出発時の値 `anchor`(引き継いだ暫定解か、この探索で最初に見つけた暫定解の値。無ければ今の暫定値を置く)
+/// から `limits.restart_gain` 以上良くなったか。良くなったら `result.end` を `End::Restart` にする。
+fn restart_due(result: &mut Search, limits: Limits, anchor: &mut Option<f64>) -> bool {
+    let (Some(gain), Some(inc)) = (limits.restart_gain, &result.incumbent) else {
+        return false;
+    };
+    let from = *anchor.get_or_insert(inc.value);
+    let due = inc.value <= from - gain * (1.0 + from.abs());
+    if due {
+        result.end = End::Restart;
+    }
+    due
 }
 
 /// LP の結末で探索を終える。止められたなら、残ったノードの下界の最小を限界にする。
@@ -96,9 +116,24 @@ pub(crate) fn search(
     limits: Limits,
     stop: &StopToken,
     deadline: Option<Instant>,
+    on_incumbent: impl FnMut(&Incumbent, u64, u64),
+) -> Search {
+    let run = (limits, None);
+    search_from(data, integer, options, run, (stop, deadline), on_incumbent)
+}
+
+/// [`search`] と同じく解く。`seed` があれば、それを最初の暫定解にする(再出発の前の暫定解。`restart.rs`)。
+pub(crate) fn search_from(
+    data: &LpData,
+    integer: &[bool],
+    options: MipConfig,
+    (limits, seed): (Limits, Option<Incumbent>),
+    (stop, deadline): (&StopToken, Option<Instant>),
     mut on_incumbent: impl FnMut(&Incumbent, u64, u64),
 ) -> Search {
     let mut result = Search::default();
+    let mut anchor = seed.as_ref().map(|inc| inc.value);
+    result.incumbent = seed;
     let Some(mut root) = root_node(data, integer) else {
         return result;
     };
@@ -115,13 +150,15 @@ pub(crate) fn search(
     let mut relaxation = data.clone();
     let rule = options.node_selection;
     let mut tools = Tools::new(data, integer, &options);
-    // まだ調べていないノード
-    let mut open = vec![root];
-    let mut first = true;
+    // まだ調べていないノードと、根の LP 緩和をまだ解いていないか
+    let (mut open, mut first) = (vec![root], true);
     while let Some(mut node) = next(&mut open, rule, result.incumbent.is_some()) {
         if let Some(termination) = halted(&result, limits, stop, deadline) {
             result.open_bound = lowest(open_bound(&open, &node), result.unresolved_bound);
             result.end = End::Stopped(termination);
+            return result;
+        }
+        if restart_due(&mut result, limits, &mut anchor) {
             return result;
         }
         if pruned(node.bound, best(&result, limits)) {

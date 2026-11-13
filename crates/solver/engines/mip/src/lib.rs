@@ -28,6 +28,7 @@ mod path_cut;
 mod propagate;
 mod pseudocost;
 mod relax;
+mod restart;
 mod rins;
 mod rng;
 mod select;

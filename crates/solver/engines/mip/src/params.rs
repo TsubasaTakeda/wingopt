@@ -50,6 +50,8 @@ pub(crate) const FIX_PROPAGATE: &str = "mip.fix_propagate";
 pub(crate) const SYMMETRY: &str = "mip.symmetry";
 /// 割り当て型の対称性を崩すとき、列の並びの行も足すか。
 pub(crate) const SYMMETRY_ROWS: &str = "mip.symmetry_rows";
+/// 暫定解が十分良くなったら、問題を締め直して探索をやり直すか。
+pub(crate) const RESTART: &str = "mip.restart";
 /// 根で在庫の経路の切除平面((l, S) 不等式)を足すか。
 pub(crate) const PATH_CUTS: &str = "mip.path_cuts";
 /// 根で混合整数丸めの切除平面を足すか。
@@ -65,7 +67,7 @@ pub(crate) static ACCEPTED: LazyLock<Vec<ParamSpec>> = LazyLock::new(|| {
 });
 
 /// MIP エンジンのパラメータ。
-pub static PARAMS: [ParamSpec; 21] = [
+pub static PARAMS: [ParamSpec; 22] = [
     ParamSpec {
         id: NODE_SELECTION,
         kind: ParamKind::Enum {
@@ -275,6 +277,18 @@ pub static PARAMS: [ParamSpec; 21] = [
         stability: Stability::Experimental,
     },
     ParamSpec {
+        id: RESTART,
+        kind: ParamKind::Feature,
+        default: ParamValue::Feature(true),
+        summary: "暫定解が出発時より 10% 以上良くなったら、暫定値で上下限と 0-1 変数の係数を締めた問題を根から解き直す",
+        doc: "off なら 1 本の探索で解く(ベース)。on なら暫定解が出発時の値(前回の暫定解か、最初の暫定解)から
+          10%(× (1 + |値|))以上良くなるたびに、暫定値を目的の上限にして根の上下限を伝播で詰め、0-1 変数を 1 つだけ
+          含む片側の行の係数を詰めた上下限から決まる値まで締めて(選言型の大きな M など)、暫定解を引き継いで根から
+          解き直す。やり直すのは 8 回まで。",
+        since: "0.0.0",
+        stability: Stability::Experimental,
+    },
+    ParamSpec {
         id: EXACTLY_ONE,
         kind: ParamKind::Feature,
         default: ParamValue::Feature(true),
@@ -381,6 +395,8 @@ pub(crate) struct MipConfig {
     pub(crate) symmetry: Symmetry,
     /// `mip.mir_cuts = auto`(解く問題に変数の上下限の行があるかで `cuts.mir` を決める。`solver.rs` で解決する)。
     pub(crate) mir_auto: bool,
+    /// 暫定解が十分良くなったら締め直してやり直す(`mip.restart`。`restart.rs`)。
+    pub(crate) restart: bool,
     /// 乱数の種(`SolveOptions::seed`。RINS の無作為な固定に使う。`from_params` では 0)。
     pub(crate) seed: u64,
 }
@@ -456,6 +472,7 @@ impl MipConfig {
                     (true, true) => Symmetry::FixAndRows,
                 },
                 mir_auto: matches!(params.choice(MIR_CUTS), None | Some("auto")),
+                restart: params.feature(RESTART).unwrap_or(true),
                 seed: 0,
             },
             resolved.into_iter().chain(lp_resolved).collect(),
