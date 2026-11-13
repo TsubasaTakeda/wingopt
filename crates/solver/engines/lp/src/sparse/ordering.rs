@@ -2,10 +2,12 @@
 //!
 //! 消去のグラフを明示的に持ち、次数(隣の数)が最小の節点を消して、その隣どうしをつなぐ。消したときの隣が、そのまま
 //! L の列の非ゼロの行になる(記号分解を兼ねる)。残りが全てつながった(密な)ら、残りは番号順に並べ、密な塊として扱う。
-//! 説明は `docs/book/src/techniques/lp/normal-equations.md`。関連:`cholesky.rs`(使う側)。
+//! 隣の集合は `neighbor_set.rs`。説明は `docs/book/src/techniques/lp/normal-equations.md`。関連:`cholesky.rs`(使う側)。
 
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
+
+use super::neighbor_set::{NeighborSet, to_bits};
 
 /// 消去の順と、各段の L の列の非ゼロの行(元の番号。段 `k` の列は、段 `k` より後に消す節点だけ)。
 pub(crate) struct Elimination {
@@ -19,8 +21,9 @@ pub(crate) struct Elimination {
 
 /// 隣の一覧 `adjacency`(節点ごとに、自分を含まない隣の番号。昇順で重複なし)から、最小次数の消去の順を作る。
 /// 次数が同じなら番号の小さい方を先に消す(結果は決定的)。
-pub(crate) fn minimum_degree(mut adjacency: Vec<Vec<usize>>) -> Elimination {
+pub(crate) fn minimum_degree(adjacency: Vec<Vec<usize>>) -> Elimination {
     let n = adjacency.len();
+    let mut adjacency: Vec<NeighborSet> = adjacency.into_iter().map(NeighborSet::List).collect();
     let mut done = vec![false; n];
     let mut heap: BinaryHeap<Reverse<(usize, usize)>> = adjacency
         .iter()
@@ -41,9 +44,18 @@ pub(crate) fn minimum_degree(mut adjacency: Vec<Vec<usize>>) -> Elimination {
             break;
         }
         done[v] = true;
-        let neighbors = std::mem::take(&mut adjacency[v]);
+        let neighbors = adjacency[v].take_sorted();
+        // ビットの集合の隣があるときだけ、足す隣をビットの集合にする
+        let bits = if neighbors
+            .iter()
+            .any(|&u| matches!(adjacency[u], NeighborSet::Bits { .. }))
+        {
+            to_bits(&neighbors, n)
+        } else {
+            Vec::new()
+        };
         for &u in &neighbors {
-            adjacency[u] = merge_without(&adjacency[u], &neighbors, u, v);
+            adjacency[u].absorb((&neighbors, &bits), (u, v), n);
             heap.push(Reverse((adjacency[u].len(), u)));
         }
         order.push(v);
@@ -55,37 +67,6 @@ pub(crate) fn minimum_degree(mut adjacency: Vec<Vec<usize>>) -> Elimination {
         pattern,
         dense_from,
     }
-}
-
-/// 昇順の `own ∪ added` から `node`(自分)と `removed`(消した節点)を除いた昇順の並び。
-fn merge_without(own: &[usize], added: &[usize], node: usize, removed: usize) -> Vec<usize> {
-    let mut out = Vec::with_capacity(own.len() + added.len());
-    let (mut at_own, mut at_added) = (0, 0);
-    loop {
-        let next = match (own.get(at_own), added.get(at_added)) {
-            (None, None) => break,
-            (Some(&mine), Some(&theirs)) if mine == theirs => {
-                (at_own, at_added) = (at_own + 1, at_added + 1);
-                mine
-            }
-            (Some(&mine), Some(&theirs)) if mine < theirs => {
-                at_own += 1;
-                mine
-            }
-            (Some(&mine), None) => {
-                at_own += 1;
-                mine
-            }
-            (_, Some(&theirs)) => {
-                at_added += 1;
-                theirs
-            }
-        };
-        if next != node && next != removed {
-            out.push(next);
-        }
-    }
-    out
 }
 
 #[cfg(test)]

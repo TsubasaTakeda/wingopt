@@ -5,6 +5,7 @@
 //! 密な塊にして `dense_cholesky.rs` で分解する。説明と数式は `docs/book/src/techniques/lp/normal-equations.md`。
 //! 関連:`../ipm/normal.rs`(使う側)、`../tolerance.rs`。
 
+use super::outer_batch::OuterBatch;
 use super::{dense_cholesky, ordering};
 use crate::tolerance::{CHOLESKY_HUGE_PIVOT, CHOLESKY_TINY_PIVOT};
 
@@ -46,10 +47,10 @@ pub(crate) struct SparseCholesky {
 
 impl SparseCholesky {
     /// 行が `rows` 本の M(列ごとの非ゼロの `(行, 値)`)について、並べ替えと記号分解をする。値は `factor` で入れる。
-    pub(crate) fn analyze(rows: usize, cols: &[Vec<(usize, f64)>]) -> Self {
+    pub(crate) fn analyze(rows: usize, cols: &[&[(usize, f64)]]) -> Self {
         let mut by_row: Vec<Vec<usize>> = vec![Vec::new(); rows];
         for (c, col) in cols.iter().enumerate() {
-            for &(i, _) in col {
+            for &(i, _) in *col {
                 by_row[i].push(c);
             }
         }
@@ -105,17 +106,12 @@ impl SparseCholesky {
         let mut work = vec![0.0; n];
         // 密な塊:M の列ごとに d_c a aᵀ を足し、疎な列を消すたびに L(塊, j) L(塊, j)ᵀ を引き、最後に密に分解する
         self.block.fill(0.0);
+        let mut batch = OuterBatch::new(t);
         for (c, &dc) in d.iter().enumerate() {
             let (rows, values) = self.cols.entries(c);
             let tail = rows.partition_point(|&i| i < dense);
-            dense_cholesky::subtract_outer(
-                &mut self.block,
-                t,
-                dense,
-                (&rows[tail..], &values[tail..]),
-                -dc,
-                &mut work,
-            );
+            let l = (&rows[tail..], &values[tail..]);
+            subtract(&mut self.block, (t, dense), &mut batch, l, -dc, &mut work);
         }
         // 段 j で、L(j, k) ≠ 0 の疎な列 k の一覧。next[k] は列 k の、次に使う非ゼロの位置
         let mut pending: Vec<Vec<usize>> = vec![Vec::new(); dense];
@@ -154,17 +150,10 @@ impl SparseCholesky {
             }
             // 塊の行の非ゼロ(列の末尾)で、塊を更新する
             let tail = begin + self.index[begin..end].partition_point(|&i| i < dense);
-            let rows = &self.index[tail..end];
-            let values = &self.value[tail..end];
-            dense_cholesky::subtract_outer(
-                &mut self.block,
-                t,
-                dense,
-                (rows, values),
-                1.0,
-                &mut work,
-            );
+            let l = (&self.index[tail..end], &self.value[tail..end]);
+            subtract(&mut self.block, (t, dense), &mut batch, l, 1.0, &mut work);
         }
+        batch.flush(&mut self.block);
         dense_cholesky::factor(&mut self.block, t);
     }
 
@@ -196,6 +185,23 @@ impl SparseCholesky {
     }
 }
 
+/// 密な塊(t × t、元の行 `dense` から)から `weight · l lᵀ` を引く。`l` が塊の行の半分以上を埋めるなら束に
+/// 溜め(まとめて引く。`outer_batch.rs`)、そうでなければすぐに引く。
+fn subtract(
+    block: &mut [f64],
+    (t, dense): (usize, usize),
+    batch: &mut OuterBatch,
+    (rows, values): (&[usize], &[f64]),
+    weight: f64,
+    work: &mut [f64],
+) {
+    if 2 * rows.len() > t {
+        batch.push(block, dense, (rows, values), weight);
+    } else {
+        dense_cholesky::subtract_outer(block, t, dense, (rows, values), weight, work);
+    }
+}
+
 /// N の列 `j` の対角とその下の値を `add(行, 値)` で渡す:M の列 c が行 j を含むなら `d_c a_jc a_ic`
 /// (`rows` は並べ替えた行ごとの M の列。列の行は昇順なので、後ろから j まで)。
 fn scatter_column(
@@ -216,18 +222,22 @@ fn scatter_column(
 }
 
 /// N の非ゼロのグラフ:行 p と q は、同じ M の列に現れるならつながる。節点ごとに昇順の隣(自分を除く)。
-fn adjacency(rows: usize, cols: &[Vec<(usize, f64)>], by_row: &[Vec<usize>]) -> Vec<Vec<usize>> {
+fn adjacency(rows: usize, cols: &[&[(usize, f64)]], by_row: &[Vec<usize>]) -> Vec<Vec<usize>> {
     let mut mark = vec![usize::MAX; rows];
     (0..rows)
         .map(|p| {
             mark[p] = p;
             let mut adj = Vec::new();
             for &c in &by_row[p] {
-                for &(q, _) in &cols[c] {
+                for &(q, _) in cols[c] {
                     if mark[q] != p {
                         mark[q] = p;
                         adj.push(q);
                     }
+                }
+                // 全ての行とつながったら、残りの列を見ても変わらない(密な M で O(m² n) にしない)
+                if adj.len() + 1 == rows {
+                    break;
                 }
             }
             adj.sort_unstable();
@@ -243,7 +253,7 @@ mod tests {
     /// 小さな M で、疎な分解の解が `M D Mᵀ v = r` を満たす(疎な列と密な塊の両方を通る)。
     #[test]
     fn solves_normal_equations() {
-        let cols = vec![
+        let cols = [
             vec![(0, 1.0), (2, 2.0)],
             vec![(1, -1.0)],
             vec![(0, 3.0), (1, 1.0), (3, 1.0)],
@@ -253,7 +263,8 @@ mod tests {
             vec![(5, 1.0)],
         ];
         let d = [1.0, 2.0, 0.5, 3.0, 1.5, 0.7, 2.0];
-        let mut chol = SparseCholesky::analyze(6, &cols);
+        let slices: Vec<&[(usize, f64)]> = cols.iter().map(Vec::as_slice).collect();
+        let mut chol = SparseCholesky::analyze(6, &slices);
         chol.factor(&d);
         let r = [1.0, -2.0, 0.5, 3.0, 0.25, -1.0];
         let mut v = r;

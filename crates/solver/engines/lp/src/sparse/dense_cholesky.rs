@@ -2,7 +2,7 @@
 //!
 //! 内点法の密な正規方程式(`../ipm/normal.rs`)と、疎な分解の最後の密な塊(`cholesky.rs`。塊の更新 `subtract_outer`
 //! も)に使う。読み書きするのは下三角だけ。各行の先頭のゼロ(エンベロープの外)は分解しても埋まらないので、内積は
-//! そこから始める。対角が非常に小さくなったら(終盤に D が極端になると起きる)、その向きを捨てるため対角を大きな値に
+//! そこから始める。内積は 8 本の部分和に分けて足す(足す順の依存が切れ、SIMD の命令に載る)。対角が非常に小さくなったら(終盤に D が極端になると起きる)、その向きを捨てるため対角を大きな値に
 //! 置き換える。関連:`../tolerance.rs`。
 
 use crate::tolerance::{CHOLESKY_HUGE_PIVOT, CHOLESKY_TINY_PIVOT};
@@ -14,10 +14,8 @@ pub(crate) fn factor(a: &mut [f64], n: usize) {
         .map(|i| (0..=i).find(|&k| a[i * n + k] != 0.0).unwrap_or(i))
         .collect();
     for j in 0..n {
-        let mut d = a[j * n + j];
-        for k in first[j]..j {
-            d -= a[j * n + k] * a[j * n + k];
-        }
+        let row_j = &a[j * n + first[j]..j * n + j];
+        let d = a[j * n + j] - dot(row_j, row_j);
         let d = if d <= CHOLESKY_TINY_PIVOT {
             CHOLESKY_HUGE_PIVOT
         } else {
@@ -29,13 +27,25 @@ pub(crate) fn factor(a: &mut [f64], n: usize) {
             if first[i] > j {
                 continue;
             }
-            let mut v = a[i * n + j];
-            for k in first[i].max(first[j])..j {
-                v -= a[i * n + k] * a[j * n + k];
-            }
+            let from = first[i].max(first[j]);
+            let v = a[i * n + j] - dot(&a[i * n + from..i * n + j], &a[j * n + from..j * n + j]);
             a[i * n + j] = v / l_jj;
         }
     }
+}
+
+/// 内積。8 本の部分和に分けて足す(足す順の依存を切り、SIMD の命令に載せる)。
+fn dot(x: &[f64], y: &[f64]) -> f64 {
+    const LANES: usize = 8;
+    let mut sums = [0.0; LANES];
+    let ((xs, x_rest), (ys, y_rest)) = (x.as_chunks::<LANES>(), y.as_chunks::<LANES>());
+    let tail: f64 = x_rest.iter().zip(y_rest).map(|(a, b)| a * b).sum();
+    for (cx, cy) in xs.iter().zip(ys) {
+        for k in 0..LANES {
+            sums[k] += cx[k] * cy[k];
+        }
+    }
+    sums.iter().sum::<f64>() + tail
 }
 
 /// 分解済みの L で `L Lᵀ v = r` を解き、`r` を `v` で上書きする。

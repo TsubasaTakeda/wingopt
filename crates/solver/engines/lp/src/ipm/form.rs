@@ -32,7 +32,9 @@ enum VarMap {
 pub(crate) struct IpmForm {
     /// 行の数(標準形の行。上限を行で足すなら、両側の上下限を持つ変数の数を加える)。
     pub(crate) rows: usize,
-    cols: Vec<Vec<(usize, f64)>>,
+    /// 列 j の非ゼロの `(行, 値)` は `entries[start[j]..start[j + 1]]`(1 本の配列に詰めて、積をキャッシュに沿わせる)。
+    start: Vec<usize>,
+    entries: Vec<(usize, f64)>,
     /// 右辺。
     pub(crate) b: Vec<f64>,
     /// 費用(最小化)。
@@ -49,7 +51,8 @@ impl IpmForm {
     pub(crate) fn from_standard(sf: &StandardForm, upper_bounds: UpperBounds) -> Self {
         let mut form = Self {
             rows: sf.rows,
-            cols: Vec::new(),
+            start: vec![0],
+            entries: Vec::new(),
             b: vec![0.0; sf.rows],
             c: Vec::new(),
             bounded: Vec::new(),
@@ -75,7 +78,10 @@ impl IpmForm {
                     let row = form.rows;
                     form.rows += 1;
                     form.b.push(u - l);
-                    form.cols[z].push((row, 1.0));
+                    // z は最後に足した列なので、その末尾に足せる
+                    debug_assert_eq!(z + 1, form.cols());
+                    form.entries.push((row, 1.0));
+                    *form.start.last_mut().expect("列の始まりは常にある") += 1;
                     form.push_col(vec![(row, 1.0)], 0.0);
                 }
                 VarMap::Shift { l, z }
@@ -103,31 +109,40 @@ impl IpmForm {
     }
 
     fn push_col(&mut self, entries: Vec<(usize, f64)>, cost: f64) -> usize {
-        self.cols.push(entries);
+        self.entries.extend(entries);
+        self.start.push(self.entries.len());
         self.c.push(cost);
-        self.cols.len() - 1
+        self.cols() - 1
+    }
+
+    /// 列 `j` の非ゼロの `(行, 値)`。
+    fn column(&self, j: usize) -> &[(usize, f64)] {
+        &self.entries[self.start[j]..self.start[j + 1]]
     }
 
     /// 列ごとの非ゼロの `(行, 値)`。
-    pub(crate) fn columns(&self) -> &[Vec<(usize, f64)>] {
-        &self.cols
+    pub(crate) fn columns(&self) -> Vec<&[(usize, f64)]> {
+        (0..self.cols()).map(|j| self.column(j)).collect()
     }
 
     /// 列の数。
     pub(crate) fn cols(&self) -> usize {
-        self.cols.len()
+        self.start.len() - 1
     }
 
     /// 列 `col`(密なベクトル)を末尾に足した形を作る(アフィンスケーリング法の人工変数に使う)。費用は 0。
     pub(crate) fn with_column(&self, col: &[f64]) -> Self {
         let entries = col.iter().enumerate().filter(|(_, v)| **v != 0.0);
-        let mut cols = self.cols.clone();
-        cols.push(entries.map(|(i, &v)| (i, v)).collect());
+        let mut all = self.entries.clone();
+        all.extend(entries.map(|(i, &v)| (i, v)));
+        let mut start = self.start.clone();
+        start.push(all.len());
         let mut c = self.c.clone();
         c.push(0.0);
         Self {
             rows: self.rows,
-            cols,
+            start,
+            entries: all,
             b: self.b.clone(),
             c,
             bounded: self.bounded.clone(),
@@ -139,8 +154,8 @@ impl IpmForm {
     /// `M z`。
     pub(crate) fn mul(&self, z: &[f64]) -> Vec<f64> {
         let mut out = vec![0.0; self.rows];
-        for (col, &zj) in self.cols.iter().zip(z) {
-            for &(i, a) in col {
+        for (j, &zj) in z.iter().enumerate().take(self.cols()) {
+            for &(i, a) in self.column(j) {
                 out[i] += a * zj;
             }
         }
@@ -149,9 +164,8 @@ impl IpmForm {
 
     /// `Mᵀ y`。
     pub(crate) fn mul_t(&self, y: &[f64]) -> Vec<f64> {
-        self.cols
-            .iter()
-            .map(|col| col.iter().map(|&(i, a)| a * y[i]).sum())
+        (0..self.cols())
+            .map(|j| self.column(j).iter().map(|&(i, a)| a * y[i]).sum())
             .collect()
     }
 
@@ -159,7 +173,8 @@ impl IpmForm {
     pub(crate) fn normal_matrix(&self, d: &[f64]) -> Vec<f64> {
         let m = self.rows;
         let mut out = vec![0.0; m * m];
-        for (col, &dj) in self.cols.iter().zip(d) {
+        for (j, &dj) in d.iter().enumerate().take(self.cols()) {
+            let col = self.column(j);
             for &(p, ap) in col {
                 for &(q, aq) in col.iter().filter(|&&(q, _)| q <= p) {
                     out[p * m + q] += ap * aq * dj;

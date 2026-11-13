@@ -38,6 +38,8 @@ pub(crate) const IPM_DIVERGENCE: f64 = 1e12;
 pub(crate) const CHOLESKY_TINY_PIVOT: f64 = 1e-30;
 /// 小さな対角を置き換える大きな値。
 pub(crate) const CHOLESKY_HUGE_PIVOT: f64 = 1e64;
+/// 疎な Cholesky 分解の密な塊を更新するとき、溜めておく密なベクトルの束の大きさ(バイト。L2 キャッシュに載る大きさ)。
+pub(crate) const OUTER_BATCH_BYTES: usize = 256 * 1024;
 
 /// 最適と申告してよい、元の問題での上下限と制約の違反の最大(絶対値)。検証器の既定 1e-6 の半分にし、
 /// 最適と申告した解が必ず検証を通るようにする(`run.rs` の最後の検査)。

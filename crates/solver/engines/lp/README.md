@@ -52,6 +52,8 @@ flowchart LR
 | `src/sparse/mod.rs` | 疎な行列の部品(LP クレートの中だけで使う。ADR 0018) |
 | `src/sparse/cholesky.rs` | 正規方程式の疎な Cholesky 分解(left-looking・最後の密な塊)と解法 |
 | `src/sparse/ordering.rs` | 最小次数の並べ替えと記号分解 |
+| `src/sparse/neighbor_set.rs` | 並べ替えの隣の集合(小さいうちは一覧、大きくなったらビットの集合) |
+| `src/sparse/outer_batch.rs` | 疎な分解の密な塊の更新を、密なベクトルの束でまとめて引く |
 | `src/sparse/dense_cholesky.rs` | 密な Cholesky 分解(エンベロープの外を飛ばす)と前進・後退代入 |
 | `src/sparse/lu.rs` | 疎な LU 分解の手順と L・U の持ち方 |
 | `src/sparse/lu_triangular.rs` | LU 分解の三角の部分(列・行の 1 要素)を数え上げで取る |

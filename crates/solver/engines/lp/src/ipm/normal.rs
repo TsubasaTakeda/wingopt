@@ -30,9 +30,10 @@ impl Normal {
                 l: Vec::new(),
                 rows: form.rows,
             },
-            LinearSolver::Sparse => {
-                Self::Sparse(Box::new(SparseCholesky::analyze(form.rows, form.columns())))
-            }
+            LinearSolver::Sparse => Self::Sparse(Box::new(SparseCholesky::analyze(
+                form.rows,
+                &form.columns(),
+            ))),
         }
     }
 
