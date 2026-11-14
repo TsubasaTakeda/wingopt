@@ -163,8 +163,8 @@ fn solve(m: &Model, params: &[(&str, bool)], stop_first: bool) -> (Status, Optio
 
 #[test]
 fn exactly_one_groups_keep_the_optimum_with_fewer_nodes() {
-    // 仕事 8・10・12 の seed 2:ノードは off 2・49・825、on 2・106・304(問題によっては増えるので、合計で確かめる。
-    // 時刻添字型なのでクリークの切除平面は auto で on)
+    // 仕事 8・10・12 の seed 2:ノードは off 87・379・538、on 10・94・172(問題によっては増えるので、差の出る問題で
+    // 確かめる。時刻添字型ではクリークの切除平面が auto で on になるので、伝播だけを比べるために切る)
     let (mut off_total, mut on_total) = (0, 0);
     for jobs in [8, 10, 12] {
         {
@@ -173,12 +173,20 @@ fn exactly_one_groups_keep_the_optimum_with_fewer_nodes() {
             // 固定と伝播(既定 on)も組の伝播を使い、暫定解の時期が変わるので、組の伝播だけを比べるために切る
             let off = solve(
                 &m,
-                &[("mip.exactly_one", false), ("mip.fix_propagate", false)],
+                &[
+                    ("mip.exactly_one", false),
+                    ("mip.fix_propagate", false),
+                    ("mip.clique_cuts", false),
+                ],
                 false,
             );
             let on = solve(
                 &m,
-                &[("mip.exactly_one", true), ("mip.fix_propagate", false)],
+                &[
+                    ("mip.exactly_one", true),
+                    ("mip.fix_propagate", false),
+                    ("mip.clique_cuts", false),
+                ],
                 false,
             );
             let label = format!("jobs {jobs} seed {seed}: {off:?} {on:?}");

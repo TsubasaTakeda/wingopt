@@ -93,6 +93,9 @@ impl Solver for MipSolver {
             let on = ExactlyOne::new(&data, &integer).links_groups();
             if !on {
                 config.cuts.clique = None;
+            } else if config.mir_auto {
+                // 時刻添字型では混合整数丸めは根の限界を上げず、試すと根の切除平面の輪を 2 回やり直すことになる
+                config.cuts.mir = false;
             }
             let chosen = if on { "on" } else { "off" };
             resolved.push((CLIQUE_CUTS, ParamValue::Enum(Cow::Borrowed(chosen))));
