@@ -129,6 +129,8 @@ $w_r = \lVert \rho_r \rVert^2$ は枢軸行を作るときの $\rho_r$ から正
 
 最急辺の重み $w_r = \lVert (B^{-1})_{r\cdot} \rVert^2$ も $B$ だけで決まり、上下限に依存しないので、基底と一緒に渡してそのまま使います(`LpBasis` が持つ)。渡さないと、子ノードごとに全ての行について BTRAN をして重みを計算し直すことになり、行の多い LP 緩和では反復より重くなります(施設配置 20×60 に強い結び付けの制約 1,200 本を足した問題で、1.55 秒 → 0.56 秒)。
 
+**費用の補正(LP-15)**:渡された基底が、双対実行可能性を許容 `DUAL_FEASIBILITY` = $10^{-9}$ を超えてわずかに破ることがあります(MIP の根で切除平面を足すと尺度の調整がやり直され、最適だった基底の被約費用が丸めの誤差で符号を変える)。前はそのとき主単体法で解き直していましたが、時刻添字型の RCPSP の根では 1 反復 7 ms で、13 秒たっても終わりませんでした。`lp.simplex.dual_perturbation` が on なら、符号が置き場所に合わない非基底変数の費用だけを補正します:下限にあって $d_j < 0$ なら $c_j \leftarrow c_j - d_j + \epsilon_j$、上限にあって $d_j > 0$ なら $c_j \leftarrow c_j - d_j - \epsilon_j$($\epsilon_j$ = `DUAL_PERTURBATION` $\cdot (1 + \lvert c_j \rvert)$)。基底変数の費用は変えないので単体乗数は変わらず、補正した変数の被約費用だけが正しい符号になります。補正した費用で双対単体法を解き、最適になったら、摂動のあとと同じく元の費用で仕上げます(「双対の退化と費用の摂動」の仕上げ)。自由な非基底変数の被約費用が 0 でなければ補正できないので、主単体法で解きます。その根の LP は 0.18 秒になりました。
+
 ## 比較
 
 輸送問題(リリースビルド、seed 1、`lp.simplex.method` だけを変える。既定の部分 pricing・尺度の調整あり)。
@@ -246,4 +248,5 @@ $$
 | 双対実行可能性の判定と開始の基底 | `simplex/mod.rs` | `DUAL_FEASIBILITY` = 1e-9 |
 | 退化が続いたときの Bland への切り替え | `simplex/dual.rs` | `DEGENERATE_BEFORE_BLAND` = 50 |
 | 費用の摂動 | `simplex/perturbation.rs`(`perturb`) | `DUAL_PERTURBATION` = 5e-7 |
+| 費用の補正(渡された基底から始めるとき) | `simplex/perturbation.rs`(`shift`)、`simplex/mod.rs`(`solve`) | `DUAL_FEASIBILITY` = 1e-9、`DUAL_PERTURBATION` = 5e-7 |
 | 摂動を外したあとの主単体法の仕上げ | `simplex/mod.rs`(`finish_unperturbed`) | `DUAL_FEASIBILITY` = 1e-9 |

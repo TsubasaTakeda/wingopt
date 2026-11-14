@@ -33,12 +33,14 @@ struct Leaving {
     push: Push,
 }
 
-/// 双対単体法で解く。`start` は双対実行可能であること(`mod.rs` の `dual_feasible` で確かめる)。出る変数の選び方・
+/// 双対単体法で解く。`start` は費用 `cost`(元の費用か、`perturbation::shift` で補正した費用)で双対実行可能で
+/// あること(`mod.rs` の `dual_feasible` で確かめる)。出る変数の選び方・
 /// 比の検定・被約費用の求め方は `options` に従う。費用を摂動したら 2 つ目の値が true(最後の基底は摂動した費用での
 /// 最適で、元の費用では双対実行可能とは限らない)。
 pub(super) fn solve(
     sf: &StandardForm,
     start: Start,
+    mut cost: Vec<f64>,
     options: SimplexOptions,
     limits: &Limits<'_>,
     mut on_phase: impl FnMut(&str, u64),
@@ -63,7 +65,6 @@ pub(super) fn solve(
     );
     let mut infeasible = InfeasibleRows::new(sf.rows);
     refresh(sf, &basis.head, &x, &weights, &mut infeasible, 0..sf.rows);
-    let mut cost = sf.cost.clone();
     let mut perturbed = false;
     let outcome = loop {
         if let Some(stop) = limits.check(iterations, cap) {

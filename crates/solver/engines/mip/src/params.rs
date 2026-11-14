@@ -40,6 +40,8 @@ pub(crate) const EXACTLY_ONE: &str = "mip.exactly_one";
 pub(crate) const COVER_CUTS: &str = "mip.cover_cuts";
 /// 根でクリークの切除平面を足すか。
 pub(crate) const CLIQUE_CUTS: &str = "mip.clique_cuts";
+/// クリークの衝突グラフに、根の探り(0-1 変数を 1 に固定して伝播)で見つけた衝突を足すか。
+pub(crate) const CLIQUE_PROBING: &str = "mip.clique_probing";
 /// 被覆の切除平面で、被覆の外の変数を重みに応じた係数で持ち上げるか。
 pub(crate) const COVER_LIFTING: &str = "mip.cover_lifting";
 /// LP を解き直さずに、LP 緩和の値の大きい整数変数から固定と伝播を繰り返して実行可能解を探すか。
@@ -67,7 +69,7 @@ pub(crate) static ACCEPTED: LazyLock<Vec<ParamSpec>> = LazyLock::new(|| {
 });
 
 /// MIP エンジンのパラメータ。
-pub static PARAMS: [ParamSpec; 23] = [
+pub static PARAMS: [ParamSpec; 24] = [
     ParamSpec {
         id: NODE_SELECTION,
         kind: ParamKind::Enum {
@@ -209,6 +211,17 @@ pub static PARAMS: [ParamSpec; 23] = [
         stability: Stability::Experimental,
     },
     ParamSpec {
+        id: CLIQUE_PROBING,
+        kind: ParamKind::Feature,
+        default: ParamValue::Feature(true),
+        summary: "クリークの衝突グラフに、根で 0-1 変数を 1 つずつ 1 に固定して伝播し、0 に決まった変数との衝突を足す",
+        doc: "off なら衝突グラフは 2 変数の行と係数のそろった詰め込みの行だけから作る(ベース)。on なら根の上下限で
+          0-1 変数 x_k を 1 つずつ 1 に固定して上下限を伝播し、0 に決まった 0-1 変数 x_j との組 x_k + x_j ≤ 1 も
+          結ぶ(時刻添字型の推移的な先行・資源の行の衝突)。`mip.clique_cuts` が off なら何もしない。",
+        since: "0.0.0",
+        stability: Stability::Experimental,
+    },
+    ParamSpec {
         id: COVER_LIFTING,
         kind: ParamKind::Feature,
         default: ParamValue::Feature(true),
@@ -221,10 +234,15 @@ pub static PARAMS: [ParamSpec; 23] = [
     },
     ParamSpec {
         id: CLIQUE_CUTS,
-        kind: ParamKind::Feature,
-        default: ParamValue::Feature(false),
-        summary: "根で、両方を 1 にできない 0-1 のリテラルの組(衝突グラフ)からクリークの切除平面を足して LP 緩和を締める",
-        doc: "off なら足さない(ベース)。on なら 2 変数の行と、高々 1 つしか 1 にできない行から衝突グラフを作り、根の LP\n          緩和の解で値の和が 1 を超えるクリークを貪欲に探して足す(グラフ彩色では Σ_{v∈K} x_vc ≤ y_c になる)。",
+        kind: ParamKind::Enum {
+            choices: &["auto", "off", "on"],
+        },
+        default: ParamValue::Enum(Cow::Borrowed("auto")),
+        summary: "根で、両方を 1 にできない 0-1 のリテラルの組(衝突グラフ)からクリークの切除平面を足して LP 緩和を締める(auto では、「ちょうど 1 つが 1」の組を 2 つ丸ごと含む行があれば足す)",
+        doc: "off なら足さない(ベース)。on なら 2 変数の行と、高々 1 つしか 1 にできない行(`mip.clique_probing` なら根の
+          探りの衝突も)から衝突グラフを作り、根の LP 緩和の解で値の和が 1 を超えるクリークを貪欲に探して足す(グラフ
+          彩色では Σ_{v∈K} x_vc ≤ y_c になる)。auto は、組を 2 つ丸ごと含む行(時刻添字型の先行の行)があれば on を選ぶ
+          (彩色・箱詰め・ジョブショップでは LP が重くなるだけだった)。",
         since: "0.0.0",
         stability: Stability::Experimental,
     },

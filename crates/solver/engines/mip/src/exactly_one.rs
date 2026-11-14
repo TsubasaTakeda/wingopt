@@ -95,6 +95,11 @@ impl ExactlyOne {
         Self { slots, missing }
     }
 
+    /// 組を 2 つ以上丸ごと含む行があるか(時刻添字型の先行の行。`mip.clique_cuts = auto`)。
+    pub(crate) fn links_groups(&self) -> bool {
+        self.missing.iter().any(|groups| groups.len() >= 2)
+    }
+
     /// 行 `i` の項ごとの組の位置(組として扱わない項は `None`)と、組ごとの行に無い変数。
     pub(crate) fn row(&self, i: usize) -> RowGroups<'_> {
         (&self.slots[i], &self.missing[i])
@@ -152,4 +157,42 @@ pub(crate) fn parts(
         }
     }
     parts
+}
+
+#[cfg(test)]
+mod tests {
+    use wingopt_ir::{SparseRows, VarId};
+    use wingopt_solver_lp::LpData;
+
+    use super::ExactlyOne;
+
+    /// 組 {0..6}・{6..12}(開始時刻 0〜5 の 2 つの仕事)と、もう 1 本の行 `row ≤ −1` からなる LP。
+    fn lp(row: &[(u32, f64)]) -> LpData {
+        let mut rows = SparseRows::default();
+        rows.push_row((0..6).map(|j| (VarId(j), 1.0)));
+        rows.push_row((6..12).map(|j| (VarId(j), 1.0)));
+        rows.push_row(row.iter().map(|&(j, a)| (VarId(j), a)));
+        LpData {
+            lower: vec![0.0; 12],
+            upper: vec![1.0; 12],
+            cost: vec![0.0; 12],
+            constant: 0.0,
+            sense_sign: 1.0,
+            rows,
+            row_lower: vec![1.0, 1.0, f64::NEG_INFINITY],
+            row_upper: vec![1.0, 1.0, -1.0],
+        }
+    }
+
+    /// 開始時刻の和の先行の行(時刻 0 の変数は係数 0 で行に無い)は 2 つの組を丸ごと含むが、組から 1 変数ずつの行は
+    /// 含まない。
+    #[test]
+    fn precedence_rows_link_groups_but_pair_rows_do_not() {
+        let integer = [true; 12];
+        let times = |first: u32, sign: f64| (1..6).map(move |t| (first + t, sign * f64::from(t)));
+        let precedence: Vec<(u32, f64)> = times(0, 1.0).chain(times(6, -1.0)).collect();
+        assert!(ExactlyOne::new(&lp(&precedence), &integer).links_groups());
+        let pair = lp(&[(0, 1.0), (6, 1.0)]);
+        assert!(!ExactlyOne::new(&pair, &integer).links_groups());
+    }
 }

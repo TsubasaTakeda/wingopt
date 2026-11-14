@@ -66,6 +66,7 @@ wingopt のドキュメント・コード・図で使う用語の正本です。
 | FTRAN・BTRAN | 基底 B について `B x = b`(FTRAN)と `Bᵀ y = c`(BTRAN)を解く操作 | `Basis::ftran`・`Basis::btran` | 前進代入・後退代入(三角行列の解き方と区別する) |
 | 長い歩幅の比の検定 | 双対単体法の比の検定で、双対の目的の傾きが正の間は折れ点を越え、越えた変数を反対の上下限へ移す規則 | `lp.simplex.dual_ratio = bound_flipping`、`simplex/dual_ratio.rs` | bound flipping ratio test |
 | 双対の最急辺 | 双対単体法で、はみ出しの 2 乗を B⁻¹ の行のノルムの 2 乗で割った値が最大の基底変数を出す規則 | `lp.simplex.dual_pricing = steepest_edge`、`simplex/dual_pricing.rs` | dual Devex(近似とは区別する) |
+| 費用の補正 | 双対単体法を渡された基底から始めるとき、被約費用の符号が置き場所に合わない非基底変数の費用を、合う分だけ変えること。最適になったら元の費用で仕上げる | `simplex/perturbation.rs` の `shift`、`lp.simplex.dual_perturbation` | 費用の摂動とは別の工夫(摂動は退化が続いたときに全ての非基底変数をずらす) |
 | 費用の摂動 | 双対単体法で退化した枢軸が続いたとき、非基底変数の費用を双対実行可能性を保つ向きに少しずつ違う量だけずらし、被約費用の同点を崩す工夫 | `lp.simplex.dual_perturbation`、`simplex/perturbation.rs` | コストシフト(表記を揃える) |
 | 未解決のノード | 分枝限定法で、解き直しても LP 緩和が数値の問題で解けず、親の下界のまま残したノード。残れば最適性は示せない | `Search::unresolved`(`mip/src/branch.rs`) | 失敗ノード |
 | ロック | MIP で、変数を下げる(上げる)と破れうる行の数。ロックの無い向きに丸めても、どの行も新たに破れない | `Locks`(`mip/src/locks.rs`)、`mip.lock_rounding` | 制約数 |
@@ -108,6 +109,7 @@ wingopt のドキュメント・コード・図で使う用語の正本です。
 | dom/wdeg | 取りうる値の数を、変数を見張る伝播子の失敗の数の和で割った値が最小の変数から分ける選び方 | `cp.variable_selection = dom_wdeg` | — |
 | 再出発 | 探索を根に戻すこと。CP では失敗の数が上限(Luby 列 × 100)に達したら戻し、暫定解と重みは残す。MIP では暫定解が十分良くなったら、暫定値で問題を締め直して根から解き直す | `cp.restarts`、`mip.restart` | リスタート |
 | 被約費用による固定 | 暫定解があるとき、ノードの LP 緩和の値と暫定値の差を被約費用の絶対値で割った幅まで、非基底の整数変数の上下限を詰めること | `mip/src/reduced_fix.rs`、`mip.reduced_cost_fixing` | reduced cost fixing |
+| 根の探り | 根の上下限で 0-1 変数を 1 つずつ 1 に固定して上下限を伝播し、0 に決まった変数との衝突(両方を 1 にできない組)を集めること | `mip/src/probing.rs` の `Prober`、`mip.clique_probing` | probing |
 | 係数の締め | 0-1 変数を 1 つ含む行で、その変数が行を緩める側の余裕だけ係数を 0 に近づけること。整数の点の可否は変えず、LP 緩和を締める(選言型の大きな M など) | `mip/src/restart.rs` の `tighten_coefficients` | coefficient tightening |
 | 切除平面 | 整数の点を 1 つも切らずに、今の LP 緩和の解を切る不等式。MIP では根で行として足す | `mip/src/cuts.rs`、`mip.cover_cuts` | カット(表記を揃える) |
 | 衝突グラフ | 0-1 変数のリテラル(x か 1 − x)を頂点にし、両方を 1 にできない組を辺で結んだグラフ。そのクリークからクリークの切除平面を作る | `mip/src/clique_cut.rs` の `ConflictGraph`、`mip.clique_cuts` | コンフリクトグラフ |

@@ -14,7 +14,8 @@ use crate::clique_cut::ConflictGraph;
 use crate::cover_cut;
 use crate::mir_cut::MirSeparator;
 use crate::path_cut::PathSeparator;
-use crate::tolerance::{CUT_MIN_GAIN, CUT_ROUNDS, CUT_TIGHT, CUTS_PER_ROUND};
+use crate::probing::Prober;
+use crate::tolerance::{CUT_MIN_GAIN, CUT_ROUNDS, CUT_STALL_ROUNDS, CUT_TIGHT, CUTS_PER_ROUND};
 
 /// 切除平面 `Σ a_j x_j ≤ rhs`。
 #[derive(Debug, Clone, PartialEq)]
@@ -33,13 +34,22 @@ pub(crate) enum CoverStyle {
     Lifted,
 }
 
+/// クリークの衝突グラフの作り方(`mip.clique_probing`)。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ConflictSource {
+    /// 2 変数の行と、係数のそろった詰め込みの行だけから作る。
+    Rows,
+    /// 加えて、根の探り(0-1 変数を 1 に固定して伝播)で見つけた衝突も使う。
+    RowsAndProbing,
+}
+
 /// 足す切除平面の種類。
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct CutKinds {
     /// 被覆の切除平面(`mip.cover_cuts`。`None` なら足さない)。
     pub(crate) cover: Option<CoverStyle>,
-    /// クリークの切除平面(`mip.clique_cuts`)。
-    pub(crate) clique: bool,
+    /// クリークの切除平面(`mip.clique_cuts`。`None` なら足さない)と、衝突グラフの作り方(`mip.clique_probing`)。
+    pub(crate) clique: Option<ConflictSource>,
     /// 混合整数丸めの切除平面(`mip.mir_cuts`)。
     pub(crate) mir: bool,
     /// 在庫の経路の切除平面(`mip.path_cuts`)。
@@ -50,14 +60,14 @@ impl CutKinds {
     /// どの切除平面も足さない。
     pub(crate) const NONE: Self = Self {
         cover: None,
-        clique: false,
+        clique: None,
         mir: false,
         path: false,
     };
 
     /// どれか 1 つでも足すか。
     pub(crate) fn any(self) -> bool {
-        self.cover.is_some() || self.clique || self.mir || self.path
+        self.cover.is_some() || self.clique.is_some() || self.mir || self.path
     }
 }
 
@@ -81,7 +91,12 @@ pub(crate) fn root_cuts(
     (stop, deadline): (&StopToken, Option<Instant>),
 ) -> Option<RootCuts> {
     let binary = |j: usize| integer[j] && lower[j] >= 0.0 && upper[j] <= 1.0;
-    let graph = kinds.clique.then(|| ConflictGraph::new(&data, binary));
+    let mut graph = kinds.clique.map(|source| {
+        let graph = ConflictGraph::new(&data, binary);
+        let prober = (source == ConflictSource::RowsAndProbing)
+            .then(|| Prober::new(&data, integer, binary, (lower, upper)));
+        graph.with_prober(prober)
+    });
     let mir = kinds.mir.then(|| MirSeparator::new(&data, integer));
     let paths = kinds
         .path
@@ -110,11 +125,12 @@ pub(crate) fn root_cuts(
     let base = data.clone();
     let mut added: Vec<Cut> = Vec::new();
     let mut seen: HashSet<Vec<(usize, u64)>> = HashSet::new();
+    let mut stalls = 0;
     for _ in 0..CUT_ROUNDS {
         let covers = kinds
             .cover
             .map(|style| cover_cut::separate(&data, &x, binary, style));
-        let cliques = graph.as_ref().map(|g| g.separate(&x));
+        let cliques = graph.as_mut().map(|g| g.separate(&x));
         let mirs = mir
             .as_ref()
             .map(|m| m.separate(&data, integer, &x, (lower, upper)));
@@ -148,7 +164,14 @@ pub(crate) fn root_cuts(
         let next = objective(&relax, &lp.x);
         let gain = next - value;
         (x, basis, value) = (lp.x, lp.basis, next);
-        if gain <= CUT_MIN_GAIN * (1.0 + value.abs()) {
+        // LP が退化していると、切除平面で最適な面の別の点に移るだけで値が動かない回がある。続けて
+        // `CUT_STALL_ROUNDS` 回動かなければ止める
+        stalls = if gain <= CUT_MIN_GAIN * (1.0 + value.abs()) {
+            stalls + 1
+        } else {
+            0
+        };
+        if stalls >= CUT_STALL_ROUNDS {
             break;
         }
     }

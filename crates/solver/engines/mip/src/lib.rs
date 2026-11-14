@@ -26,6 +26,7 @@ mod one_opt;
 mod orbitope;
 mod params;
 mod path_cut;
+mod probing;
 mod propagate;
 mod pseudocost;
 mod reduced_fix;

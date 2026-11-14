@@ -7,12 +7,15 @@
 use wingopt_solver_lp::LpData;
 
 use crate::cuts::Cut;
+use crate::probing::{Prober, contains};
 use crate::tolerance::{CLIQUE_ROW_LIMIT, CUT_VIOLATION, INTEGRALITY};
 
 /// 衝突グラフ。リテラル `2j` は `x_j = 1`、`2j + 1` は `x_j = 0`(`1 − x_j = 1`)。
 pub(crate) struct ConflictGraph {
     /// リテラル → 両方を 1 にできないリテラル(昇順)。
     adj: Vec<Vec<usize>>,
+    /// 根の探り(`mip.clique_probing`。`probing.rs`。探らなければ `None`)。
+    prober: Option<Prober>,
 }
 
 impl ConflictGraph {
@@ -61,24 +64,54 @@ impl ConflictGraph {
             list.sort_unstable();
             list.dedup();
         }
-        Self { adj }
+        Self { adj, prober: None }
+    }
+
+    /// 根の探り `prober` で見つけた衝突も使う(`mip.clique_probing`)。
+    pub(crate) fn with_prober(self, prober: Option<Prober>) -> Self {
+        Self { prober, ..self }
+    }
+
+    /// 探った変数 `j` の衝突(探っていなければ `None`)。
+    fn runs(&self, j: usize) -> Option<&[(usize, usize)]> {
+        self.prober.as_ref()?.runs(j)
+    }
+
+    /// リテラル `l` と衝突するリテラル(重なりを除いた昇順)。
+    fn neighbors(&self, l: usize) -> Vec<usize> {
+        let mut out = self.adj[l].clone();
+        if l.is_multiple_of(2)
+            && let Some(runs) = self.runs(l / 2)
+        {
+            out.extend(runs.iter().flat_map(|&(a, b)| (a..b).map(|j| 2 * j)));
+            out.sort_unstable();
+            out.dedup();
+        }
+        out
     }
 
     /// `x` で値の和が 1 を超えるクリークを探し、切除平面にする。値が正のリテラルを値の大きい順に種にし、全ての
     /// 要素と衝突する隣を値の大きい順に足していく。破られるなら、値が 0 の隣も足せるだけ足して強める。
-    pub(crate) fn separate(&self, x: &[f64]) -> Vec<Cut> {
+    pub(crate) fn separate(&mut self, x: &[f64]) -> Vec<Cut> {
+        // 値が正の変数を探っておく(クリークの要素は値が正の変数と、それと衝突する変数)
+        if let Some(prober) = self.prober.as_mut() {
+            for j in (0..x.len()).filter(|&j| x[j] > INTEGRALITY) {
+                prober.probe(j);
+            }
+        }
         let value = |l: usize| {
             let v = x[l / 2];
             if l.is_multiple_of(2) { v } else { 1.0 - v }
         };
         let mut seeds: Vec<usize> = (0..self.adj.len())
-            .filter(|&l| value(l) > INTEGRALITY && !self.adj[l].is_empty())
+            .filter(|&l| value(l) > INTEGRALITY)
             .collect();
         seeds.sort_by(|&p, &q| value(q).total_cmp(&value(p)).then(p.cmp(&q)));
         let mut cuts = Vec::new();
         for &seed in &seeds {
             let mut clique = vec![seed];
-            let mut candidates: Vec<usize> = self.adj[seed]
+            let neighbors = self.neighbors(seed);
+            let mut candidates: Vec<usize> = neighbors
                 .iter()
                 .copied()
                 .filter(|&l| value(l) > INTEGRALITY)
@@ -94,7 +127,7 @@ impl ConflictGraph {
                 continue;
             }
             // 値が 0 の隣も足せるだけ足す(切除平面が強くなる)
-            for &l in &self.adj[seed] {
+            for &l in &neighbors {
                 if !clique.contains(&l) && clique.iter().all(|&m| self.adjacent(l, m)) {
                     clique.push(l);
                 }
@@ -107,7 +140,9 @@ impl ConflictGraph {
     }
 
     fn adjacent(&self, p: usize, q: usize) -> bool {
+        let implied = |a: usize, b: usize| self.runs(a / 2).is_some_and(|r| contains(r, b / 2));
         self.adj[p].binary_search(&q).is_ok()
+            || (p.is_multiple_of(2) && q.is_multiple_of(2) && (implied(p, q) || implied(q, p)))
     }
 }
 
@@ -163,7 +198,7 @@ mod tests {
             weights: vec![(TermId(0), 1.0)],
         });
         let data = LpData::from_model(&m).unwrap();
-        let graph = ConflictGraph::new(&data, |_| true);
+        let mut graph = ConflictGraph::new(&data, |_| true);
         let cuts = graph.separate(&[0.5, 0.5, 0.5, 0.5]);
         // x0 + x1 + x2 + (1 − y) ≤ 1 → x0 + x1 + x2 − y ≤ 0
         let expected = vec![(0, 1.0), (1, 1.0), (2, 1.0), (3, -1.0)];

@@ -109,9 +109,22 @@ pub(crate) fn solve(
     let start = warm
         .and_then(|w| Start::from_basis(sf, w, options.factorization))
         .unwrap_or_else(|| Start::slack(sf, dual, options.factorization));
-    if dual && dual_feasible(sf, &start) {
-        let (run, perturbed) = dual::solve(sf, start, options, limits, &mut on_phase);
-        return if perturbed {
+    // 渡された基底(MIP の子ノード・切除平面を足した LP)が、尺度の調整のやり直しなどで双対実行可能性をわずかに
+    // 破るなら、費用を補正して双対単体法で解き、元の費用で仕上げる(`lp.simplex.dual_perturbation`。主単体法で
+    // 解き直すと何倍も遅い)
+    let mut cost = sf.cost.clone();
+    let feasible = dual && dual_feasible(sf, &start);
+    let shifted = dual
+        && !feasible
+        && warm.is_some()
+        && options.dual_perturbation
+        && perturbation::shift(sf, &start, &mut cost);
+    if shifted {
+        on_phase("simplex.dual.cost_shifted", 0);
+    }
+    if feasible || shifted {
+        let (run, perturbed) = dual::solve(sf, start, cost, options, limits, &mut on_phase);
+        return if perturbed || shifted {
             finish_unperturbed(sf, run, options, limits, on_phase)
         } else {
             run
@@ -124,7 +137,7 @@ pub(crate) fn solve(
     primal::solve(sf, start, options, limits, on_phase)
 }
 
-/// 費用を摂動した双対単体法の結果を、元の費用で仕上げる。最適で終わった基底は主実行可能なので、元の費用で双対実行
+/// 費用を摂動・補正した双対単体法の結果を、元の費用で仕上げる。最適で終わった基底は主実行可能なので、元の費用で双対実行
 /// 可能でなければ、その基底から主単体法(第 2 段階だけ)で解き直す。最適以外の結末は費用によらないので、そのまま返す。
 fn finish_unperturbed(
     sf: &StandardForm,

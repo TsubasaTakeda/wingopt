@@ -45,8 +45,9 @@
 | `mip.objective_integrality` | feature | `on` | `on \| off` | experimental | 0.0.0 | 目的値が整数の刻みになる問題で、LP 緩和の限界を切り上げて枝刈りする |
 | `mip.propagation` | feature | `on` | `on \| off` | experimental | 0.0.0 | ノードの上下限の伝播:行の取りうる範囲から変数の上下限を詰め、LP を解く前に実行不能なノードを捨てる |
 | `mip.cover_cuts` | feature | `off` | `on \| off` | experimental | 0.0.0 | 根で、0-1 変数だけの行から被覆の切除平面(被覆 C の全ては 1 にできない)を足して LP 緩和を締める |
+| `mip.clique_probing` | feature | `on` | `on \| off` | experimental | 0.0.0 | クリークの衝突グラフに、根で 0-1 変数を 1 つずつ 1 に固定して伝播し、0 に決まった変数との衝突を足す |
 | `mip.cover_lifting` | feature | `on` | `on \| off` | experimental | 0.0.0 | 被覆の切除平面で、被覆の外の変数に、重みが被覆の重い方から h 個の和以上なら係数 h を付ける(持ち上げ) |
-| `mip.clique_cuts` | feature | `off` | `on \| off` | experimental | 0.0.0 | 根で、両方を 1 にできない 0-1 のリテラルの組(衝突グラフ)からクリークの切除平面を足して LP 緩和を締める |
+| `mip.clique_cuts` | enum | `auto` | `auto \| off \| on` | experimental | 0.0.0 | 根で、両方を 1 にできない 0-1 のリテラルの組(衝突グラフ)からクリークの切除平面を足して LP 緩和を締める(auto では、「ちょうど 1 つが 1」の組を 2 つ丸ごと含む行があれば足す) |
 | `mip.mir_cuts` | enum | `auto` | `auto \| off \| on` | experimental | 0.0.0 | 根で、行(か連続変数を消すように足し合わせた数本の行)から混合整数丸めの切除平面を足して LP 緩和を締める(auto では、在庫の経路が無ければ根で試し、根の限界が 0.75% 以上上がれば残す) |
 | `mip.path_cuts` | feature | `on` | `on \| off` | experimental | 0.0.0 | 根で、在庫の行の経路(ロットサイジングなど)から (l, S) 不等式を足して LP 緩和を締める(経路が無い問題では何もしない) |
 | `mip.symmetry` | feature | `on` | `on \| off` | experimental | 0.0.0 | 列(色・箱)を入れ替えても変わらない割り当て型の表を見つけ、行 v の列 v より後ろの変数を 0 に固定して対称性を崩す |

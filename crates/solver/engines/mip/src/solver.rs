@@ -16,8 +16,9 @@ use wingopt_solver_lp::LpData;
 
 use crate::branch::{End, Search};
 use crate::config::{MipConfig, Symmetry};
+use crate::exactly_one::ExactlyOne;
 use crate::orbitope::break_symmetry;
-use crate::params::{ACCEPTED, MIR_CUTS};
+use crate::params::{ACCEPTED, CLIQUE_CUTS, MIR_CUTS};
 use crate::path_cut::PathSeparator;
 use crate::restart::search_with_restarts;
 
@@ -85,6 +86,16 @@ impl Solver for MipSolver {
             // なので試さない。ほかは根で試し、限界の上がり幅で残すかを決める(`add_root_cuts`)
             let paths = config.cuts.path && !PathSeparator::new(&data, &integer).is_empty();
             config.cuts.mir = !paths;
+        }
+        if config.clique_auto {
+            // 時刻添字型(組を 2 つ丸ごと含む先行の行がある)だけで足す。彩色・箱詰め・ジョブショップでは、締めた LP が
+            // 退化して重くなるだけだった
+            let on = ExactlyOne::new(&data, &integer).links_groups();
+            if !on {
+                config.cuts.clique = None;
+            }
+            let chosen = if on { "on" } else { "off" };
+            resolved.push((CLIQUE_CUTS, ParamValue::Enum(Cow::Borrowed(chosen))));
         }
         let has_objective = !model.objective.levels.is_empty();
         // 元の向きの値:sense_sign · (最小化の向きの値)

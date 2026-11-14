@@ -1,6 +1,6 @@
-//! 時刻添字型のスケジューリングの効果テスト:「ちょうど 1 つが 1」の組を使う伝播(`mip.exactly_one`)で最適値が
-//! 変わらず、探索が小さくなること、固定と伝播(`mip.fix_propagate`)が根で暫定解を見つけることを確かめる(戻る飛び込みは
-//! `src/dive.rs` の単体テスト)。関連:`src/exactly_one.rs`、`src/fix_propagate.rs`、
+//! 時刻添字型のスケジューリングの効果テスト:組の伝播(`mip.exactly_one`)と根の探り(`mip.clique_probing`)で最適値が
+//! 変わらず探索が小さくなること、固定と伝播(`mip.fix_propagate`)が根で暫定解を見つけることを確かめる(戻る飛び込みは
+//! `src/dive.rs` の単体テスト)。関連:`src/exactly_one.rs`、`src/probing.rs`、`src/fix_propagate.rs`、
 //! `rins.rs`(同じ作りの効果テスト)。
 
 use std::collections::BTreeMap;
@@ -123,7 +123,15 @@ fn solve(m: &Model, params: &[(&str, bool)], stop_first: bool) -> (Status, Optio
     );
     let raw: BTreeMap<String, ParamValue> = params
         .iter()
-        .map(|&(k, v)| (k.to_owned(), ParamValue::Feature(v)))
+        .map(|&(k, v)| {
+            // `mip.clique_cuts` は auto・off・on の選択
+            let value = if k == "mip.clique_cuts" {
+                ParamValue::Enum(if v { "on" } else { "off" }.into())
+            } else {
+                ParamValue::Feature(v)
+            };
+            (k.to_owned(), value)
+        })
         .chain([branching])
         .collect();
     let params = ParamRegistry::new(MipFactory.params())
@@ -155,7 +163,8 @@ fn solve(m: &Model, params: &[(&str, bool)], stop_first: bool) -> (Status, Optio
 
 #[test]
 fn exactly_one_groups_keep_the_optimum_with_fewer_nodes() {
-    // 仕事 8・10・12 の seed 2:ノードは off 318・813・684、on 222・401・224(問題によっては増えるので、差の出る問題で確かめる)
+    // 仕事 8・10・12 の seed 2:ノードは off 2・49・825、on 2・106・304(問題によっては増えるので、合計で確かめる。
+    // 時刻添字型なのでクリークの切除平面は auto で on)
     let (mut off_total, mut on_total) = (0, 0);
     for jobs in [8, 10, 12] {
         {
@@ -205,4 +214,28 @@ fn fix_propagate_finds_a_schedule_at_the_root() {
         assert_eq!(on.3, 1, "jobs {jobs}: {off:?} {on:?}");
         assert!(off.3 > 1, "jobs {jobs}: {off:?} {on:?}");
     }
+}
+
+#[test]
+fn clique_probing_keeps_the_optimum_with_fewer_nodes() {
+    // クリークの切除平面を足すとき、根の探り(`mip.clique_probing`)で推移的な先行と資源の衝突も結ぶと、
+    // 最適値が変わらずノードが減る(仕事 12 の seed 0〜3:off 1,378・423・502・96、on 278・58・304・3。仕事 8・10 は
+    // どちらも数ノードで差がほとんど無い)
+    let (mut off_total, mut on_total) = (0, 0);
+    let jobs = 12;
+    for seed in 0..4 {
+        let m = schedule(jobs, seed);
+        let with = |probing: bool| {
+            let params = [("mip.clique_cuts", true), ("mip.clique_probing", probing)];
+            solve(&m, &params, false)
+        };
+        let (off, on) = (with(false), with(true));
+        let label = format!("jobs {jobs} seed {seed}: {off:?} {on:?}");
+        assert_eq!(off.0, Status::Optimal, "{label}");
+        assert_eq!(on.0, Status::Optimal, "{label}");
+        assert!((off.1.unwrap() - on.1.unwrap()).abs() < 1e-6, "{label}");
+        off_total += off.2;
+        on_total += on.2;
+    }
+    assert!(on_total < off_total, "{off_total} {on_total}");
 }

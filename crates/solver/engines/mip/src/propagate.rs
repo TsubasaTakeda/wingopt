@@ -237,6 +237,22 @@ impl Propagator {
                 None => return None,
             }
         }
+        // 組の行に無い変数(係数 0 とみなす):1 にすると組の寄与が 0 になる。行を外れるなら 0(時刻添字型の開始時刻 0
+        // の変数。これを固定しないと組の寄与の最小が 0 のまま残り、先行が次の仕事へ連鎖しない)
+        for (p, absent) in groups.iter().zip(missing) {
+            let too_big = act.min_infinite == 0 && act.min - p.min > hi + slack(hi);
+            let too_small = act.max_infinite == 0 && act.max - p.max < lo - slack(lo);
+            if !(too_big || too_small) {
+                continue;
+            }
+            for &j in absent {
+                match self.apply(j, f64::NEG_INFINITY, 0.0, lower, upper) {
+                    Some(true) => tightened.push(j),
+                    Some(false) => {}
+                    None => return None,
+                }
+            }
+        }
         Some(tightened)
     }
 

@@ -6,12 +6,12 @@ use std::borrow::Cow;
 use wingopt_solver_api::{ParamValue, ParamValues};
 use wingopt_solver_lp::LpConfig;
 
-use crate::cuts::{CoverStyle, CutKinds};
+use crate::cuts::{ConflictSource, CoverStyle, CutKinds};
 use crate::params::{
-    BRANCHING, CLIQUE_CUTS, COVER_CUTS, COVER_LIFTING, DIVE_BACKTRACKING, DIVING, EXACTLY_ONE,
-    FIX_AND_RESOLVE, FIX_PROPAGATE, LOCK_ROUNDING, MIR_CUTS, NODE_SELECTION, OBJECTIVE_INTEGRALITY,
-    ONE_OPT, PATH_CUTS, PROPAGATION, REDUCED_COST_FIXING, RESTART, RINS, ROUNDING, SYMMETRY,
-    SYMMETRY_ROWS, WARM_START,
+    BRANCHING, CLIQUE_CUTS, CLIQUE_PROBING, COVER_CUTS, COVER_LIFTING, DIVE_BACKTRACKING, DIVING,
+    EXACTLY_ONE, FIX_AND_RESOLVE, FIX_PROPAGATE, LOCK_ROUNDING, MIR_CUTS, NODE_SELECTION,
+    OBJECTIVE_INTEGRALITY, ONE_OPT, PATH_CUTS, PROPAGATION, REDUCED_COST_FIXING, RESTART, RINS,
+    ROUNDING, SYMMETRY, SYMMETRY_ROWS, WARM_START,
 };
 
 /// 次に調べるノードの選び方。
@@ -119,6 +119,9 @@ pub(crate) struct MipConfig {
     pub(crate) symmetry: Symmetry,
     /// `mip.mir_cuts = auto`(解く問題に変数の上下限の行があるかで `cuts.mir` を決める。`solver.rs` で解決する)。
     pub(crate) mir_auto: bool,
+    /// `mip.clique_cuts = auto`(「ちょうど 1 つが 1」の組を 2 つ丸ごと含む行があるかで `cuts.clique` を決める。
+    /// `solver.rs` で解決する)。
+    pub(crate) clique_auto: bool,
     /// 暫定値を使って問題を締める工夫(`mip.restart`・`mip.reduced_cost_fixing`)。
     pub(crate) tightening: Tightening,
     /// 乱数の種(`SolveOptions::seed`。RINS の無作為な固定に使う。`from_params` では 0)。
@@ -183,7 +186,13 @@ impl MipConfig {
                             CoverStyle::Extended
                         }
                     }),
-                    clique: params.feature(CLIQUE_CUTS).unwrap_or(false),
+                    clique: (params.choice(CLIQUE_CUTS) != Some("off")).then(|| {
+                        if params.feature(CLIQUE_PROBING).unwrap_or(true) {
+                            ConflictSource::RowsAndProbing
+                        } else {
+                            ConflictSource::Rows
+                        }
+                    }),
                     mir: params.choice(MIR_CUTS) == Some("on"),
                     path: params.feature(PATH_CUTS).unwrap_or(true),
                 },
@@ -196,6 +205,7 @@ impl MipConfig {
                     (true, true) => Symmetry::FixAndRows,
                 },
                 mir_auto: matches!(params.choice(MIR_CUTS), None | Some("auto")),
+                clique_auto: matches!(params.choice(CLIQUE_CUTS), None | Some("auto")),
                 tightening: Tightening {
                     restart: params.feature(RESTART).unwrap_or(true),
                     reduced_cost_fixing: params.feature(REDUCED_COST_FIXING).unwrap_or(true),
